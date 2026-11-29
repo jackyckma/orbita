@@ -2575,12 +2575,13 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-11-20: new actionable docs slice; refill READY_MIN while Checker review lane clears stale doc PRs.",
         "MAKER 2026-11-29: lease on main before branch.",
-        "MAKER 2026-11-29: PR https://github.com/jackyckma/orbita/pull/88; acceptance rg green."
+        "MAKER 2026-11-29: PR https://github.com/jackyckma/orbita/pull/88; acceptance rg green.",
+        "CHECKER 2026-11-29: verify-all green; merged PR #88."
       ]
     }
   ]
