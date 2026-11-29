@@ -2575,10 +2575,11 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
-        "REPLAN 2026-11-20: new actionable docs slice; refill READY_MIN while Checker review lane clears stale doc PRs."
+        "REPLAN 2026-11-20: new actionable docs slice; refill READY_MIN while Checker review lane clears stale doc PRs.",
+        "MAKER 2026-11-29: lease on main before branch."
       ]
     }
   ]
