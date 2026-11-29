@@ -4,8 +4,8 @@
     "T-0127": {
       "by": "maker",
       "since": "2026-11-29T23:03:36.000Z",
-      "branch": null,
-      "pr": null
+      "branch": "cursor/t-0127-current-status-e17",
+      "pr": 88
     }
   }
 }
