@@ -1,6 +1,6 @@
 # Current status
 
-**Last updated:** 2026-10-02
+**Last updated:** 2026-11-29
 
 **Navigation:** `docs/DEVELOPMENT_LANES.md` · `docs/development-plan.md` · `docs/at-editorial-poll.md` · `docs/autopilot/`
 
@@ -37,6 +37,21 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 | PA1.5 Claude Custom Connector | ✅ OAuth + DCR (user connected) |
 | Notes export `GET /v1/notes/export` | ✅ w36 (see `memory-conventions.md`) |
 | D-001 notes seed | ✅ manual / Claude Desktop (not Autopilot-invented) |
+
+## E-17 — Agent principals
+
+Lane: [`packages/lane-agent-principals`](../packages/lane-agent-principals/INTERFACE.md). Per-agent identity, scope vocabulary, and append-only audit (default **off** in production).
+
+| Piece | Status |
+|-------|--------|
+| `ORBITA_AGENT_PRINCIPALS_ENABLED` | **off** on prod (opt-in at API boot) |
+| `ORBITA_AGENT_SCOPES_MODE` | **off** (`off` \| `shadow` \| `enforce`; founder-only flip — [D-006](autopilot/decisions.json)) |
+| T-0107 contracts + INTERFACE | ✅ |
+| T-0109 API key suspension | ✅ |
+| T-0114 monorepo build graph | ✅ |
+| T-0108..T-0112 tier 1 (DDL → enforce) | in Autopilot queue / open PRs (e.g. T-0108 needs human) |
+
+Activation checklist (flags, keys, Grok bots): [`grok-bot-pilot-activation.md`](personal-steward/grok-bot-pilot-activation.md).
 
 ## Autopilot
 
