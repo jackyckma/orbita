@@ -2172,9 +2172,14 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "done",
       "retries": 0,
       "feedback": [
+        {
+          "at": "2026-12-01T06:07:00.000Z",
+          "by": "checker",
+          "note": "REVIEW: verify-all green; acceptance green; merged PR #78 to main."
+        },
         "MAKER 2026-11-23: rebased PR #78 onto main; acceptance + ./scripts/agent-verify.sh green; gh pr ready.",
         "REPLAN 2026-11-15: bounce needs_human→in_review (stale-lock). PR #78 — Checker: gh pr ready if draft, verify-all, merge.",
         "REPLAN 2026-10-26: refill actionable queue parallel to T-0108 PR #75 Checker backlog; split pilot doc from T-0112 implementation.",
