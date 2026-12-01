@@ -3,9 +3,9 @@
   "locks": {
     "T-0115": {
       "by": "maker",
-      "since": "2026-12-01T23:05:30.000Z",
-      "branch": null,
-      "pr": null
+      "since": "2026-12-01T23:06:00.000Z",
+      "branch": "cursor/t-0115-shares-with-charter-contract",
+      "pr": 84
     }
   }
 }
