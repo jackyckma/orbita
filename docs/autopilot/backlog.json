@@ -2243,7 +2243,7 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-11-12: bounce needs_human→in_review (stale-lock). PR #79 draft — Maker next pass: gh pr ready + rebase onto main if needed; Checker verify-all and merge.",
@@ -2286,7 +2286,12 @@
           "by": "checker",
           "note": "FORCE_NEEDS_HUMAN: lock held ~6.9h with task still in_review — REVIEW has been failing before it can bounce itself. Escalating; PR #79 left open and unmerged for manual inspection."
         },
-        "REPLAN 2026-11-30: bounce needs_human→ready (stale-lock FORCE_NEEDS_HUMAN, not judgment). Maker: lease on main; rebase open PR onto main; run task acceptance + ./scripts/agent-verify.sh (+ ./scripts/build-web-docs.sh when in acceptance); gh pr ready if draft; in_review on main with lock pr set. Checker: verify-all and merge. PR #79."
+        "REPLAN 2026-11-30: bounce needs_human→ready (stale-lock FORCE_NEEDS_HUMAN, not judgment). Maker: lease on main; rebase open PR onto main; run task acceptance + ./scripts/agent-verify.sh (+ ./scripts/build-web-docs.sh when in acceptance); gh pr ready if draft; in_review on main with lock pr set. Checker: verify-all and merge. PR #79.",
+        {
+          "at": "2026-12-02T23:04:30.000Z",
+          "by": "maker",
+          "note": "PR #79 rebased onto main; acceptance + agent-verify green; in_review lock pr=79"
+        }
       ]
     },
     {
