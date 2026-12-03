@@ -1,8 +1,12 @@
 # Session handoff
 
-**Last updated:** 2026-10-08
+**Last updated:** 2026-12-03
 
-## Latest change (2026-10-08)
+## Latest change (2026-12-03)
+
+Deploy reports read Coolify (`GET /api/v1/applications/{uuid}` and `/deployments/applications/{uuid}`) instead of Zeabur. The 06:30 harness key stays `portfolio_zeabur`; `zeabur_api` is rewritten to vault `coolify_api` or `COOLIFY_TOKEN`, and `COOLIFY_BASE_URL` must be set on the API. Only `orbita` → `orbita-api` (`wtbjxr5k24nsiw624qqa7vl2`) is mapped; other projects are skipped `not_configured`. `note_search` falls back to title+body keyword match when embeddings are missing, and `GET /v1/health` includes `embedding`. Vector quality still needs `EMBEDDING_PROVIDER=openai_compatible` plus `./scripts/embed-notes-backfill.sh`. Not deployed in this session.
+
+## Previous change (2026-10-08)
 
 `/v1/mcp` access log is one info line `mcp request` for every status: JSON-RPC method names, per-message result or error code (message truncated to 300), and `tools/list` tool count. GET SSE is not read. `ORBITA_MCP_ACCESS_LOG=0` turns it off (unset or `1` stays on). Response bodies are unchanged. Not deployed yet — after deploy, a ChatGPT `tools/list` should show `tool_count` or a JSON-RPC error code inside HTTP 200.
 

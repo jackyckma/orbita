@@ -5,6 +5,7 @@ import type { MemoryDb } from "./db/client.js";
 import { noteLinks, notes } from "./db/schema.js";
 import { embedText, embedFailureReason, formatVectorLiteral } from "./embed.js";
 import type { EmbedFailureReason } from "./embed.js";
+import { getEmbedLogger } from "./embed-log.js";
 import {
   noteMatchesListFilters,
   type NoteListFilters,
@@ -442,6 +443,161 @@ export type NoteSearchHit = {
   updated_at: string;
 };
 
+export type NoteSearchRetrieval = "vector" | "keyword";
+
+export type NoteSearchResult = {
+  notes: NoteSearchHit[];
+  retrieval: NoteSearchRetrieval;
+  embedding: { status: "ok" | "unavailable"; reason?: string };
+};
+
+/** ILIKE patterns for title+body keyword search. Tokens shorter than 2 characters are dropped. */
+export function keywordSearchPatterns(query: string): string[] {
+  const escape = (token: string) => token.replace(/[%_\\]/g, "\\$&");
+  const tokens = query
+    .trim()
+    .split(/\s+/)
+    .map(escape)
+    .filter((token) => token.replace(/\\/g, "").length >= 2)
+    .slice(0, 8);
+  if (tokens.length > 0) return tokens.map((token) => `%${token}%`);
+  const raw = escape(query.trim());
+  return raw ? [`%${raw}%`] : [];
+}
+
+/** True when every keyword pattern occurs in the title or the body. Used by tests and the SQL fallback. */
+export function noteMatchesKeywordQuery(
+  title: string | null,
+  body: string,
+  query: string,
+): boolean {
+  const patterns = keywordSearchPatterns(query);
+  if (patterns.length === 0) return false;
+  const hayTitle = (title ?? "").toLowerCase();
+  const hayBody = body.toLowerCase();
+  return patterns.every((pattern) => {
+    const needle = pattern
+      .slice(1, -1)
+      .replace(/\\([%_\\])/g, "$1")
+      .toLowerCase();
+    return hayTitle.includes(needle) || hayBody.includes(needle);
+  });
+}
+
+type NoteSearchRow = {
+  id: string;
+  title: string | null;
+  body: string;
+  updated_at: Date | string;
+};
+
+function toSearchHit(row: NoteSearchRow): NoteSearchHit {
+  return {
+    id: row.id,
+    title: row.title,
+    body: row.body,
+    updated_at:
+      row.updated_at instanceof Date
+        ? row.updated_at.toISOString()
+        : new Date(row.updated_at).toISOString(),
+  };
+}
+
+async function countEmbeddedNotes(db: MemoryDb, clientId: string): Promise<number> {
+  const rows = await db.client.unsafe<Array<{ count: number }>>(
+    `SELECT count(*)::int AS count FROM notes WHERE client_id = $1 AND embedding IS NOT NULL`,
+    [clientId],
+  );
+  return rows[0]?.count ?? 0;
+}
+
+async function keywordSearchNotes(
+  db: MemoryDb,
+  clientId: string,
+  queryText: string,
+  topK: number,
+): Promise<NoteSearchHit[]> {
+  const patterns = keywordSearchPatterns(queryText);
+  if (patterns.length === 0) return [];
+  const params: Array<string | number> = [clientId];
+  const clauses: string[] = [];
+  for (const pattern of patterns) {
+    params.push(pattern);
+    const index = params.length;
+    clauses.push(
+      `(COALESCE(title, '') ILIKE $${index} OR body ILIKE $${index})`,
+    );
+  }
+  params.push(topK);
+  const rows = await db.client.unsafe<NoteSearchRow[]>(
+    `SELECT id, title, body, updated_at
+     FROM notes
+     WHERE client_id = $1 AND ${clauses.join(" AND ")}
+     ORDER BY updated_at DESC
+     LIMIT $${params.length}`,
+    params,
+  );
+  return rows.map(toSearchHit);
+}
+
+function logKeywordFallback(env: MemoryEnv, reason: string): void {
+  getEmbedLogger().warn(
+    {
+      event: "note_search_keyword_fallback",
+      reason,
+      provider: env.EMBEDDING_PROVIDER,
+    },
+    "note_search fell back to keyword search over title and body",
+  );
+}
+
+/**
+ * Vector search when embeddings work. Otherwise keyword match on title and body.
+ * A configured provider that returns no neighbours, while some notes are embedded,
+ * stays an empty vector result (a real miss, not a silent outage).
+ */
+export async function searchNotesDetailed(
+  db: MemoryDb,
+  clientId: string,
+  queryText: string,
+  env: MemoryEnv,
+  topK = 8,
+): Promise<NoteSearchResult> {
+  const embedding = await embedText(env, queryText.trim(), { purpose: "query" });
+  if (embedding) {
+    const vector = formatVectorLiteral(embedding);
+    const rows = await db.client.unsafe<NoteSearchRow[]>(
+      `SELECT id, title, body, updated_at
+       FROM notes
+       WHERE client_id = $1 AND embedding IS NOT NULL
+       ORDER BY embedding <=> $2::vector
+       LIMIT $3`,
+      [clientId, vector, topK],
+    );
+    if (rows.length > 0 || (await countEmbeddedNotes(db, clientId)) > 0) {
+      return {
+        notes: rows.map(toSearchHit),
+        retrieval: "vector",
+        embedding: { status: "ok" },
+      };
+    }
+    logKeywordFallback(env, "no_stored_embeddings");
+    return {
+      notes: await keywordSearchNotes(db, clientId, queryText, topK),
+      retrieval: "keyword",
+      embedding: { status: "unavailable", reason: "no_stored_embeddings" },
+    };
+  }
+
+  const reason = embedFailureReason?.reason ?? "embed_unavailable";
+  logKeywordFallback(env, reason);
+  return {
+    notes: await keywordSearchNotes(db, clientId, queryText, topK),
+    retrieval: "keyword",
+    embedding: { status: "unavailable", reason },
+  };
+}
+
 export async function searchNotes(
   db: MemoryDb,
   clientId: string,
@@ -449,27 +605,8 @@ export async function searchNotes(
   env: MemoryEnv,
   topK = 8,
 ): Promise<NoteSearchHit[]> {
-  const embedding = await embedText(env, queryText.trim(), { purpose: "query" });
-  if (!embedding) return [];
-
-  const vector = formatVectorLiteral(embedding);
-  const rows = await db.client.unsafe<
-    Array<{ id: string; title: string | null; body: string; updated_at: Date }>
-  >(
-    `SELECT id, title, body, updated_at
-     FROM notes
-     WHERE client_id = $1 AND embedding IS NOT NULL
-     ORDER BY embedding <=> $2::vector
-     LIMIT $3`,
-    [clientId, vector, topK],
-  );
-
-  return rows.map((row) => ({
-    id: row.id,
-    title: row.title,
-    body: row.body,
-    updated_at: row.updated_at.toISOString(),
-  }));
+  const result = await searchNotesDetailed(db, clientId, queryText, env, topK);
+  return result.notes;
 }
 
 export function formatNoteContextLines(

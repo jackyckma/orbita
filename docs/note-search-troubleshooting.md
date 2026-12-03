@@ -21,39 +21,64 @@ Failures were swallowed (`catch { return null }`), so `upsertNote` still wrote
 the row with `embedding IS NULL`. Search only considers rows with non-null
 embeddings, so results were empty.
 
-## After the fix
+## When embeddings are missing
 
-1. Redeploy API with the MiniMax-native embed client.
-2. Confirm env on the API service (no secret values in chat):
+`searchNotes` no longer returns `{ "notes": [] }` just because the embed call failed or every stored embedding is null.
 
-   **MiniMax (default `EMBEDDING_PROVIDER=minimax`):**
-   - `MINIMAX_API_KEY` set
-   - `MINIMAX_BASE_URL` (default `https://api.minimax.io/v1`)
-   - `EMBEDDING_MODEL=embo-01`
-   - `EMBEDDING_DIMENSIONS=1024` (must match `vector(1024)` in migrations)
-   - optional `MINIMAX_GROUP_ID` if your MiniMax region requires `?GroupId=`
+1. The embed client logs `embedding attempt failed` (reason code, provider, model, base-url **host** only — never the key or the text).
+2. Search logs `note_search fell back to keyword search over title and body` and matches the query tokens against `title` and `body` (`ILIKE`, every token must hit).
+3. The HTTP and MCP payloads add `retrieval` (`vector` or `keyword`) and `embedding.status` (`ok` or `unavailable`).
+4. `GET /v1/health` adds `embedding`: `provider`, `configured`, `status` (`ok` | `unconfigured` | `degraded` | `unknown`), `model`, `base_url_host`, and a `reason` code. The process status stays `ok`.
 
-   **OpenAI-compatible (e.g. OpenRouter `EMBEDDING_PROVIDER=openai_compatible`):**
-   - `EMBEDDING_API_KEY` set (not `MINIMAX_API_KEY`)
-   - `EMBEDDING_BASE_URL` (default `https://openrouter.ai/api/v1`)
-   - `EMBEDDING_MODEL` — model id from the provider’s embedding list
-   - `EMBEDDING_DIMENSIONS=1024` (returned vector length must match `vector(1024)`)
-   - optional `EMBEDDING_SEND_DIMENSIONS=1` to send a `dimensions` field in the request
-   - optional `EMBEDDING_HTTP_REFERER` / `EMBEDDING_APP_TITLE` (sent as `HTTP-Referer` / `X-Title`)
-   - Startup log should show `embedding selftest ok dims=1024` when `ORBITA_EMBED_SELFTEST` is enabled (default).
-3. **Re-index existing notes** — old rows stay `embedding IS NULL` until rewritten:
-   - `PUT /v1/notes/{id}` with the same body (or a batch re-put), or
-   - SQL check: `SELECT count(*) FILTER (WHERE embedding IS NULL) FROM notes WHERE client_id = …`
-4. Smoke:
-   - put a short note → search a related phrase → expect a hit.
+The default provider is still MiniMax so an unset `EMBEDDING_PROVIDER` behaves as before. Coolify's current API env has `MINIMAX_API_KEY` but no `EMBEDDING_*` variables. MiniMax token-plan keys do not serve `embo-01`, so the startup self-test stays degraded and search uses the keyword fallback until the OpenAI-compatible vars below are set and notes are backfilled.
+
+## Env to add on Coolify (orbita-api)
+
+Prefer OpenRouter (OpenAI-compatible). The base URL and model are env, so a later EU provider is a config change.
+
+```text
+EMBEDDING_PROVIDER=openai_compatible
+EMBEDDING_API_KEY=<OpenRouter key>
+EMBEDDING_BASE_URL=https://openrouter.ai/api/v1
+EMBEDDING_MODEL=<embedding model id>
+EMBEDDING_DIMENSIONS=1024
+EMBEDDING_SEND_DIMENSIONS=1
+```
+
+`EMBEDDING_DIMENSIONS` must stay `1024` (the `vector(1024)` column). Optional: `EMBEDDING_HTTP_REFERER`, `EMBEDDING_APP_TITLE`. Do not put the key in git or chat.
+
+After the API restarts, `GET /v1/health` should show `embedding.status` `ok` (or `degraded` with a reason if the key/model is wrong). The log line is `embedding selftest ok dims=1024` when `ORBITA_EMBED_SELFTEST` is not `0`.
+
+MiniMax (only if a key that actually includes embeddings is used): `EMBEDDING_PROVIDER=minimax` (the default), `MINIMAX_API_KEY`, optional `MINIMAX_BASE_URL`, `EMBEDDING_MODEL=embo-01`, `EMBEDDING_DIMENSIONS=1024`, optional `MINIMAX_GROUP_ID`.
+
+## Backfill existing notes
+
+Rows written while embed was failing have `embedding IS NULL`. Keyword search finds them; vector search does not until they are embedded. The command only updates NULL embeddings, in batches, and is safe to re-run:
+
+```bash
+./scripts/embed-notes-backfill.sh
+```
+
+On the API host that already has `DATABASE_URL` and the `EMBEDDING_*` vars:
+
+```bash
+node packages/lane-memory/dist/embed-backfill-cli.js
+```
+
+Optional `ORBITA_EMBED_BACKFILL_RPM` (default 3). It stops on a missing key, a dimension mismatch, or a rate limit instead of looping. Exit 0 when `remaining` is 0.
+
+`ORBITA_EMBED_BACKFILL=1` is the separate background pass inside the API process. The command above does not need that flag.
+
+Smoke: `./scripts/note-search-embed-diagnose.sh` (needs an Orbita API key in `.env` or `~/.orbita-personal.env`). It exits 0 when search returns the probe note, including via keyword fallback.
 
 ## Still empty after redeploy?
 
 | Check | What it means |
 |---|---|
+| `retrieval: keyword` and `embedding.reason: missing_key` or `missing_model` | Provider env incomplete — search still returns keyword hits |
 | Embed HTTP 4xx/5xx or `base_resp.status_code != 0` | Key / model / region issue — env-only; do not rotate secrets in chat |
-| Vector length ≠ `EMBEDDING_DIMENSIONS` | Model dims ≠ `vector(1024)` — needs a coordinated migration + env change (`needs_human`) |
-| Notes still null after put | Embed still failing at runtime — inspect API logs around `/embeddings` |
+| Vector length ≠ `EMBEDDING_DIMENSIONS` | Model dims ≠ `vector(1024)` — needs a coordinated migration + env change |
+| `retrieval: vector` and the note is missing | The phrase is not close to any embedded note, or the row was not backfilled |
 | Wrong `client_id` | Auth client scope; search never crosses clients |
 
 ## Code map

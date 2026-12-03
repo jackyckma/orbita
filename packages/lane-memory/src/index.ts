@@ -28,8 +28,14 @@ export type {
 } from "./embed.js";
 export { setEmbedLogger } from "./embed-log.js";
 export {
+  embeddingProviderConfigured,
+  embeddingStatusSnapshot,
+} from "./embedding-status.js";
+export type { EmbeddingStatusSnapshot } from "./embedding-status.js";
+export {
   isEmbedBackfillEnabled,
   loadEmbedBackfillConfig,
+  runEmbedBackfillUntilDone,
   startEmbedBackfill,
 } from "./embed-backfill.js";
 export {
@@ -51,7 +57,10 @@ export {
   noteExportPath,
   noteMatchesListFilters,
   parseNoteListFilters,
+  keywordSearchPatterns,
+  noteMatchesKeywordQuery,
   searchNotes,
+  searchNotesDetailed,
   upsertNote,
 } from "./notes-service.js";
 export type {
@@ -65,6 +74,8 @@ export type {
   NoteNeighbor,
   NoteRecord,
   NoteSearchHit,
+  NoteSearchResult,
+  NoteSearchRetrieval,
   NotesExport,
   UpsertNoteInput,
   UpsertNoteResult,

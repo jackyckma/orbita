@@ -12,6 +12,7 @@ export type {
   HubReportSectionId,
   NormalizeDeployReportInput,
   NormalizeRepoReportInput,
+  CoolifyApplicationRef,
   PortfolioProject,
   PortfolioRegistry,
   ReportPeriod,
@@ -33,9 +34,11 @@ export {
 } from "./normalize-deploy.js";
 
 export {
+  coolifyApplicationsForProject,
   enabledPortfolioProjects,
   isLikelyPrivateRepo,
   loadPortfolioRegistry,
+  projectExpectsDeployLine,
   resolvePortfolioRegistryPath,
   zeaburPortfolioProjects,
 } from "./registry.js";
@@ -47,13 +50,12 @@ export {
 } from "./github.js";
 
 export {
-  fetchZeaburDeploymentsForProject,
-  Q_BUILD_LOGS,
-  Q_DEPLOYMENTS,
-  ZEABUR_GRAPHQL_URL,
-  type FetchZeaburProjectResult,
-  type ZeaburGraphqlDeps,
-} from "./zeabur.js";
+  coolifyApiUrl,
+  fetchCoolifyProjectDeployments,
+  mapCoolifyDeploymentStatus,
+  type CoolifyDeps,
+  type FetchCoolifyProjectResult,
+} from "./coolify.js";
 
 export {
   collectPortfolioGitReports,
@@ -65,7 +67,10 @@ export {
 } from "./collect.js";
 
 export {
+  collectPortfolioDeployReports,
   collectPortfolioZeaburReports,
+  type CollectPortfolioDeployOptions,
+  type CollectPortfolioDeployResult,
   type CollectPortfolioZeaburOptions,
   type CollectPortfolioZeaburResult,
 } from "./collect-deploy.js";

@@ -1,4 +1,5 @@
 import { extractTaskIds } from "./normalize.js";
+import { projectExpectsDeployLine } from "./registry.js";
 import type {
   PortfolioProject,
   PortfolioRegistry,
@@ -118,7 +119,7 @@ function noteInPeriod(note: PortfolioReportNote, period: ReportPeriod): boolean 
 
 function expectedEdges(project: PortfolioProject): ReportEdge[] {
   const edges: ReportEdge[] = ["repo"];
-  if (project.zeabur_project_name) edges.push("deploy");
+  if (projectExpectsDeployLine(project)) edges.push("deploy");
   if (project.runtime_report_url) edges.push("runtime");
   return edges;
 }

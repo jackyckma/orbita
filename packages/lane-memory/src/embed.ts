@@ -9,6 +9,7 @@ import {
   recordEmbedRateLimitFailure,
 } from "./embed-breaker.js";
 import { logEmbedAttemptFailure } from "./embed-log.js";
+import { recordEmbeddingProbe } from "./embedding-status.js";
 
 export type EmbedPurpose = "db" | "query";
 
@@ -243,17 +244,20 @@ export async function embedText(
   if (gate.blocked) {
     embedFailureReason = gate.failure;
     logEmbedAttemptFailure(env, gate.failure);
+    recordEmbeddingProbe(gate.failure);
     return null;
   }
 
   const result = await embedTextResult(env, text, options);
   if (result.ok) {
     embedFailureReason = null;
+    recordEmbeddingProbe(null);
     return result.vector;
   }
   embedFailureReason = result.failure;
   recordEmbedRateLimitFailure(env, result.failure);
   logEmbedAttemptFailure(env, result.failure);
+  recordEmbeddingProbe(result.failure);
   return null;
 }
 

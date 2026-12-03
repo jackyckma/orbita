@@ -15,17 +15,17 @@ Read [`portfolio-registry.json`](./portfolio-registry.json) first. That file is 
 | Line | Source | What it answers |
 |------|--------|-----------------|
 | **autopilot** (repo edge) | GitHub: `docs/autopilot/*.json` + recent commits on the default branch | What Autopilot shipped, what's blocked, what's waiting on the founder |
-| **deploy** | Zeabur GraphQL (projects with `zeabur_project_name`) | Whether the merge actually reached production (failed builds stay visible) |
+| **deploy** | Coolify REST (projects with `coolify_applications`) | Whether the merge actually reached production (failed builds stay visible) |
 | **runtime** | Per-project `runtime_report_url` (E-10; all null for now) | Live product signals (signups, queues, …) — only when a product has real users |
 
-Lines 1–2 need **zero work inside product repos**: autopilot state is already committed by Maker/Checker; deploy state is one shared Zeabur credential. Runtime is the only line that needs an app endpoint — deferred until a product has signals worth reporting.
+Lines 1–2 need **zero work inside product repos**: autopilot state is already committed by Maker/Checker; deploy state is one shared Coolify token. Runtime is the only line that needs an app endpoint — deferred until a product has signals worth reporting.
 
 ## Correlation key: git commit sha
 
 Join the lines on **git commit sha**, not timestamps.
 
 ```text
-task / PR  →  merge commit sha  →  Zeabur deployment (built that sha)  →  serving version
+task / PR  →  merge commit sha  →  Coolify deployment (built that sha)  →  serving version
 ```
 
 Without the sha, "T-xxxx merged" and "deploy failed" are only correlated by clock guesswork. Collectors must carry `source_sha` (or equivalent) on each report note so a brief can say: *this task merged as `abc123`, and its deployment failed*.
@@ -33,11 +33,11 @@ Without the sha, "T-xxxx merged" and "deploy failed" are only correlated by cloc
 ## How to add a project
 
 1. Append one object to `projects` in `portfolio-registry.json`.
-2. Required fields: `slug` (lowercase kebab, stable join key), `display_name`, `github` (`owner/repo`), `github_default_branch`, `zeabur_project_name` (string or `null`), `runtime_report_url` (`null` until E-10), `expected_cadence_hours`, `enabled`, `notes`.
+2. Required fields: `slug` (lowercase kebab, stable join key), `display_name`, `github` (`owner/repo`), `github_default_branch`, `zeabur_project_name` (legacy, unused by the collector), `coolify_applications` (array of `{ uuid, name? }`, or omit it), `runtime_report_url` (`null` until E-10), `expected_cadence_hours`, `enabled`, `notes`.
 3. Set `enabled: true` only when collectors should include it. Staleness (T-0053) uses `expected_cadence_hours` — absence of a due report is a finding, not an error to hide.
 4. Commit on `main`. No migration, no product-repo task — onboarding is a registry row.
 
-Credentials for collectors (GitHub read token, Zeabur API key) are founder-provisioned into the Orbita vault — see autopilot decision D-002. Do not put secrets in this registry file.
+Credentials for collectors (GitHub read token, Coolify API token) are founder-provisioned into the Orbita vault — see autopilot decision D-002. Do not put secrets in this registry file. `zeabur_project_name` remains in the file so older rows still parse; the deploy collector ignores it.
 
 ## Autopilot line (T-0051) — implementation notes
 
@@ -47,94 +47,37 @@ Credentials for collectors (GitHub read token, Zeabur API key) are founder-provi
 - Registry file is copied into the API image (`docs/personal-steward/portfolio-registry.json`) and also bundled under `packages/lane-portfolio/data/` as fallback.
 - Private-repo GitHub 404 → report `status=failed` (never an empty success).
 
-## Zeabur deploy line (T-0052) — GraphQL discovery
+## Coolify deploy line — REST
 
-Endpoint: `https://api.zeabur.com/graphql`  
-Auth header: `Authorization: Bearer <key>` (vault name `zeabur_api` under `personal-jacky`).
+Zeabur GraphQL is removed. The daily harness still uses template id `portfolio-zeabur-collect@v1` and collector key `portfolio_zeabur` so the existing 06:30 UTC job keeps running. At run time, credential name `zeabur_api` is rewritten to `coolify_api`.
 
-Public docs list `projects`, `buildLogs`, and `runtimeLogs`, but **not** the deployment listing query. Apollo Explorer SDL requires login; unauthenticated introspection on the endpoint returns an error. Canonical field names used here come from the official **zeabur/cli** GraphQL client (`pkg/model/deployment.go`, `pkg/api/deployment.go`, `pkg/api/log.go`) — do not invent alternate spellings.
+### What Jacky sets (nothing is committed)
 
-### Queries recorded for the collector
+| Name | Where | What it is |
+|------|--------|------------|
+| `coolify_api` | Orbita vault, hub client (`POST /v1/admin/credentials`, scopes `deploy:read`) | Coolify API token only. Do not prefix `Bearer`. |
+| `COOLIFY_BASE_URL` | Coolify env on **orbita-api** | Instance origin, for example `https://coolify.example.com`. A value that already ends in `/api/v1` is accepted. Empty string is treated as unset. |
+| `COOLIFY_TOKEN` | same env, optional | Hub client only, and only when that client's vault `coolify_api` is missing. Other clients never receive this token. |
 
-**1. Discover owners (personal + teams)**
+The vault row wins when it exists. A non-hub harness with no `coolify_api` row fails closed and does not call Coolify.
 
-```graphql
-query MeAndTeams {
-  me { _id username }
-  teams { _id name myRole }
-}
-```
+### Per-project mapping
 
-**2. List projects (omit `ownerID` for personal; pass team `_id` for team-owned)**
+`coolify_applications` on the registry row. Known mapping:
 
-```graphql
-query Projects($ownerID: ObjectID, $skip: Int, $limit: Int) {
-  projects(ownerID: $ownerID, skip: $skip, limit: $limit) {
-    edges { node { _id name } }
-    pageInfo { hasNextPage }
-  }
-}
-```
+| slug | Coolify application | uuid |
+|------|---------------------|------|
+| `orbita` | `orbita-api` | `wtbjxr5k24nsiw624qqa7vl2` |
 
-Match `node.name` to registry `zeabur_project_name` (case-insensitive).
+A project with no uuid is **skipped** (`not_configured`). It does not get `status: failed` and it does not ask anyone to restore Zeabur.
 
-**3. Environments + services**
+### Reads (Bearer token, GET only)
 
-```graphql
-query Environments($projectID: ObjectID!) {
-  environments(projectID: $projectID) { _id name }
-}
+1. `GET /api/v1/applications/{uuid}` — `name`, `status` (for example `running:healthy`).
+2. `GET /api/v1/deployments/applications/{uuid}?take=20` — `status`, `commit`, `created_at`, `updated_at`.
 
-query Services($projectID: ObjectID!, $skip: Int, $limit: Int) {
-  services(projectID: $projectID, skip: $skip, limit: $limit) {
-    edges { node { _id name } }
-    pageInfo { hasNextPage }
-  }
-}
-```
-
-**4. List deployments (the previously undocumented listing query)**
-
-```graphql
-query Deployments($serviceID: ObjectID!, $environmentID: ObjectID!, $perPage: Int) {
-  deployments(serviceID: $serviceID, environmentID: $environmentID, perPage: $perPage) {
-    edges {
-      node {
-        _id
-        projectID
-        serviceID
-        environmentID
-        status
-        commitSHA
-        commitMessage
-        repoName
-        ref
-        createdAt
-        startedAt
-        finishedAt
-      }
-    }
-  }
-}
-```
-
-`commitSHA` is the join key to the git/autopilot line. If a deployment has an empty `commitSHA`, the report sets `sha_confidence: "timestamp"` and does **not** invent a sha.
-
-**5. Build logs — failed deployments only**
-
-CLI signature (preferred; matches `zeabur deployment log -t build`):
-
-```graphql
-query BuildLogs($deploymentID: ObjectID!) {
-  buildLogs(deploymentID: $deploymentID) {
-    message
-    timestamp
-  }
-}
-```
-
-(Public docs also show `buildLogs(projectID, deploymentID, timestampCursor)` — the collector uses the CLI form above.)
+`commit` is the join key (`source_sha`, `sha_confidence: commit`) when it is a 7–40 hex sha. Rows outside the report period are dropped. Failed deployment `logs` are tailed into the risks section. The collector never deploys, restarts, or rolls back.
 
 ### Scheduling
 
-Harness template `portfolio-zeabur-collect@v1` with `application.collector=portfolio_zeabur`. Setup: `./scripts/portfolio-zeabur-collect-setup-harness.sh`. Read-only: never trigger, redeploy, or roll back.
+Harness template `portfolio-zeabur-collect@v1` with `application.collector=portfolio_zeabur`. Setup: `./scripts/portfolio-zeabur-collect-setup-harness.sh`. Read-only.

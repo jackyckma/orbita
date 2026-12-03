@@ -25,7 +25,7 @@ Shared methodologies live in `.agents/instructions/` (from [ai-dev-methodologies
 - Multi-provider model failover in v1; failover disclosed in `execution_meta`
 - Sandbox execution tiers: Local / Docker / SSH / E2B (pluggable)
 - Credentials vault: write-once secrets, never exposed to LLM or callers
-- Deploy target priority: Docker → Zeabur → localhost CLI (deferred)
+- Deploy target priority: Docker → Coolify → localhost CLI (deferred). Zeabur is retired; do not restore it.
 
 ## Stack
 
@@ -60,7 +60,7 @@ When a build wave (W0, W1, …) is **shipped** (implementation merged, wave mark
    - Describe what the wave delivered (API routes, admin UX, infra, docs).
    - If the API version string changed (e.g. `0.0.1-w15`), update the intro paragraph `<code>` version on the same page.
 2. **Status docs** — `docs/CURRENT_STATUS.md` and the wave table in `docs/product-architecture.md`.
-3. **Deploy marketing site** — `./scripts/deploy-web.sh` so https://get-orbita.com/updates reflects the log (API deploys from `main` → Zeabur separately).
+3. **Deploy marketing site** — `./scripts/deploy-web.sh` so https://get-orbita.com/updates reflects the log (API deploys from `main` on Coolify separately).
 4. **Smoke** — `GET /v1/health` on production after API changes.
 
 Do not close a wave without updating the version log — it is the public record and prevents forgetting what shipped.
@@ -69,18 +69,17 @@ Do not close a wave without updating the version log — it is the public record
 
 | Item | Value |
 |------|-------|
-| Platform | Zeabur (GitHub-linked) — preferred target |
-| Also supported | Localhost, remote server (Cloudflare Tunnel) |
-| Zeabur project ID | `6a37d39a6d107f2b4271712f` |
-| Service ID (orbita-api) | `6a37d3a09f5fe35a4aa63552` |
-| PostgreSQL service ID | `6a37d40b6d107f2b42717135` |
-| Region / Server | Ocean (`server-69ea44a68736baad13c7c617`) |
-| Dashboard | https://zeabur.com/projects/6a37d39a6d107f2b4271712f |
-| Public URL | https://api.get-orbita.com (also `orbita-api.zeabur.app`) |
+| Platform | Coolify, self-hosted on netcup |
+| API application | `orbita-api` (UUID `wtbjxr5k24nsiw624qqa7vl2`) |
+| Postgres | `orbita-pg18` |
+| Public URL | https://api.get-orbita.com |
 | Deploy branch | `main` (GitHub: `jackyckma/orbita`) |
 | Health check | `GET /v1/health` (required in v1) |
+| Deploy reports | Coolify REST `GET /api/v1` — `docs/personal-steward/portfolio-collectors.md` |
 
-Load Zeabur agent skills when doing deploy/log/env operations. Ask for IDs — do not guess.
+Zeabur hosted this API until November 2026 and is shut down. Do not restore the `zeabur_api` credential or the GraphQL collector.
+
+The deploy collector needs `COOLIFY_BASE_URL` (instance origin, no secret) on the API, plus a token in vault credential `coolify_api` or env `COOLIFY_TOKEN`. Ask for the base URL — do not guess it. Do not commit either value.
 
 ## DNS / email (optional)
 

@@ -136,7 +136,7 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "needs_human",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
         "PR https://github.com/jackyckma/orbita/pull/8 opened; MiniMax-native embed texts+type; docs/note-search-troubleshooting.md; re-index notes after deploy (Maker 2026-08-08).",
@@ -145,7 +145,8 @@
         "2026-08-13 (claude-hub-session): confirmed via Zeabur this is NOT a deploy-lag issue — running orbita-api deployment (started 2026-08-12T19:19:41Z, version 0.0.1-w36) postdates every relevant merge, yet note_search remains empty. So this is a second, still-unfixed bug in the embedding/search path itself, not the original swallowed-error bug alone. NEEDS FRESH INVESTIGATION: check whether MINIMAX_API_KEY is actually set in orbita-api's prod env on Zeabur, and whether note_put's embed call is failing silently again (same class of bug). Re-verified broken again 2026-08-16.",
         "STATUS CHANGED FROM done TO needs_human 2026-08-16 — closing this out as 'done' when the symptom is still reproducible was wrong; leaving it open until someone with deploy/log access root-causes it.",
         "REPLAN 2026-08-29: split instrumentation-first slice into T-0060 (ready). This task stays needs_human until instrumentation lands and a follow-up fix task is written from evidence — do not re-attempt blind prod fixes here.",
-        "REPLAN 2026-09-01: T-0060 done. Follow-ups T-0062 (embedding_meta on PUT) and T-0063 (prod diagnose script) decomposed; keep this task needs_human until T-0063 surfaces a concrete failure reason, then write a targeted fix task."
+        "REPLAN 2026-09-01: T-0060 done. Follow-ups T-0062 (embedding_meta on PUT) and T-0063 (prod diagnose script) decomposed; keep this task needs_human until T-0063 surfaces a concrete failure reason, then write a targeted fix task.",
+        "2026-12-03: note_search no longer returns an empty list when embeddings are missing. Missing provider config logs a warning and falls back to keyword match on title+body; GET /v1/health exposes embedding status (provider, configured, reason). Vector indexing stays configurable (EMBEDDING_PROVIDER=openai_compatible, EMBEDDING_BASE_URL, EMBEDDING_API_KEY, EMBEDDING_MODEL). Idempotent backfill: ./scripts/embed-notes-backfill.sh. Prod Coolify still has no EMBEDDING_* vars — keyword search works before those are set; run the backfill after they are."
       ]
     },
     {
@@ -643,7 +644,8 @@
       "retries": 0,
       "feedback": [
         "REPLAN 2026-09-01: decomposed from E-04; depends on embedding_meta in PUT response.",
-        "Maker 2026-09-03: scripts/note-search-embed-diagnose.sh authored on branch cursor/T-0063-note-search-embed-diagnose (9a42c0d). Acceptance blocked — no Orbita API key for client personal-jacky. Looked for ORBITA_API_KEY, ORBITA_PERSONAL_API_KEY, PERSONAL_ORBITA_API_KEY in /workspace/.env (missing), $HOME/.orbita-personal.env (missing), and current environment (no Orbita keys). ./scripts/note-search-embed-diagnose.sh exits 1 before prod PUT/search smoke. Founder must provision ~/.orbita-personal.env (or workspace .env), re-run acceptance exit 0, then open PR from branch or bounce task to ready."
+        "Maker 2026-09-03: scripts/note-search-embed-diagnose.sh authored on branch cursor/T-0063-note-search-embed-diagnose (9a42c0d). Acceptance blocked — no Orbita API key for client personal-jacky. Looked for ORBITA_API_KEY, ORBITA_PERSONAL_API_KEY, PERSONAL_ORBITA_API_KEY in /workspace/.env (missing), $HOME/.orbita-personal.env (missing), and current environment (no Orbita keys). ./scripts/note-search-embed-diagnose.sh exits 1 before prod PUT/search smoke. Founder must provision ~/.orbita-personal.env (or workspace .env), re-run acceptance exit 0, then open PR from branch or bounce task to ready.",
+        "2026-12-03: scripts/note-search-embed-diagnose.sh is in the repo (PUT probe, prints embedding_meta reason, search must return the probe). Keyword fallback means indexed:false can still exit 0. Runtime acceptance still needs an Orbita API key in .env or ~/.orbita-personal.env — not present in this session, so the task stays needs_human until someone runs the script against prod and it exits 0."
       ]
     },
     {

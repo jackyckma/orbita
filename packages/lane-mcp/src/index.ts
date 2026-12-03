@@ -10,7 +10,7 @@ import {
   listMemories,
   listNoteLinksFrom,
   listNotes,
-  searchNotes,
+  searchNotesDetailed,
   upsertMemory,
   upsertNote,
 } from "@orbita/memory";
@@ -211,22 +211,23 @@ function registerOrbitaTools(server: McpServer, deps: OrbitaMcpDeps) {
     "note_search",
     {
       title: "Search notes",
-      description: "Semantic search over note embeddings.",
+      description:
+        "Search notes. Uses embeddings when they are available, otherwise keyword match on title and body. The result includes retrieval (vector or keyword) and embedding status.",
       inputSchema: z.object({
         query: z.string().min(1),
         top_k: z.number().int().min(1).max(20).optional(),
       }),
     },
     async ({ query, top_k }) =>
-      textResult({
-        notes: await searchNotes(
+      textResult(
+        await searchNotesDetailed(
           memoryDb,
           clientId,
           query,
           memoryEnv,
           top_k ?? memoryEnv.MEMORY_TOP_K ?? 8,
         ),
-      }),
+      ),
   );
 
   server.registerTool(

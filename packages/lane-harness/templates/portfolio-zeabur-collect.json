@@ -2,7 +2,7 @@
   "id": "portfolio-zeabur-collect",
   "version": 1,
   "extends": "cron-agent",
-  "description": "Portfolio hub line 2 — pull Zeabur deployment status for each enabled registry project with zeabur_project_name and store type=report notes (edge=deploy). Read-only; never redeploys.",
+  "description": "Portfolio hub line 2 — pull Coolify application status and deployments for each registry project with coolify_applications and store type=report notes (edge=deploy). Projects without a Coolify application are skipped (not_configured), not failed. Read-only; never redeploys. Collector id stays portfolio_zeabur so the existing cron harness keeps firing. credential_name zeabur_api is rewritten to coolify_api at run time.",
   "defaults": {
     "session_policy": "per_run",
     "loops": {
@@ -26,7 +26,7 @@
     },
     "application": {
       "collector": "portfolio_zeabur",
-      "credential_name": "zeabur_api",
+      "credential_name": "coolify_api",
       "period_hours": 24
     }
   }

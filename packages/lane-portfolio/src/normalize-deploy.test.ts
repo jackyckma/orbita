@@ -4,7 +4,6 @@ import {
   normalizeDeployReport,
 } from "./normalize-deploy.js";
 import type { ZeaburDeployment } from "./types.js";
-import { Q_BUILD_LOGS, Q_DEPLOYMENTS, ZEABUR_GRAPHQL_URL } from "./zeabur.js";
 
 function dep(partial: Partial<ZeaburDeployment> & { id: string }): ZeaburDeployment {
   return {
@@ -43,10 +42,9 @@ describe("normalizeDeployReport", () => {
     expect(report.source_sha).toBe("abcdef1234567890");
     expect(report.sha_confidence).toBe("commit");
     expect(report.sections).toHaveLength(6);
-    expect(ZEABUR_GRAPHQL_URL).toContain("api.zeabur.com/graphql");
-    expect(Q_DEPLOYMENTS).toContain("deployments(serviceID:");
-    expect(Q_DEPLOYMENTS).toContain("commitSHA");
-    expect(Q_BUILD_LOGS).toContain("buildLogs(deploymentID:");
+    expect(report.sections.find((s) => s.id === "autopilot")?.body).toMatch(
+      /host application: orbita/,
+    );
   });
 
   it("puts failed builds under risks and needs_founder", () => {
@@ -93,7 +91,7 @@ describe("normalizeDeployReport", () => {
       deployments: [],
       failedBuildLogs: {},
       previousAsk: null,
-      fetchError: "Zeabur GraphQL HTTP 401",
+      fetchError: "Coolify API HTTP 401 /applications/abc",
     });
     expect(report.status).toBe("failed");
     expect(report.error).toMatch(/401/);

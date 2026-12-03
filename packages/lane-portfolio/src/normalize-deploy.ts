@@ -104,7 +104,8 @@ function formatNeedsFounder(
 
 function formatAutopilot(
   deployments: ZeaburDeployment[],
-  zeaburProjectName: string | null | undefined,
+  hostApplicationName: string | null | undefined,
+  hostApplicationStatus: string | null | undefined,
 ): string {
   const counts: Record<string, number> = {};
   for (const d of deployments) {
@@ -117,15 +118,36 @@ function formatAutopilot(
       : `deployments by status: ${Object.entries(counts)
           .map(([k, v]) => `${k}=${v}`)
           .join(", ")}`;
-  const nameLine = zeaburProjectName
-    ? `zeabur project: ${zeaburProjectName}`
-    : "zeabur project: (unmatched)";
+  const nameLine = hostApplicationName
+    ? `host application: ${hostApplicationName}`
+    : "host application: (unmatched)";
+  const statusLine = hostApplicationStatus
+    ? `application status: ${hostApplicationStatus}`
+    : null;
   const shaMissing = deployments.filter((d) => !d.commitSha?.trim()).length;
   const shaLine =
-    shaMissing === 0
-      ? "commitSHA: present on all rows"
-      : `commitSHA missing on ${shaMissing}/${deployments.length} row(s) — timestamp fallback`;
-  return [nameLine, countLine, shaLine].join("\n");
+    deployments.length === 0
+      ? "commitSHA: no deployments in period"
+      : shaMissing === 0
+        ? "commitSHA: present on all rows"
+        : `commitSHA missing on ${shaMissing}/${deployments.length} row(s) — timestamp fallback`;
+  return [nameLine, statusLine, countLine, shaLine].filter(Boolean).join("\n");
+}
+
+function hostStatusIsUnhealthy(status: string | null | undefined): boolean {
+  if (!status) return false;
+  const parts = status.split(";").map((part) => part.trim().toLowerCase());
+  return parts.some((part) => {
+    const value = part.includes("=") ? (part.split("=").pop() ?? part) : part;
+    if (value === "running:healthy" || value === "running:unknown") return false;
+    return (
+      value.includes("unhealthy") ||
+      value.includes("exited") ||
+      value.includes("error") ||
+      value.includes("failed") ||
+      value === "degraded"
+    );
+  });
 }
 
 function formatRisks(
@@ -155,7 +177,7 @@ function formatAsk(deployments: ZeaburDeployment[]): string {
   }
   const missingSha = deployments.filter((d) => !d.commitSha?.trim());
   if (missingSha.length && deployments.length) {
-    return "Confirm Zeabur commitSHA exposure for git↔deploy joins (currently timestamp-only)";
+    return "Confirm deploy commit sha exposure for git↔deploy joins (currently timestamp-only)";
   }
   return "none";
 }
@@ -185,7 +207,7 @@ export function normalizeDeployReport(
         section("risks", input.fetchError),
         section(
           "ask",
-          `Restore Zeabur API access (credential zeabur_api) for ${input.hubClientId}`,
+          `Restore deploy API access (credential coolify_api, or COOLIFY_TOKEN + COOLIFY_BASE_URL) for ${input.hubClientId}`,
         ),
       ],
     };
@@ -193,8 +215,10 @@ export function normalizeDeployReport(
 
   const { source_sha, sha_confidence } = pickSourceSha(input.deployments);
   const failed = input.deployments.filter((d) => isFailedDeployStatus(d.status));
+  const hostName = input.hostApplicationName ?? input.zeaburProjectName;
+  const hostUnhealthy = hostStatusIsUnhealthy(input.hostApplicationStatus);
   const status =
-    failed.length > 0
+    failed.length > 0 || hostUnhealthy
       ? "degraded"
       : input.deployments.length === 0
         ? "degraded"
@@ -221,9 +245,23 @@ export function normalizeDeployReport(
       ),
       section(
         "autopilot",
-        formatAutopilot(input.deployments, input.zeaburProjectName),
+        formatAutopilot(
+          input.deployments,
+          hostName,
+          input.hostApplicationStatus,
+        ),
       ),
-      section("risks", formatRisks(input.deployments, input.failedBuildLogs)),
+      section(
+        "risks",
+        [
+          formatRisks(input.deployments, input.failedBuildLogs),
+          hostUnhealthy && input.hostApplicationStatus
+            ? `application status: ${input.hostApplicationStatus}`
+            : "",
+        ]
+          .filter((line) => line && line !== "none")
+          .join("\n") || "none",
+      ),
       section("ask", formatAsk(input.deployments)),
     ],
   };

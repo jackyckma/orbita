@@ -4,6 +4,7 @@ import {
   embedFailureToLogReason,
   formatEmbedSelfTestReasonLabel,
 } from "./embed-log.js";
+import { recordEmbeddingProbeLabel } from "./embedding-status.js";
 
 export const EMBEDDING_SELFTEST_TEXT = "orbita-embed-selftest";
 const SELFTEST_TIMEOUT_MS = 10_000;
@@ -55,6 +56,7 @@ export async function runEmbeddingSelfTest(
   ]);
 
   if (raced === SELFTEST_TIMEOUT) {
+    recordEmbeddingProbeLabel("exception:Timeout");
     logger.warn("embedding selftest failed reason=exception:Timeout");
     return;
   }
