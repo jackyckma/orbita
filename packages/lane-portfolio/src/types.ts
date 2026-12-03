@@ -42,7 +42,7 @@ export type HubDeployReport = {
   generated_at: string;
   period: ReportPeriod;
   status: ReportStatus;
-  /** Commit SHA used to join deploy ↔ git lines; null if Zeabur omitted it. */
+  /** Commit SHA used to join deploy ↔ git lines; null if the host omitted it. */
   source_sha: string | null;
   /** true when source_sha came from commitSHA; false when falling back to timestamps. */
   sha_confidence: "commit" | "timestamp" | "none";
@@ -50,12 +50,25 @@ export type HubDeployReport = {
   error?: string;
 };
 
+/** One Coolify application the deploy collector should read. `uuid` is the Coolify application UUID. */
+export type CoolifyApplicationRef = {
+  uuid: string;
+  /** Display name only (for example `orbita-api`). The API is addressed by uuid. */
+  name?: string;
+};
+
 export type PortfolioProject = {
   slug: string;
   display_name: string;
   github: string;
   github_default_branch: string;
+  /** Legacy Zeabur label. Deploy collection no longer reads this. */
   zeabur_project_name: string | null;
+  /**
+   * Coolify applications for the deploy line.
+   * Missing or empty → collector records skipped/not_configured and does not write a failed report.
+   */
+  coolify_applications?: CoolifyApplicationRef[];
   runtime_report_url: string | null;
   expected_cadence_hours: number;
   enabled: boolean;
@@ -133,7 +146,7 @@ export type NormalizeRepoReportInput = {
   nowMs?: number;
 };
 
-/** One Zeabur deployment row (fields from zeabur/cli pkg/model/deployment.go). */
+/** Deploy row normalised into the hub report. Originally Zeabur-shaped; Coolify maps into the same fields. */
 export type ZeaburDeployment = {
   id: string;
   projectId: string;
@@ -162,7 +175,11 @@ export type NormalizeDeployReportInput = {
   failedBuildLogs: Record<string, string>;
   previousAsk: string | null;
   fetchError?: string | null;
-  /** Project matched on Zeabur by name. */
+  /** @deprecated Display name fallback. Prefer hostApplicationName. */
   zeaburProjectId?: string | null;
   zeaburProjectName?: string | null;
+  /** Coolify application name(s) shown in the autopilot section. */
+  hostApplicationName?: string | null;
+  /** Raw host status, for example `running:healthy`. */
+  hostApplicationStatus?: string | null;
 };

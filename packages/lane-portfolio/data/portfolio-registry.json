@@ -7,10 +7,13 @@
       "github": "jackyckma/orbita",
       "github_default_branch": "main",
       "zeabur_project_name": "orbita",
+      "coolify_applications": [
+        { "uuid": "wtbjxr5k24nsiw624qqa7vl2", "name": "orbita-api" }
+      ],
       "runtime_report_url": null,
       "expected_cadence_hours": 24,
       "enabled": true,
-      "notes": "Agent System Backend; this repo. Autopilot + Zeabur API deploy."
+      "notes": "Agent System Backend; this repo. Deploy line reads Coolify application orbita-api."
     },
     {
       "slug": "ai-transformation",
@@ -21,7 +24,7 @@
       "runtime_report_url": null,
       "expected_cadence_hours": 24,
       "enabled": true,
-      "notes": "AT org/io dogfood edge. Paused 2026-08-10 for founder strategic market-position review — see docs/autopilot/pause-state.json. Confirm Zeabur project name if Dashboard label differs."
+      "notes": "AT org/io dogfood edge. Paused 2026-08-10 for founder strategic market-position review — see docs/autopilot/pause-state.json. No Coolify application mapped — deploy collector skips this project (not_configured)."
     },
     {
       "slug": "powerhouse",
@@ -32,7 +35,7 @@
       "runtime_report_url": null,
       "expected_cadence_hours": 24,
       "enabled": true,
-      "notes": "Private repo. Confirm Zeabur project name if Dashboard label differs."
+      "notes": "Private repo. No Coolify application mapped — deploy collector skips this project (not_configured)."
     },
     {
       "slug": "ai-business",
@@ -43,7 +46,7 @@
       "runtime_report_url": null,
       "expected_cadence_hours": 24,
       "enabled": true,
-      "notes": "Private repo; pre-beta. Confirm Zeabur project name if Dashboard label differs."
+      "notes": "Private repo; pre-beta. No Coolify application mapped — deploy collector skips this project (not_configured)."
     },
     {
       "slug": "vios",
@@ -54,7 +57,7 @@
       "runtime_report_url": null,
       "expected_cadence_hours": 24,
       "enabled": true,
-      "notes": "Private / slow background. No Zeabur deploy yet — deploy line skipped until zeabur_project_name is set."
+      "notes": "Private / slow background. No Coolify application mapped — deploy line skipped (not_configured)."
     },
     {
       "slug": "kongstory",

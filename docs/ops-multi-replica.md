@@ -37,10 +37,10 @@ Until then: prefer **one API replica** for harness-heavy workloads, or accept du
 
 Fixed-window counters are replica-safe but not a token bucket. Bursts at window boundaries can exceed nominal RPM slightly.
 
-## Zeabur / PaaS checklist
+## Coolify / PaaS checklist
 
 1. Set identical env on all replicas: `DATABASE_URL`, `ORBITA_SECRETS_KEY`, `ORBITA_ADMIN_TOKEN`, LLM keys.
-2. Use managed Postgres (included Zeabur service); enable pgvector.
+2. Postgres is `orbita-pg18` on the same Coolify host; pgvector must stay enabled.
 3. Health: `GET /v1/health` for load balancer probes.
 4. Prefer **one replica** until scheduler leader election exists, or document idempotent webhook handlers.
 5. Git deploy from `main`; verify version in health after rollout.

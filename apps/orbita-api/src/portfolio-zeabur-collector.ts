@@ -1,16 +1,48 @@
 import {
-  collectPortfolioZeaburReports,
+  collectPortfolioDeployReports,
   defaultCollectPeriod,
-  type CollectPortfolioZeaburResult,
+  type CollectPortfolioDeployResult,
 } from "@orbita/portfolio";
 import type { CredentialsDb } from "@orbita/credentials";
 import { resolveCredentialSecret } from "@orbita/credentials";
 import type { MemoryDb, MemoryEnv } from "@orbita/memory";
 import { getMemoryByKey, upsertMemory, upsertNote } from "@orbita/memory";
 import type { SystemCollectorRunner } from "@orbita/harness";
-import { resolveHubClientId } from "@orbita/platform";
+import { OrbitaError, resolveHubClientId } from "@orbita/platform";
 
-const DEFAULT_CREDENTIAL = "zeabur_api";
+/** Vault name for the Coolify API token. The live harness may still say zeabur_api. */
+const COOLIFY_CREDENTIAL = "coolify_api";
+const RETIRED_ZEABUR_CREDENTIAL = "zeabur_api";
+
+function coolifyBaseUrl(): string {
+  return (process.env.COOLIFY_BASE_URL ?? "").trim().replace(/\/+$/, "");
+}
+
+function envToken(): string {
+  return (process.env.COOLIFY_TOKEN ?? "").trim().replace(/^Bearer\s+/i, "");
+}
+
+/**
+ * Resolve the Coolify token. `zeabur_api` (the retired harness default) maps to
+ * `coolify_api`. A missing vault row falls through to COOLIFY_TOKEN.
+ * Never log the secret.
+ */
+async function resolveCoolifyToken(
+  db: CredentialsDb,
+  secretsKey: string,
+  clientId: string,
+  requestedName: string,
+): Promise<string> {
+  const name =
+    requestedName === RETIRED_ZEABUR_CREDENTIAL ? COOLIFY_CREDENTIAL : requestedName;
+  try {
+    const secret = await resolveCredentialSecret(db, secretsKey, clientId, name);
+    return secret.trim().replace(/^Bearer\s+/i, "");
+  } catch (err) {
+    if (err instanceof OrbitaError && err.status === 404) return envToken();
+    throw err;
+  }
+}
 
 export function createPortfolioZeaburCollector(deps: {
   credentialsDb: CredentialsDb;
@@ -28,10 +60,10 @@ export function createPortfolioZeaburCollector(deps: {
   return async (ctx) => {
     const clientId = ctx.clientId || hubClientId;
     const app = (ctx.config.application ?? {}) as Record<string, unknown>;
-    const credentialName =
+    const requestedName =
       typeof app.credential_name === "string" && app.credential_name.trim()
         ? app.credential_name.trim()
-        : DEFAULT_CREDENTIAL;
+        : COOLIFY_CREDENTIAL;
     const periodHours =
       typeof app.period_hours === "number" && app.period_hours > 0
         ? app.period_hours
@@ -44,19 +76,26 @@ export function createPortfolioZeaburCollector(deps: {
         ? defaultCollectPeriod(until)
         : { since: since.toISOString(), until: until.toISOString() };
 
-    // Resolve secret server-side — never log it.
-    const token = await resolveCredentialSecret(
+    if (requestedName === RETIRED_ZEABUR_CREDENTIAL) {
+      deps.logger?.warn(
+        { harness_id: ctx.harnessId, credential_name: requestedName },
+        "deploy collector ignores retired zeabur_api; using coolify_api or COOLIFY_TOKEN",
+      );
+    }
+
+    const token = await resolveCoolifyToken(
       deps.credentialsDb,
       deps.secretsKey,
       clientId,
-      credentialName,
+      requestedName,
     );
 
-    const result: CollectPortfolioZeaburResult =
-      await collectPortfolioZeaburReports({
+    const result: CollectPortfolioDeployResult =
+      await collectPortfolioDeployReports({
         clientId,
         period,
         token,
+        baseUrl: coolifyBaseUrl(),
         putNote: async (input) => {
           const note = await upsertNote(
             deps.memoryDb,
@@ -97,14 +136,15 @@ export function createPortfolioZeaburCollector(deps: {
           sha_confidence: r.sha_confidence,
         })),
       },
-      "portfolio_zeabur collect finished",
+      "portfolio deploy collect finished",
     );
 
     if (result.noteIds.length === 0) {
       return {
         ok: false,
         error:
-          result.failures[0]?.error ?? "portfolio_zeabur produced no notes",
+          result.failures[0]?.error ??
+          "portfolio deploy collect produced no notes",
       };
     }
     return {

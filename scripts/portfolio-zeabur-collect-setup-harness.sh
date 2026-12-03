@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
-# Register (or print) the portfolio Zeabur deploy collector harness.
+# Register (or print) the portfolio deploy collector harness (Coolify).
 # Creates a cron harness on the configured hub client using template portfolio-zeabur-collect@v1.
+# The template id and collector key stay portfolio_zeabur so the existing 06:30 UTC harness keeps firing.
 # Idempotent: if a harness with the same name already exists, prints it and exits 0.
 #
 # Usage:
@@ -10,7 +11,8 @@
 #   ORBITA_API_KEY | PERSONAL_ORBITA_API_KEY
 # Client id (required): ORBITA_CLIENT_ID or ORBITA_HUB_CLIENT_ID
 #   or ~/.orbita-personal.env
-# Vault credential name: zeabur_api (D-002)
+# Vault credential name: coolify_api (API token). Also set COOLIFY_BASE_URL on the API.
+# A harness still stored with credential_name zeabur_api is rewritten to coolify_api at run time.
 set -euo pipefail
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
@@ -49,7 +51,7 @@ print(json.dumps({
     },
     "application": {
       "collector": "portfolio_zeabur",
-      "credential_name": "zeabur_api",
+      "credential_name": "coolify_api",
       "period_hours": 24
     }
   }

@@ -117,13 +117,13 @@
     },
     {
       "id": "D-003",
-      "title": "Set the hub tenant explicitly in Zeabur, then remove the hard-coded default",
+      "title": "Set the hub tenant explicitly on Coolify, then remove the hard-coded default",
       "type": "contract",
-      "context": "E-14 phase 1 adds explicit tenant config (for example ORBITA_HUB_CLIENT_ID) and keeps the old hard-coded 'personal-jacky' only as a warned fallback so production keeps booting. Phase 2 removes the fallback so an unset tenant fails at startup. Only the founder can set Zeabur environment variables. Tenants will later be separate servers, so a hard-coded identity must not survive.",
+      "context": "E-14 phase 1 adds explicit tenant config (for example ORBITA_HUB_CLIENT_ID) and keeps the old hard-coded 'personal-jacky' only as a warned fallback so production keeps booting. Phase 2 removes the fallback so an unset tenant fails at startup. Only the founder can set Coolify environment variables on the API service. Tenants will later be separate servers, so a hard-coded identity must not survive. Zeabur is retired and is not the place to set this.",
       "options": [
         {
           "id": "A",
-          "label": "Set ORBITA_HUB_CLIENT_ID (and the OAuth default client id) in Zeabur, then approve removal of the fallback",
+          "label": "Set ORBITA_HUB_CLIENT_ID (and the OAuth default client id) in Coolify, then approve removal of the fallback",
           "implication": "production is explicit; if a variable is forgotten the API fails at startup - verify the warning log first"
         },
         {
@@ -132,7 +132,7 @@
           "implication": "works, but the hard-coded identity stays and every new tenant server must override it"
         }
       ],
-      "recommendation": "A, after confirming in the Zeabur logs that the deprecated-default warning no longer appears",
+      "recommendation": "A, after confirming in the Coolify logs that the deprecated-default warning no longer appears",
       "default_if_silent": null,
       "opened_at": "2026-10-01",
       "sla_days": 7,

@@ -4,8 +4,9 @@ import {
   normalizeDeployReport,
 } from "./normalize-deploy.js";
 import {
+  coolifyApplicationsForProject,
+  enabledPortfolioProjects,
   loadPortfolioRegistry,
-  zeaburPortfolioProjects,
 } from "./registry.js";
 import type {
   HubDeployReport,
@@ -13,9 +14,9 @@ import type {
   ReportPeriod,
 } from "./types.js";
 import {
-  fetchZeaburDeploymentsForProject,
-  type ZeaburGraphqlDeps,
-} from "./zeabur.js";
+  fetchCoolifyProjectDeployments,
+  type CoolifyDeps,
+} from "./coolify.js";
 import { resolveHubClientId } from "@orbita/platform";
 
 export type NoteWriter = (input: {
@@ -27,10 +28,13 @@ export type NoteWriter = (input: {
 
 export type PreviousAskLookup = (projectSlug: string) => Promise<string | null>;
 
-export type CollectPortfolioZeaburOptions = {
+export type CollectPortfolioDeployOptions = {
   clientId?: string;
   period: ReportPeriod;
+  /** Coolify API token. Empty string → mapped projects get a config failure, not a thrown error. */
   token: string;
+  /** Coolify origin, with or without `/api/v1`. */
+  baseUrl: string;
   putNote: NoteWriter;
   previousAskForProject?: PreviousAskLookup;
   projects?: PortfolioProject[];
@@ -38,12 +42,17 @@ export type CollectPortfolioZeaburOptions = {
   generatedAt?: string;
 };
 
-export type CollectPortfolioZeaburResult = {
+/** @deprecated Use CollectPortfolioDeployOptions. Kept so existing imports compile. */
+export type CollectPortfolioZeaburOptions = CollectPortfolioDeployOptions;
+
+export type CollectPortfolioDeployResult = {
   reports: HubDeployReport[];
   noteIds: string[];
   failures: Array<{ project: string; error: string }>;
   skipped: Array<{ project: string; reason: string }>;
 };
+
+export type CollectPortfolioZeaburResult = CollectPortfolioDeployResult;
 
 function stableNoteId(project: string, period: ReportPeriod, edge: string): string {
   const dig = createHash("sha256")
@@ -53,22 +62,32 @@ function stableNoteId(project: string, period: ReportPeriod, edge: string): stri
   return `${dig.slice(0, 8)}-${dig.slice(8, 12)}-${dig.slice(12, 16)}-${dig.slice(16, 20)}-${dig.slice(20, 32)}`;
 }
 
+function configError(options: CollectPortfolioDeployOptions): string | null {
+  if (!options.baseUrl.trim()) return "COOLIFY_BASE_URL is unset";
+  if (!options.token.trim()) {
+    return "Coolify token missing (credential coolify_api or env COOLIFY_TOKEN)";
+  }
+  return null;
+}
+
 /**
- * Collect deploy-edge reports for enabled registry projects that have zeabur_project_name.
- * Credential must already be resolved (never log the token).
+ * Collect deploy-edge reports from Coolify.
+ * Projects with no `coolify_applications` are skipped (`not_configured`) and do not
+ * produce a failed report. Report JSON shape is unchanged (schema 1.1, edge deploy).
  */
-export async function collectPortfolioZeaburReports(
-  options: CollectPortfolioZeaburOptions,
-): Promise<CollectPortfolioZeaburResult> {
-  const projects =
-    options.projects ?? zeaburPortfolioProjects(loadPortfolioRegistry());
+export async function collectPortfolioDeployReports(
+  options: CollectPortfolioDeployOptions,
+): Promise<CollectPortfolioDeployResult> {
+  const projects = options.projects ?? enabledPortfolioProjects(loadPortfolioRegistry());
   const generatedAt = options.generatedAt ?? new Date().toISOString();
   const hubClientId =
     options.clientId?.trim() ||
     resolveHubClientId({
       ORBITA_HUB_CLIENT_ID: process.env.ORBITA_HUB_CLIENT_ID,
     });
-  const deps: ZeaburGraphqlDeps = {
+  const missing = configError(options);
+  const deps: CoolifyDeps = {
+    baseUrl: options.baseUrl,
     token: options.token,
     fetchImpl: options.fetchImpl,
   };
@@ -79,12 +98,13 @@ export async function collectPortfolioZeaburReports(
   const skipped: Array<{ project: string; reason: string }> = [];
 
   for (const project of projects) {
-    const name = project.zeabur_project_name?.trim();
-    if (!name) {
-      skipped.push({
-        project: project.slug,
-        reason: "zeabur_project_name is null",
-      });
+    if (!project.enabled) {
+      skipped.push({ project: project.slug, reason: "disabled" });
+      continue;
+    }
+    const applications = coolifyApplicationsForProject(project);
+    if (applications.length === 0) {
+      skipped.push({ project: project.slug, reason: "not_configured" });
       continue;
     }
 
@@ -92,7 +112,14 @@ export async function collectPortfolioZeaburReports(
       ? await options.previousAskForProject(project.slug)
       : null;
 
-    const fetched = await fetchZeaburDeploymentsForProject(name, options.period, deps);
+    const fetched = missing
+      ? {
+          ok: false as const,
+          error: missing,
+          deployments: [],
+          failedBuildLogs: {},
+        }
+      : await fetchCoolifyProjectDeployments(applications, options.period, deps);
 
     const report = fetched.ok
       ? normalizeDeployReport({
@@ -103,8 +130,8 @@ export async function collectPortfolioZeaburReports(
           deployments: fetched.deployments,
           failedBuildLogs: fetched.failedBuildLogs,
           previousAsk,
-          zeaburProjectId: fetched.zeaburProjectId,
-          zeaburProjectName: fetched.zeaburProjectName,
+          hostApplicationName: fetched.hostApplicationName,
+          hostApplicationStatus: fetched.hostApplicationStatus,
         })
       : normalizeDeployReport({
           project: project.slug,
@@ -146,6 +173,9 @@ export async function collectPortfolioZeaburReports(
 
   return { reports, noteIds, failures, skipped };
 }
+
+/** @deprecated Coolify-backed. Name kept for the existing harness collector import. */
+export const collectPortfolioZeaburReports = collectPortfolioDeployReports;
 
 /** Default period: last 24h ending now (UTC). */
 export function defaultCollectPeriod(now = new Date()): ReportPeriod {

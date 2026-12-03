@@ -24,7 +24,7 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 
 | URL | Role |
 |-----|------|
-| https://api.get-orbita.com | Production API (`0.0.1-w36`) |
+| https://api.get-orbita.com | Production API (`0.0.1-w36`), Coolify on netcup (`orbita-api`). Zeabur is retired. |
 | https://api.get-orbita.com/v1/mcp | PA1 MCP (16 tools) + PA1.5 OAuth |
 | https://get-orbita.com | Marketing + docs |
 

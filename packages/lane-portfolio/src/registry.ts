@@ -1,7 +1,11 @@
 import { readFileSync } from "node:fs";
 import { dirname, isAbsolute, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
-import type { PortfolioProject, PortfolioRegistry } from "./types.js";
+import type {
+  CoolifyApplicationRef,
+  PortfolioProject,
+  PortfolioRegistry,
+} from "./types.js";
 
 const moduleDir = dirname(fileURLToPath(import.meta.url));
 
@@ -58,7 +62,28 @@ export function isLikelyPrivateRepo(project: PortfolioProject): boolean {
   return ["powerhouse", "ai-business", "vios"].includes(project.slug);
 }
 
-/** Projects that participate in the Zeabur deploy line. */
+/** Coolify applications mapped for a project. Blank uuids are dropped. */
+export function coolifyApplicationsForProject(
+  project: PortfolioProject,
+): CoolifyApplicationRef[] {
+  const out: CoolifyApplicationRef[] = [];
+  for (const item of project.coolify_applications ?? []) {
+    const uuid = item?.uuid?.trim();
+    if (!uuid) continue;
+    const name = item.name?.trim();
+    out.push(name ? { uuid, name } : { uuid });
+  }
+  return out;
+}
+
+export function projectExpectsDeployLine(project: PortfolioProject): boolean {
+  return coolifyApplicationsForProject(project).length > 0;
+}
+
+/**
+ * @deprecated Zeabur is retired. Deploy collection uses coolifyApplicationsForProject.
+ * Kept so older callers still compile.
+ */
 export function zeaburPortfolioProjects(
   registry: PortfolioRegistry = loadPortfolioRegistry(),
 ): PortfolioProject[] {
