@@ -68,3 +68,13 @@ describe("embeddingStatusSnapshot", () => {
     expect(warns.join("\n")).not.toContain("sk-test-secret");
   });
 });
+
+describe("embedding failure detail", () => {
+  it("exposes the provider status code and message on health", async () => {
+    const { describeEmbedFailure } = await import("./embed.js");
+    expect(
+      describeEmbedFailure({ reason: "minimax_status", statusCode: 1004, statusMsg: "login fail" }),
+    ).toBe("status_code 1004: login fail");
+    expect(describeEmbedFailure({ reason: "http_error", httpStatus: 401 })).toBe("HTTP 401");
+  });
+});

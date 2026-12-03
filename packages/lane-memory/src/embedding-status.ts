@@ -4,7 +4,7 @@ import {
   embeddingModelForProvider,
 } from "./config.js";
 import { embedLogContext } from "./embed-log.js";
-import type { EmbedFailureReason } from "./embed.js";
+import { describeEmbedFailure, type EmbedFailureReason } from "./embed.js";
 
 export type EmbeddingHealthStatus = "ok" | "unconfigured" | "degraded" | "unknown";
 
@@ -15,9 +15,10 @@ export type EmbeddingStatusSnapshot = {
   model: string;
   base_url_host: string;
   reason?: string;
+  detail?: string;
 };
 
-type Probe = { ok: boolean; reason?: string };
+type Probe = { ok: boolean; reason?: string; detail?: string };
 
 let lastProbe: Probe | null = null;
 
@@ -50,7 +51,12 @@ export function recordEmbeddingProbe(
     lastProbe = { ok: true };
     return;
   }
-  lastProbe = { ok: false, reason: failure.reason };
+  const detail = describeEmbedFailure(failure);
+  lastProbe = {
+    ok: false,
+    reason: failure.reason,
+    ...(detail !== failure.reason ? { detail } : {}),
+  };
 }
 
 export function recordEmbeddingProbeLabel(reason: string): void {
@@ -83,5 +89,6 @@ export function embeddingStatusSnapshot(env: MemoryEnv): EmbeddingStatusSnapshot
     configured: true,
     status: "degraded",
     ...(lastProbe.reason ? { reason: lastProbe.reason } : {}),
+    ...(lastProbe.detail ? { detail: lastProbe.detail } : {}),
   };
 }

@@ -8,6 +8,7 @@ const EmbeddingHealthSchema = z.object({
   model: z.string(),
   base_url_host: z.string(),
   reason: z.string().optional(),
+  detail: z.string().optional(),
 });
 
 const HealthResponseSchema = z

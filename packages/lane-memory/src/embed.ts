@@ -47,6 +47,22 @@ export type EmbedFailureReason =
   | { reason: "network_error"; detail?: string }
   | { reason: "rate_limited_breaker" };
 
+/** Short, non-secret description of a failure (provider codes and messages only). */
+export function describeEmbedFailure(failure: EmbedFailureReason): string {
+  switch (failure.reason) {
+    case "http_error":
+      return `HTTP ${failure.httpStatus}${failure.message ? `: ${failure.message}` : ""}`;
+    case "minimax_status":
+      return `status_code ${failure.statusCode}${failure.statusMsg ? `: ${failure.statusMsg}` : ""}`;
+    case "dimension_mismatch":
+      return `got ${failure.actual} dimensions, expected ${failure.expected}`;
+    case "network_error":
+      return failure.detail ?? "network error";
+    default:
+      return failure.reason;
+  }
+}
+
 export type EmbedResult =
   | { ok: true; vector: number[] }
   | { ok: false; failure: EmbedFailureReason };

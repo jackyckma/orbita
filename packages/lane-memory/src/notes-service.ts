@@ -3,7 +3,12 @@ import { and, desc, eq, gte, lt } from "drizzle-orm";
 import type { MemoryEnv } from "./config.js";
 import type { MemoryDb } from "./db/client.js";
 import { noteLinks, notes } from "./db/schema.js";
-import { embedText, embedFailureReason, formatVectorLiteral } from "./embed.js";
+import {
+  describeEmbedFailure,
+  embedText,
+  embedFailureReason,
+  formatVectorLiteral,
+} from "./embed.js";
 import type { EmbedFailureReason } from "./embed.js";
 import { getEmbedLogger } from "./embed-log.js";
 import {
@@ -448,7 +453,7 @@ export type NoteSearchRetrieval = "vector" | "keyword";
 export type NoteSearchResult = {
   notes: NoteSearchHit[];
   retrieval: NoteSearchRetrieval;
-  embedding: { status: "ok" | "unavailable"; reason?: string };
+  embedding: { status: "ok" | "unavailable"; reason?: string; detail?: string };
 };
 
 /** ILIKE patterns for title+body keyword search. Tokens shorter than 2 characters are dropped. */
@@ -590,11 +595,16 @@ export async function searchNotesDetailed(
   }
 
   const reason = embedFailureReason?.reason ?? "embed_unavailable";
+  const detail = embedFailureReason ? describeEmbedFailure(embedFailureReason) : undefined;
   logKeywordFallback(env, reason);
   return {
     notes: await keywordSearchNotes(db, clientId, queryText, topK),
     retrieval: "keyword",
-    embedding: { status: "unavailable", reason },
+    embedding: {
+      status: "unavailable",
+      reason,
+      ...(detail && detail !== reason ? { detail } : {}),
+    },
   };
 }
 
