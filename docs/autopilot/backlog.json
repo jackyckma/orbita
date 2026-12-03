@@ -2243,7 +2243,7 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "needs_human",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-11-12: bounce needs_human→in_review (stale-lock). PR #79 draft — Maker next pass: gh pr ready + rebase onto main if needed; Checker verify-all and merge.",
@@ -2291,6 +2291,11 @@
           "at": "2026-12-02T23:04:30.000Z",
           "by": "maker",
           "note": "PR #79 rebased onto main; acceptance + agent-verify green; in_review lock pr=79"
+        },
+        {
+          "at": "2026-12-03T06:02:00.000Z",
+          "by": "checker",
+          "note": "FORCE_NEEDS_HUMAN: lock held ~7.0h with task still in_review — REVIEW has been failing before it can bounce itself. Escalating; PR #79 left open and unmerged for manual inspection."
         }
       ]
     },
