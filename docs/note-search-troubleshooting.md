@@ -21,6 +21,17 @@ Failures were swallowed (`catch { return null }`), so `upsertNote` still wrote
 the row with `embedding IS NULL`. Search only considers rows with non-null
 embeddings, so results were empty.
 
+## Production finding (2026-12-03)
+
+After #89–#91, prod `note_search` returns keyword results and reports
+`embedding.reason: minimax_status`, `detail: status_code 1002: rate limit exceeded(RPM)`.
+The error persists for a single request after a 90 s pause, so it is not a burst:
+the MiniMax key in Coolify cannot use `/embeddings` (`embo-01`) at a usable rate.
+No code fix — switch provider or raise the MiniMax limit. Candidate on OpenRouter
+with native 1024 dimensions (matches existing vectors, no `EMBEDDING_SEND_DIMENSIONS`):
+`baai/bge-m3` (multilingual) or `mistralai/mistral-embed-2312` (EU provider).
+Then run `./scripts/embed-notes-backfill.sh`.
+
 ## When embeddings are missing
 
 `searchNotes` no longer returns `{ "notes": [] }` just because the embed call failed or every stored embedding is null.
