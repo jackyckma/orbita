@@ -86,6 +86,12 @@ export function embedBackfillStopReason(
   if (!failure) {
     return null;
   }
+  if (failure.reason === "missing_key") {
+    return "missing_key";
+  }
+  if (failure.reason === "dimension_mismatch") {
+    return `dimension_mismatch:${failure.actual},${failure.expected}`;
+  }
   if (failure.reason === "rate_limited_breaker") {
     return "rate_limited_breaker";
   }
@@ -169,6 +175,42 @@ export async function runEmbedBackfillPass(
   );
 
   return { processed, remaining, lastReason };
+}
+
+export type EmbedBackfillUntilDoneResult = {
+  passes: number;
+  processed: number;
+  remaining: number;
+  lastReason: string;
+};
+
+/**
+ * Repeat backfill passes until no notes lack embeddings, or a pass makes no progress
+ * (missing key, rate limit, dimension mismatch). Safe to re-run: only NULL embeddings are written.
+ */
+export async function runEmbedBackfillUntilDone(
+  db: MemoryDb,
+  env: MemoryEnv,
+  logger: EmbedBackfillLogger,
+  config: EmbedBackfillConfig,
+  deps: EmbedBackfillPassDeps = defaultPassDeps,
+  maxPasses = 100,
+): Promise<EmbedBackfillUntilDoneResult> {
+  let passes = 0;
+  let processed = 0;
+  let remaining = await countNotesWithoutEmbedding(db);
+  let lastReason = remaining === 0 ? "none" : "pending";
+
+  while (remaining > 0 && passes < maxPasses) {
+    const pass = await runEmbedBackfillPass(db, env, logger, config, deps);
+    passes += 1;
+    processed += pass.processed;
+    remaining = pass.remaining;
+    lastReason = pass.lastReason;
+    if (pass.processed === 0) break;
+  }
+
+  return { passes, processed, remaining, lastReason };
 }
 
 let backfillTimer: ReturnType<typeof setInterval> | null = null;

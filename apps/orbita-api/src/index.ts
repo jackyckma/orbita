@@ -39,6 +39,7 @@ import {
   getMemoryContext,
   getNoteById,
   loadMemoryEnv,
+  embeddingStatusSnapshot,
   searchNotes,
   setEmbedLogger,
   startEmbedBackfill,
@@ -299,7 +300,12 @@ app.all("/v1/mcp", mcpAuthMiddleware, requireMcpScope("sessions:use"), async (c)
   return response;
 });
 
-app.route("/v1", createHealthRoutes(VERSION));
+app.route(
+  "/v1",
+  createHealthRoutes(VERSION, {
+    embeddingStatus: () => embeddingStatusSnapshot(memoryEnv),
+  }),
+);
 app.route("/v1", createProfileRoutes());
 
 app.route("/v1/auth", createDeviceAuthRoutes(

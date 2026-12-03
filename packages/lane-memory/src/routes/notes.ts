@@ -12,7 +12,7 @@ import {
   listNoteLinksFrom,
   listNotes,
   parseNoteListFilters,
-  searchNotes,
+  searchNotesDetailed,
   upsertNote,
 } from "../notes-service.js";
 
@@ -112,7 +112,7 @@ export function createNoteRoutes(db: MemoryDb, env: MemoryEnv): OpenAPIHono {
     method: "get",
     path: "/notes/search",
     tags: ["Notes"],
-    summary: "Semantic search over note embeddings",
+    summary: "Search notes (embeddings, or keyword title+body when embeddings are unavailable)",
     request: {
       query: z.object({
         q: z.string().min(1),
@@ -133,6 +133,11 @@ export function createNoteRoutes(db: MemoryDb, env: MemoryEnv): OpenAPIHono {
                   updated_at: z.string(),
                 }),
               ),
+              retrieval: z.enum(["vector", "keyword"]),
+              embedding: z.object({
+                status: z.enum(["ok", "unavailable"]),
+                reason: z.string().optional(),
+              }),
             }),
           },
         },
@@ -143,8 +148,8 @@ export function createNoteRoutes(db: MemoryDb, env: MemoryEnv): OpenAPIHono {
   app.openapi(searchRoute, async (c) => {
     const auth = getAuth(c);
     const { q, top_k: topK } = c.req.valid("query");
-    const notes = await searchNotes(db, auth.clientId, q, env, topK ?? 8);
-    return c.json({ notes }, 200);
+    const result = await searchNotesDetailed(db, auth.clientId, q, env, topK ?? 8);
+    return c.json(result, 200);
   });
 
   const exportRoute = createRoute({
