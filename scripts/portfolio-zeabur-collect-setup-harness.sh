@@ -12,6 +12,7 @@
 # Client id (required): ORBITA_CLIENT_ID or ORBITA_HUB_CLIENT_ID
 #   or ~/.orbita-personal.env
 # Vault credential name: coolify_api (API token). Also set COOLIFY_BASE_URL on the API.
+# COOLIFY_TOKEN is a fallback for the hub client only, never for other tenants.
 # A harness still stored with credential_name zeabur_api is rewritten to coolify_api at run time.
 set -euo pipefail
 

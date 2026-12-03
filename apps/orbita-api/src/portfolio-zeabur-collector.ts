@@ -18,28 +18,41 @@ function coolifyBaseUrl(): string {
   return (process.env.COOLIFY_BASE_URL ?? "").trim().replace(/\/+$/, "");
 }
 
-function envToken(): string {
-  return (process.env.COOLIFY_TOKEN ?? "").trim().replace(/^Bearer\s+/i, "");
+/**
+ * Instance `COOLIFY_TOKEN` is only the hub tenant's fallback.
+ * Any other client must use its own vault row; returning null refuses the env token.
+ */
+export function coolifyTokenFromEnv(
+  clientId: string,
+  hubClientId: string,
+  source: NodeJS.ProcessEnv = process.env,
+): string | null {
+  if (clientId !== hubClientId) return null;
+  return (source.COOLIFY_TOKEN ?? "").trim().replace(/^Bearer\s+/i, "");
 }
 
 /**
  * Resolve the Coolify token. `zeabur_api` (the retired harness default) maps to
- * `coolify_api`. A missing vault row falls through to COOLIFY_TOKEN.
- * Never log the secret.
+ * `coolify_api`. A missing vault row falls through to COOLIFY_TOKEN only for the
+ * hub client. Never log the secret. null means this client has no credential and
+ * must not see the instance token.
  */
 async function resolveCoolifyToken(
   db: CredentialsDb,
   secretsKey: string,
   clientId: string,
+  hubClientId: string,
   requestedName: string,
-): Promise<string> {
+): Promise<string | null> {
   const name =
     requestedName === RETIRED_ZEABUR_CREDENTIAL ? COOLIFY_CREDENTIAL : requestedName;
   try {
     const secret = await resolveCredentialSecret(db, secretsKey, clientId, name);
     return secret.trim().replace(/^Bearer\s+/i, "");
   } catch (err) {
-    if (err instanceof OrbitaError && err.status === 404) return envToken();
+    if (err instanceof OrbitaError && err.status === 404) {
+      return coolifyTokenFromEnv(clientId, hubClientId);
+    }
     throw err;
   }
 }
@@ -79,7 +92,7 @@ export function createPortfolioZeaburCollector(deps: {
     if (requestedName === RETIRED_ZEABUR_CREDENTIAL) {
       deps.logger?.warn(
         { harness_id: ctx.harnessId, credential_name: requestedName },
-        "deploy collector ignores retired zeabur_api; using coolify_api or COOLIFY_TOKEN",
+        "deploy collector ignores retired zeabur_api; using coolify_api",
       );
     }
 
@@ -87,8 +100,23 @@ export function createPortfolioZeaburCollector(deps: {
       deps.credentialsDb,
       deps.secretsKey,
       clientId,
+      hubClientId,
       requestedName,
     );
+    if (token === null) {
+      const name =
+        requestedName === RETIRED_ZEABUR_CREDENTIAL
+          ? COOLIFY_CREDENTIAL
+          : requestedName;
+      deps.logger?.warn(
+        { harness_id: ctx.harnessId, client_id: clientId, credential_name: name },
+        "deploy collector refused instance COOLIFY_TOKEN for a non-hub client",
+      );
+      return {
+        ok: false,
+        error: `Credential not found: ${name}`,
+      };
+    }
 
     const result: CollectPortfolioDeployResult =
       await collectPortfolioDeployReports({

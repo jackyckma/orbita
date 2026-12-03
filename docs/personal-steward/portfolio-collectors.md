@@ -57,9 +57,9 @@ Zeabur GraphQL is removed. The daily harness still uses template id `portfolio-z
 |------|--------|------------|
 | `coolify_api` | Orbita vault, hub client (`POST /v1/admin/credentials`, scopes `deploy:read`) | Coolify API token only. Do not prefix `Bearer`. |
 | `COOLIFY_BASE_URL` | Coolify env on **orbita-api** | Instance origin, for example `https://coolify.example.com`. A value that already ends in `/api/v1` is accepted. Empty string is treated as unset. |
-| `COOLIFY_TOKEN` | same env, optional | Used only when vault `coolify_api` is missing. |
+| `COOLIFY_TOKEN` | same env, optional | Hub client only, and only when that client's vault `coolify_api` is missing. Other clients never receive this token. |
 
-Both the vault token and `COOLIFY_TOKEN` may be set; the vault wins.
+The vault row wins when it exists. A non-hub harness with no `coolify_api` row fails closed and does not call Coolify.
 
 ### Per-project mapping
 
