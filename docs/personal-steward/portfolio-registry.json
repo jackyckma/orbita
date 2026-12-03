@@ -32,10 +32,13 @@
       "github": "jackyckma/powerhouse",
       "github_default_branch": "main",
       "zeabur_project_name": "powerhouse",
+      "coolify_applications": [
+        { "uuid": "w1qcsv2bfujndim4tqjszwkn", "name": "powerhouse-web" }
+      ],
       "runtime_report_url": null,
       "expected_cadence_hours": 24,
       "enabled": true,
-      "notes": "Private repo. No Coolify application mapped — deploy collector skips this project (not_configured)."
+      "notes": "Private repo. Deploy line reads Coolify application powerhouse-web."
     },
     {
       "slug": "ai-business",
@@ -43,10 +46,13 @@
       "github": "jackyckma/ai-business",
       "github_default_branch": "main",
       "zeabur_project_name": "ai-business",
+      "coolify_applications": [
+        { "uuid": "mb3bvtvi6aakbdmljzcbor4b", "name": "ai-business-web" }
+      ],
       "runtime_report_url": null,
       "expected_cadence_hours": 24,
       "enabled": true,
-      "notes": "Private repo; pre-beta. No Coolify application mapped — deploy collector skips this project (not_configured)."
+      "notes": "Private repo; pre-beta. Deploy line reads Coolify application ai-business-web."
     },
     {
       "slug": "vios",
