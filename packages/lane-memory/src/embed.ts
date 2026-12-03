@@ -57,7 +57,8 @@ export function describeEmbedFailure(failure: EmbedFailureReason): string {
     case "dimension_mismatch":
       return `got ${failure.actual} dimensions, expected ${failure.expected}`;
     case "network_error":
-      return failure.detail ?? "network error";
+      // Raw fetch errors can echo the full URL (including credentials); never expose them.
+      return "network error";
     default:
       return failure.reason;
   }
