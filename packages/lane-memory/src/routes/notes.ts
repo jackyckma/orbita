@@ -137,6 +137,7 @@ export function createNoteRoutes(db: MemoryDb, env: MemoryEnv): OpenAPIHono {
               embedding: z.object({
                 status: z.enum(["ok", "unavailable"]),
                 reason: z.string().optional(),
+                detail: z.string().optional(),
               }),
             }),
           },
