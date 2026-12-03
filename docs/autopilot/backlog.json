@@ -2348,9 +2348,14 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
+        {
+          "at": "2026-12-03T23:02:00.000Z",
+          "by": "maker",
+          "note": "Lease on main: in_progress before branch/rebase of PR #81"
+        },
         {
           "at": "2026-11-26T06:00:17.753Z",
           "by": "checker",
