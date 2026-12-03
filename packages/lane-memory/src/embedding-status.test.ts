@@ -76,5 +76,11 @@ describe("embedding failure detail", () => {
       describeEmbedFailure({ reason: "minimax_status", statusCode: 1004, statusMsg: "login fail" }),
     ).toBe("status_code 1004: login fail");
     expect(describeEmbedFailure({ reason: "http_error", httpStatus: 401 })).toBe("HTTP 401");
+    expect(
+      describeEmbedFailure({
+        reason: "network_error",
+        detail: "Request cannot be constructed from a URL that includes credentials: https://u:secret@x/v1",
+      }),
+    ).toBe("network error");
   });
 });
