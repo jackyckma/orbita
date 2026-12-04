@@ -2442,9 +2442,14 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
+        {
+          "at": "2026-12-04T23:02:42.000Z",
+          "by": "maker",
+          "note": "Lease on main; rebasing PR #82 onto main for T-0123 cross-link."
+        },
         {
           "at": "2026-11-27T06:00:02.528Z",
           "by": "checker",
