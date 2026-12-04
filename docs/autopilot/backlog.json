@@ -2442,9 +2442,14 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
+        {
+          "at": "2026-12-04T23:04:30.000Z",
+          "by": "maker",
+          "note": "Rebased PR #82 onto main; acceptance + agent-verify green; awaiting Checker REVIEW."
+        },
         {
           "at": "2026-12-04T23:02:42.000Z",
           "by": "maker",
