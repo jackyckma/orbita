@@ -2442,9 +2442,14 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "needs_human",
       "retries": 0,
       "feedback": [
+        {
+          "at": "2026-12-05T06:00:11.284Z",
+          "by": "checker",
+          "note": "FORCE_NEEDS_HUMAN: lock held ~7.0h with task still in_review — REVIEW has been failing before it can bounce itself. Escalating; PR #82 left open and unmerged for manual inspection."
+        },
         {
           "at": "2026-12-04T23:04:30.000Z",
           "by": "maker",
