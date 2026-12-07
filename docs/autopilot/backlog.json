@@ -2604,7 +2604,7 @@
       ]
     },
     {
-      "id": "T-0126"
+      "id": "T-0126",
       "lane": "docs",
       "phase": "consultos-c",
       "title": "Public docs: agent principals flags in setup.md",
@@ -2674,6 +2674,131 @@
       "retries": 0,
       "feedback": [
         "REPLAN 2026-11-30: refill actionable queue (READY_MIN); parallel docs while T-0108 remains needs_human."
+      ]
+    },
+    {
+      "id": "T-0129",
+      "lane": "platform",
+      "phase": "admin",
+      "title": "E-28: postgresql16-client in API Docker image",
+      "description": "Epic E-28 task 1/6. The runner stage in /Dockerfile is node:22-alpine with no pg_dump/pg_restore. Add postgresql16-client (major must match pgvector/pgvector:pg16 server). Verify FROM code, not docs. Document in packages/lane-admin/INTERFACE.md that export/import shells pg_dump/pg_restore via execFile argv (no shell). Do NOT add export/import routes yet.",
+      "acceptance": [
+        "rg -n \"postgresql16-client\" Dockerfile",
+        "rg -n \"pg_dump|pg_restore\" packages/lane-admin/INTERFACE.md",
+        "pnpm -r typecheck"
+      ],
+      "deps": [],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-07: E-28 first pass (1/6); fix backlog.json parse error (missing comma after T-0126 id) unblocked queue-status and accurate READY counts."
+      ]
+    },
+    {
+      "id": "T-0130",
+      "lane": "platform",
+      "phase": "admin",
+      "title": "E-28: admin db backup/restore contract in INTERFACE.md",
+      "description": "Epic E-28 task 2/6. Extend packages/lane-admin/INTERFACE.md: GET /v1/admin/db/export (streamed custom-format pg_dump, credentials excluded by default, optional include_secrets with passphrase encryption at export time), POST /v1/admin/db/import (streamed upload, ORBITA_ADMIN_IMPORT_MAX_BYTES, confirm field RESTORE <db-name>, pre-restore snapshot to ORBITA_BACKUP_DIR, maintenance 503 for non-admin writes, pg_restore --list validation, audit row without secrets). Register both in apps/orbita-api openapi/capabilities when that file lists admin routes. No runtime implementation in this task.",
+      "acceptance": [
+        "rg -n \"/v1/admin/db/export\" packages/lane-admin/INTERFACE.md",
+        "rg -n \"/v1/admin/db/import\" packages/lane-admin/INTERFACE.md",
+        "rg -n \"ORBITA_ADMIN_IMPORT_MAX_BYTES\" packages/lane-admin/INTERFACE.md"
+      ],
+      "deps": [],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-07: E-28 pass (2/6) contract before routes."
+      ]
+    },
+    {
+      "id": "T-0131",
+      "lane": "platform",
+      "phase": "admin",
+      "title": "E-28: GET /v1/admin/db/export (streamed pg_dump)",
+      "description": "Epic E-28 task 3/6. Implement admin-only GET /v1/admin/db/export in lane-admin: spawn pg_dump custom format with execFile + PGPASSWORD env (never log DATABASE_URL). Default exclude credentials table data and encryption material; query flag include_secrets=true requires passphrase in request and returns encrypted archive (passphrase never stored/logged). Auth: existing admin middleware only; caller API keys get 401/403. Add unit tests with mocked child_process verifying argv, no shell, and secrets-excluded default.",
+      "acceptance": [
+        "pnpm --filter @orbita/admin test",
+        "pnpm -r typecheck",
+        "rg -n \"db/export\" packages/lane-admin",
+        "! rg -n \"exec\\(\" packages/lane-admin/src | rg \"sh -c|bash\""
+      ],
+      "deps": [
+        "T-0129",
+        "T-0130"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-07: E-28 pass (3/6) export route."
+      ]
+    },
+    {
+      "id": "T-0132",
+      "lane": "platform",
+      "phase": "admin",
+      "title": "E-28: POST /v1/admin/db/import (restore with safety gates)",
+      "description": "Epic E-28 task 4/6. Admin-only POST /v1/admin/db/import: require body.confirm matching RESTORE <db-name>; enforce ORBITA_ADMIN_IMPORT_MAX_BYTES on upload stream; maintenance mode rejects non-admin writes with 503 during restore (always clear in finally); write pre-restore pg_dump to ORBITA_BACKUP_DIR before mutate; validate archive with pg_restore --list and migration compatibility; run runMigrations after restore; append admin_audit row (no secrets). Without secrets in archive, leave existing credentials vault untouched. Tests: mocked spawner for confirm gate, size limit, maintenance lifted on failure.",
+      "acceptance": [
+        "pnpm --filter @orbita/admin test",
+        "pnpm -r typecheck",
+        "rg -n \"db/import\" packages/lane-admin",
+        "rg -n \"maintenance\" packages/lane-admin/src"
+      ],
+      "deps": [
+        "T-0131"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-07: E-28 pass (4/6) import route."
+      ]
+    },
+    {
+      "id": "T-0133",
+      "lane": "platform",
+      "phase": "admin",
+      "title": "E-28: admin console Database tab (export/import UI)",
+      "description": "Epic E-28 task 5/6. Add a Database section to packages/lane-admin static console: Export button hits GET /v1/admin/db/export (download); Import form with file input, optional include_secrets + passphrase fields, confirm text field, and two-step UI confirm before POST /v1/admin/db/import. Plain-English intro (full backup only; credentials excluded by default). No new npm deps or build step. node --check on admin.js.",
+      "acceptance": [
+        "rg -n \"Database\" packages/lane-admin/static/admin.js",
+        "rg -n \"db/export\" packages/lane-admin/static/admin.js",
+        "node --check packages/lane-admin/static/admin.js"
+      ],
+      "deps": [
+        "T-0132"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-07: E-28 pass (5/6) console UI."
+      ]
+    },
+    {
+      "id": "T-0134",
+      "lane": "platform",
+      "phase": "admin",
+      "title": "E-28: tier-A integration test export→mutate→import (docker Postgres)",
+      "description": "Epic E-28 task 6/6. Add integration test (skip if pg_dump not on PATH): docker-compose Postgres, export via route or helper, mutate a row, import, assert state restored. Auth tests: no admin session and caller API key cannot hit db routes. Bump API version per E-02 convention (next 0.0.1-wNN in health). Document founder-only deploy in task feedback only — Maker must not deploy.",
+      "acceptance": [
+        "pnpm --filter @orbita/admin test",
+        "./scripts/agent-verify.sh",
+        "rg -n \"0\\.0\\.1-w\" apps/orbita-api/src/index.ts packages/lane-platform/src"
+      ],
+      "deps": [
+        "T-0133"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-07: E-28 pass (6/6) integration + version bump."
       ]
     }
   ]
