@@ -31,6 +31,7 @@ Cron harness tick no longer wedges after one failed slot: `next_run_at` advances
 | Item | Value |
 |------|--------|
 | Branch | `cursor/phase-0c-orbita-web-chat-works-anywhere-same-tools-as-mcp-4dd2` |
+| Commit | `296875120902ab202c717a8f3515d70d97b92a98` |
 | Prod API | https://api.get-orbita.com — **`0.0.1-w35`** |
 | Marketing site | https://get-orbita.com |
 | Autopilot | Maker/Checker twice daily — see `docs/autopilot/` |
