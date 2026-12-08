@@ -94,13 +94,15 @@ claude mcp add --transport http orbita https://api.get-orbita.com/v1/mcp \
 
 If Custom Connector OAuth fails, use `claude_desktop_config.json` with `mcp-remote` (see previous revision in git history).
 
-Tools once connected (**16**, from `registerOrbitaTools` in `packages/lane-mcp/src/index.ts`):
+Tools once connected (**20**, from `registerOrbitaTools` in `packages/lane-mcp/src/index.ts`):
 
 | Group | Tool names |
 |-------|------------|
+| Start | `orbita_start_here` |
 | Identity | `orbita_whoami` |
 | Flat memory | `memory_list`, `memory_get`, `memory_put` |
 | Notes graph | `note_list`, `note_get`, `note_put`, `note_link`, `note_search`, `note_neighbors`, `note_links` |
+| Project charters | `project_list`, `project_get`, `project_update` |
 | Portfolio hub | `portfolio_brief` |
 | Ops (orbita only) | `trigger_automation` |
 | GitHub read (`github_read` credential) | `github_get_file`, `github_list_commits`, `github_list_pull_requests` |

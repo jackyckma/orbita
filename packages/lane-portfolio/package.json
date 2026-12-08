@@ -12,7 +12,9 @@
     "test": "vitest run"
   },
   "dependencies": {
-    "@orbita/platform": "workspace:*"
+    "@orbita/platform": "workspace:*",
+    "drizzle-orm": "^0.44.2",
+    "postgres": "^3.4.7"
   },
   "devDependencies": {
     "vitest": "^3.2.4"
