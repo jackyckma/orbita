@@ -23,6 +23,7 @@ Add OAuth authorization server endpoints on `api.get-orbita.com`. MCP accepts **
 | Path | Purpose |
 |------|---------|
 | `GET /.well-known/oauth-protected-resource` | RFC 9728 PRM (always 200) |
+| `GET /.well-known/oauth-protected-resource/v1/mcp` | Same PRM document at the path-inserted URL for resource `/v1/mcp` |
 | `GET /.well-known/oauth-authorization-server` | RFC 8414 AS metadata |
 | `POST /oauth/register` | Dynamic Client Registration (RFC 7591) |
 | `GET /oauth/authorize` | Consent screen (authorization code + PKCE) |
@@ -40,7 +41,7 @@ Add OAuth authorization server endpoints on `api.get-orbita.com`. MCP accepts **
 ## Token claims (JWT access token)
 
 - `iss`: `https://api.get-orbita.com`
-- `aud`: `https://api.get-orbita.com/v1/mcp`
+- `aud`: `https://api.get-orbita.com/v1/mcp` (RFC 8707 `resource` on authorize and token must be this URL when the client sends it; a trailing slash matches; any other resource is `invalid_target`)
 - `sub`: Orbita `client_id` (e.g. `personal-jacky`)
 - `scope`: `sessions:use`
 

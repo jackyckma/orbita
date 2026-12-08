@@ -19,9 +19,11 @@ Tickets require **`ORBITA_TICKETS_ENABLED=1`** on the API host. When the flag is
 
 **OAuth (Claude Custom Connector):** PA1.5 can authenticate via OAuth+DCR. Ticket **role** still comes from the underlying API key id lists on the server (`ORBITA_TICKETS_FOUNDER_KEY_IDS`, `ORBITA_TICKETS_INTEGRATOR_KEY_IDS`, `ORBITA_TICKETS_KEY_MANDATES`). Treat OAuth as convenience transport — not a separate permission model. The placeholder key id `oauth` is founder/integrator-capable **only** if explicitly listed; otherwise ticket verbs that need elevated roles are denied.
 
-## First call: `orbita_whoami`
+## First call: `orbita_start_here`
 
-Always call **`orbita_whoami`** before any ticket work. The response includes:
+Call **`orbita_start_here`** first in every session. It returns memory `hub/start-here` (or a default) and a short list of the other tools.
+
+Then call **`orbita_whoami`** before any ticket work. The response includes:
 
 - `client_id`, `key_prefix`, `scopes`
 - When tickets are enabled: `ticket_role` (`founder` | `integrator` | `executor`), mandate bindings, and charter summaries for your mandates
@@ -71,7 +73,7 @@ When the charter defines **`exception_types`**, you may create **`task_class=exc
 
 ## MCP tools (when tickets enabled)
 
-**16 legacy tools** (always registered): `orbita_whoami`, `memory_*`, `note_*`, `portfolio_brief`, `trigger_automation`, `github_*` (three read-only GitHub tools).
+**17 tools** (always registered): `orbita_start_here`, `orbita_whoami`, `memory_*`, `note_*`, `portfolio_brief`, `trigger_automation`, `github_*` (three read-only GitHub tools).
 
 **Additional `ticket_*` tools** (only when `ORBITA_TICKETS_ENABLED=1`): `ticket_create`, `ticket_list`, `ticket_get`, `ticket_approve`, `ticket_claim`, `ticket_extend`, `ticket_progress`, `ticket_complete`, `ticket_block`, `ticket_request_decision`, `ticket_comment`, `ticket_cancel`, `ticket_update_charter`, `ticket_review`, `ticket_resolve`, `ticket_propose`.
 

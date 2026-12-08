@@ -1,8 +1,12 @@
 # Session handoff
 
-**Last updated:** 2026-12-03
+**Last updated:** 2026-12-08
 
-## Latest change (2026-12-03)
+## Latest change (2026-12-08)
+
+`orbita_start_here` is the first MCP call. It returns memory `hub/start-here` (or a default) and the other tools. Server instructions say to call it first. `tools/list` schemas drop keywords Gemini rejects (`$schema`, `additionalProperties`, and the rest in `strict-tool-schema.ts`). OAuth also serves RFC 9728 metadata at `/.well-known/oauth-protected-resource/v1/mcp`, rejects a non-MCP `resource` indicator with `invalid_target`, and accepts an access-token `aud` array that includes the MCP resource. Founder runbook: `docs/personal-steward/multi-ai-access.md`. Direction index: `docs/vision/next-stage.md` (note `a73c856d-aecd-44a4-b741-c179d165735e`). Not deployed in this session.
+
+## Previous change (2026-12-03)
 
 Deploy reports read Coolify (`GET /api/v1/applications/{uuid}` and `/deployments/applications/{uuid}`) instead of Zeabur. The 06:30 harness key stays `portfolio_zeabur`; `zeabur_api` is rewritten to vault `coolify_api` or `COOLIFY_TOKEN`, and `COOLIFY_BASE_URL` must be set on the API. Only `orbita` → `orbita-api` (`wtbjxr5k24nsiw624qqa7vl2`) is mapped; other projects are skipped `not_configured`. `note_search` falls back to title+body keyword match when embeddings are missing, and `GET /v1/health` includes `embedding`. Vector quality still needs `EMBEDDING_PROVIDER=openai_compatible` plus `./scripts/embed-notes-backfill.sh`. Not deployed in this session.
 
