@@ -33,9 +33,9 @@ export function renderConsentPage(input: {
   </style>
 </head>
 <body>
-  <h1>Connect Claude to Orbita</h1>
+  <h1>Connect to Orbita</h1>
   <p><strong>${escapeHtml(input.clientName)}</strong> is requesting access to your Orbita memory via MCP.</p>
-  <p class="muted">Enter your Orbita API key once to authorize. Claude will receive OAuth tokens — your key is not stored.</p>
+  <p class="muted">Enter your Orbita API key once to authorize. The app will receive OAuth tokens — your key is not stored.</p>
   ${errorBlock}
   <form method="post" action="/oauth/authorize">
     ${hiddenFields}

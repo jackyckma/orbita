@@ -11,13 +11,19 @@ function base64UrlDecode(input: string): Buffer {
 
 export type AccessTokenClaims = {
   iss: string;
-  aud: string;
+  aud: string | string[];
   sub: string;
   scope: string;
   client_id: string;
   exp: number;
   iat: number;
 };
+
+function audienceMatches(aud: unknown, expected: string): boolean {
+  if (typeof aud === "string") return aud === expected;
+  if (Array.isArray(aud)) return aud.some((value) => value === expected);
+  return false;
+}
 
 export function signAccessToken(
   claims: Omit<AccessTokenClaims, "iat" | "exp"> & { ttlSeconds?: number },
@@ -67,7 +73,7 @@ export function verifyAccessToken(
 
   const now = Math.floor(Date.now() / 1000);
   if (payload.exp <= now) return null;
-  if (payload.aud !== expectedAud) return null;
+  if (!audienceMatches(payload.aud, expectedAud)) return null;
   if (!payload.sub || !payload.scope) return null;
   return payload;
 }

@@ -25,9 +25,10 @@ One canonical store agents can read/write:
    - [Cursor](connectors-cursor.md)
    - [Claude](connectors-claude.md)
    - [ChatGPT](connectors-chatgpt.md)
-3. **Conventions** — [memory & note layout](memory-conventions.md)
-4. **Project map** — [registry](project-registry.md)
-5. **Mid-line hub** — [portfolio hub vision](portfolio-hub.md) (reports + instruction dispatch; not near-term Autopilot)
+3. **Other chat apps** — [Gemini / ChatGPT / Grok](multi-ai-access.md)（同一個 `https://api.get-orbita.com/v1/mcp`）
+4. **Conventions** — [memory & note layout](memory-conventions.md)
+5. **Project map** — [registry](project-registry.md)
+6. **Mid-line hub** — [portfolio hub vision](portfolio-hub.md) (reports + instruction dispatch; not near-term Autopilot)
 
 ## Architecture
 
@@ -67,7 +68,7 @@ Same Orbita deployment; isolated by `client_id`.
 | Phase | Deliverable |
 |-------|-------------|
 | PA0 | Manual REST + connector docs ✅ |
-| PA1 MCP | ✅ `/v1/mcp` (**16 tools** — see [connectors-claude.md](connectors-claude.md#c--claude-mcp-pa1--pa15-)) |
+| PA1 MCP | ✅ `/v1/mcp` (**17 tools**, including `orbita_start_here` — see [connectors-claude.md](connectors-claude.md#c--claude-mcp-pa1--pa15-) and [multi-ai-access.md](multi-ai-access.md)) |
 | PA1.5 MCP OAuth | ✅ Claude Custom Connector (OAuth + DCR) |
 | PA2 | Ingest harness (chat export, git hook) |
 | W34 | Pre-inject relevant notes on steward turns | ✅ harness runs |

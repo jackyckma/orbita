@@ -22,7 +22,7 @@ function mcpUnauthorizedChallenge(config: OAuthRuntimeConfig): OrbitaError {
     401,
     undefined,
     {
-      "WWW-Authenticate": `Bearer realm="orbita", resource_metadata="${config.prmUrl}"`,
+      "WWW-Authenticate": `Bearer realm="orbita", resource_metadata="${config.prmUrl}", scope="${config.scopes.join(" ")}"`,
     },
   );
 }

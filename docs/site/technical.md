@@ -88,7 +88,7 @@ Compare with live health version: `GET /v1/health`
 
 Streamable HTTP MCP for agents. Caller auth matches REST (`Authorization` + `x-orbita-client-id`).
 
-With tickets **disabled** (default), the server exposes **16 tools**: `orbita_whoami`, `memory_*`, `note_*`, `portfolio_brief`, `trigger_automation`, and read-only `github_*` helpers. When **`ORBITA_TICKETS_ENABLED=1`**, the same 16 tools remain unchanged and **additional `ticket_*` tools** are registered (see [Ticket executors](./ticket-executors.html)).
+With tickets **disabled** (default), the server exposes **17 tools**: `orbita_start_here`, `orbita_whoami`, `memory_*`, `note_*`, `portfolio_brief`, `trigger_automation`, and read-only `github_*` helpers. When **`ORBITA_TICKETS_ENABLED=1`**, those tools remain and **additional `ticket_*` tools** are registered (see [Ticket executors](./ticket-executors.html)).
 
 Executor safety rules and daily loop: [Ticket executors](./ticket-executors.html).
 

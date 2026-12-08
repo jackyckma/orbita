@@ -44,7 +44,7 @@ If your ChatGPT / connector supports remote MCP:
 - URL: `https://api.get-orbita.com/v1/mcp`
 - Headers: `Authorization: Bearer …`, `x-orbita-client-id: personal-jacky`
 
-Same **16 tools** as Claude MCP (registered in `packages/lane-mcp/src/index.ts`). Custom GPT Actions (Mode 2) remains an alternative.
+Same MCP tools as Claude (registered in `packages/lane-mcp/src/index.ts`, including `orbita_start_here`). OAuth connection steps: [multi-ai-access.md](multi-ai-access.md). Custom GPT Actions (Mode 2) remains an alternative when the account has no custom MCP entry.
 
 ## What ChatGPT should not do without MCP/Actions
 
