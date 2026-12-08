@@ -26,14 +26,16 @@ export function attachChatUsage(inner: AgentTurnRunner, logger: UsageLogger): Ag
         args.memoryContext,
         args.session.contextSummary,
       );
-      const inputTokens = prompt.reduce(
+      const fallbackInput = prompt.reduce(
         (total, message) => total + estimateTokens(message.content),
         0,
       );
+      const billedIn = result.execution_meta.billed_input_tokens;
+      const billedOut = result.execution_meta.billed_output_tokens;
       const usage = estimateTurnUsage(
         result.execution_meta.provider,
-        inputTokens,
-        estimateTokens(result.assistantText),
+        typeof billedIn === "number" ? billedIn : fallbackInput,
+        typeof billedOut === "number" ? billedOut : estimateTokens(result.assistantText),
       );
       logger.info(
         {

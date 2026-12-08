@@ -30,7 +30,8 @@
 - Conversations are `sessions` rows with profile id `orbita-chat` for the hub client. Delete ends the session (existing `deleteSession`).
 - Tool calls go through `executeHubTool` in `@orbita/mcp` (the MCP handlers call it too), plus registry `web_search`.
 - Chat primary provider is Anthropic (`ORBITA_CHAT_PROVIDER=minimax` swaps). Failover stays in `execution_meta`.
-- Each turn stores `execution_meta.usage` (token and EUR estimates) and logs `chat turn usage`. `ORBITA_CHAT_MONTHLY_BUDGET_EUR` (default 20) refuses a turn before the model call. Rates are a static card until E-21.
+- Each turn stores `execution_meta.usage` (token and EUR estimates) and logs `chat turn usage`. Token totals sum every model call in the tool loop (`billed_input_tokens` / `billed_output_tokens`), not only the final reply. `ORBITA_CHAT_MONTHLY_BUDGET_EUR` (default 20) refuses a turn before the model call. Rates are a static card until E-21.
+- Compression deletes old messages, so their EUR is copied onto `sessions.usage_retained_by_month` first and still counts toward the UTC month.
 - `hub/start-here` is copied into the system prompt when the conversation is created. Default reply language is Traditional Chinese.
 
 ## W10 — Trajectory replay & ops

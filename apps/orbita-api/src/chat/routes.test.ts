@@ -32,6 +32,7 @@ function session(): SessionRow {
     status: "active",
     tokenCountEstimate: 1,
     contextSummary: null,
+    usageRetainedByMonth: {},
     createdAt: new Date("2026-12-08T00:00:00.000Z"),
     updatedAt: new Date("2026-12-08T00:00:00.000Z"),
     endedAt: null,
@@ -103,6 +104,8 @@ describe("Orbita Chat auth", () => {
     const source = await script.text();
     expect(source).not.toContain("location.search");
     expect(source).not.toContain("URLSearchParams");
+    expect(source).toContain("isComposing");
+    expect(source).toContain("compositionstart");
   });
 });
 

@@ -4,7 +4,7 @@
 
 ## Latest change (2026-12-08)
 
-Orbita Chat: `GET /chat` on orbita-api (phone-first HTML, admin session cookie, hub client). Turns use the existing Anthropic tool loop with MiniMax failover. Tools call `executeHubTool` (same handlers as MCP) plus `web_search`. Conversations are `sessions` with profile `orbita-chat`. Each turn logs and stores a token/EUR estimate; `ORBITA_CHAT_MONTHLY_BUDGET_EUR` (default 20) refuses the turn before the model call. Runbook: `docs/personal-steward/multi-ai-access.md` section “Orbita Chat — works anywhere”. Not deployed.
+Orbita Chat: `GET /chat` on orbita-api (phone-first HTML, admin session cookie, hub client). Turns use the existing Anthropic tool loop with MiniMax failover. Tools call `executeHubTool` (same handlers as MCP) plus `web_search`. Conversations are `sessions` with profile `orbita-chat`. Each turn logs and stores a token/EUR estimate summed across every model call in the tool loop. Compression copies those EUR amounts onto `sessions.usage_retained_by_month` before deleting messages, so the monthly cap does not reset. `ORBITA_CHAT_MONTHLY_BUDGET_EUR` (default 20) refuses the turn before the model call. Enter does not send while an IME composition is active. Runbook: `docs/personal-steward/multi-ai-access.md` section “Orbita Chat — works anywhere”. Not deployed.
 
 ## Previous change (2026-12-08)
 

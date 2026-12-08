@@ -41,6 +41,12 @@ export const ExecutionMetaSchema = z.object({
   cache_break: z.boolean().optional(),
   token_count_estimate: z.number().int().nonnegative().optional(),
   tool_calls_made: z.number().int().nonnegative().optional(),
+  /**
+   * Sum of tokens the provider billed for every model call in the turn,
+   * including tool-loop follow-ups. Absent on runners that do not report it.
+   */
+  billed_input_tokens: z.number().int().nonnegative().optional(),
+  billed_output_tokens: z.number().int().nonnegative().optional(),
   /** Per-turn estimate for the usage ledger (E-21). Not an invoice. */
   usage: TurnUsageSchema.optional(),
   tool_calls: z.array(ToolCallTraceSchema).optional(),

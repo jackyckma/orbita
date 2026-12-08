@@ -17,6 +17,7 @@ import {
   type AgentTurnRunner,
   type SessionSummarizer,
 } from "./history.js";
+import { retainUsageCosts, retainedUsageForMonth } from "../usage-retain.js";
 
 const TOKEN_CEILING = 120_000;
 const RECENT_MESSAGES_TO_KEEP = 8;
@@ -92,6 +93,15 @@ export async function sumAssistantCostEurSince(
     if (typeof cost === "number" && Number.isFinite(cost) && cost > 0) {
       total += cost;
     }
+  }
+  const retainedRows = await db.db
+    .select({ retained: sessions.usageRetainedByMonth })
+    .from(sessions)
+    .where(
+      and(eq(sessions.clientId, clientId), eq(sessions.agentProfileId, agentProfileId)),
+    );
+  for (const row of retainedRows) {
+    total += retainedUsageForMonth(row.retained, since);
   }
   return total;
 }
@@ -184,6 +194,7 @@ export async function compressSession(
     profileSnapshot: row.profileSnapshot,
   });
 
+  const usageRetainedByMonth = retainUsageCosts(row.usageRetainedByMonth, toCompress);
   const idsToDelete = toCompress.map((m) => m.id);
   if (idsToDelete.length > 0) {
     await db.db.delete(messages).where(inArray(messages.id, idsToDelete));
@@ -199,6 +210,7 @@ export async function compressSession(
     .update(sessions)
     .set({
       contextSummary: summary,
+      usageRetainedByMonth,
       tokenCountEstimate: tokenCount,
       updatedAt: new Date(),
     })

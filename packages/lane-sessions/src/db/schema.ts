@@ -20,6 +20,11 @@ export const sessions = pgTable("sessions", {
   status: text("status").$type<"active" | "ended">().notNull().default("active"),
   tokenCountEstimate: integer("token_count_estimate").notNull().default(0),
   contextSummary: text("context_summary"),
+  /** UTC month → EUR kept after message compression deletes the source rows. */
+  usageRetainedByMonth: jsonb("usage_retained_by_month")
+    .$type<Record<string, number>>()
+    .notNull()
+    .default({}),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

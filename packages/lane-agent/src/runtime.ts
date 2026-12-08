@@ -4,6 +4,7 @@ import type { AgentProfileSnapshot } from "@orbita/profiles";
 import type { ExecutionMeta } from "@orbita/platform";
 import {
   buildAssistantOutput,
+  estimateTokens,
   serializeHistoryForLlm,
   type AgentTurnRunner,
   type LlmChatMessage,
@@ -20,6 +21,44 @@ import {
 import type { AgentEnv } from "./config.js";
 
 const MAX_TOOL_ITERATIONS = 8;
+
+export type BilledTokens = {
+  input_tokens: number;
+  output_tokens: number;
+};
+
+export function emptyBilledTokens(): BilledTokens {
+  return { input_tokens: 0, output_tokens: 0 };
+}
+
+/**
+ * Add one model call. Provider-reported tokens win; otherwise the caller
+ * supplies an estimate of that same call (prompt sent + output received).
+ */
+export function addBilledTokens(
+  total: BilledTokens,
+  reported: { input_tokens?: number | null; output_tokens?: number | null } | null | undefined,
+  fallback?: BilledTokens,
+): void {
+  const input = reported?.input_tokens;
+  const output = reported?.output_tokens;
+  const reportedInput = typeof input === "number" && Number.isFinite(input) ? input : undefined;
+  const reportedOutput = typeof output === "number" && Number.isFinite(output) ? output : undefined;
+  if (reportedInput === undefined && reportedOutput === undefined) {
+    total.input_tokens += Math.max(0, Math.round(fallback?.input_tokens ?? 0));
+    total.output_tokens += Math.max(0, Math.round(fallback?.output_tokens ?? 0));
+    return;
+  }
+  total.input_tokens += Math.max(0, Math.round(reportedInput ?? 0));
+  total.output_tokens += Math.max(0, Math.round(reportedOutput ?? 0));
+}
+
+function estimateCallTokens(system: string, messages: unknown, outputText: string): BilledTokens {
+  return {
+    input_tokens: estimateTokens(`${system}\n${JSON.stringify(messages)}`),
+    output_tokens: estimateTokens(outputText),
+  };
+}
 
 export type ProviderErrorKind =
   | "rate_limit_exceeded"
@@ -97,11 +136,17 @@ function classifyError(provider: string, err: unknown): ProviderCallError {
   return new ProviderCallError(provider, "provider_error", message);
 }
 
+type ModelCallResult = {
+  text: string;
+  tool_calls_made: number;
+  usage: BilledTokens;
+};
+
 async function callAnthropicPlain(
   env: AgentEnv,
   model: string,
   chatMessages: LlmChatMessage[],
-): Promise<string> {
+): Promise<ModelCallResult> {
   if (!env.ANTHROPIC_API_KEY) {
     throw new ProviderCallError("anthropic", "provider_error", "ANTHROPIC_API_KEY not set");
   }
@@ -119,7 +164,10 @@ async function callAnthropicPlain(
       messages,
     });
     const textBlock = response.content.find((b) => b.type === "text");
-    return textBlock?.type === "text" ? textBlock.text : "";
+    const text = textBlock?.type === "text" ? textBlock.text : "";
+    const usage = emptyBilledTokens();
+    addBilledTokens(usage, response.usage, estimateCallTokens(system, messages, text));
+    return { text, tool_calls_made: 0, usage };
   } catch (err) {
     throw classifyError("anthropic", err);
   }
@@ -132,7 +180,7 @@ async function callAnthropicWithTools(
   allowedTools: string[],
   toolCtx: ToolExecutionContext,
   extraTools?: readonly ToolDefinition[],
-): Promise<{ text: string; tool_calls_made: number }> {
+): Promise<ModelCallResult> {
   if (!env.ANTHROPIC_API_KEY) {
     throw new ProviderCallError("anthropic", "provider_error", "ANTHROPIC_API_KEY not set");
   }
@@ -144,6 +192,7 @@ async function callAnthropicWithTools(
     .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
 
   let toolCallsMade = 0;
+  const usage = emptyBilledTokens();
 
   try {
     for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
@@ -161,9 +210,19 @@ async function callAnthropicWithTools(
           .filter((b) => b.type === "text")
           .map((b) => (b.type === "text" ? b.text : ""))
           .join("");
-        return { text: stripThinkingContent(text), tool_calls_made: toolCallsMade };
+        addBilledTokens(
+          usage,
+          response.usage,
+          estimateCallTokens(system, messages, text),
+        );
+        return { text: stripThinkingContent(text), tool_calls_made: toolCallsMade, usage };
       }
 
+      addBilledTokens(
+        usage,
+        response.usage,
+        estimateCallTokens(system, messages, JSON.stringify(response.content)),
+      );
       messages.push({ role: "assistant", content: response.content });
       const toolResults: Anthropic.ToolResultBlockParam[] = [];
       for (const toolUse of toolUses) {
@@ -185,7 +244,7 @@ async function callAnthropicWithTools(
       messages.push({ role: "user", content: toolResults });
     }
 
-    return { text: "", tool_calls_made: toolCallsMade };
+    return { text: "", tool_calls_made: toolCallsMade, usage };
   } catch (err) {
     throw classifyError("anthropic", err);
   }
@@ -198,7 +257,7 @@ async function callMinimaxWithTools(
   allowedTools: string[],
   toolCtx: ToolExecutionContext,
   extraTools?: readonly ToolDefinition[],
-): Promise<{ text: string; tool_calls_made: number }> {
+): Promise<ModelCallResult> {
   if (!env.MINIMAX_API_KEY) {
     throw new ProviderCallError("minimax", "provider_error", "MINIMAX_API_KEY not set");
   }
@@ -213,6 +272,7 @@ async function callMinimaxWithTools(
   }));
 
   let toolCallsMade = 0;
+  const usage = emptyBilledTokens();
 
   try {
     for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
@@ -221,19 +281,30 @@ async function callMinimaxWithTools(
         messages,
         ...(tools.length > 0 ? { tools } : {}),
       });
+      const reported = response.usage
+        ? {
+            input_tokens: response.usage.prompt_tokens,
+            output_tokens: response.usage.completion_tokens,
+          }
+        : undefined;
       const choice = response.choices[0]?.message;
       if (!choice) {
-        return { text: "", tool_calls_made: toolCallsMade };
+        addBilledTokens(usage, reported, estimateCallTokens("", messages, ""));
+        return { text: "", tool_calls_made: toolCallsMade, usage };
       }
 
       const toolCalls = choice.tool_calls ?? [];
       if (toolCalls.length === 0) {
-        return {
-          text: stripThinkingContent(choice.content ?? ""),
-          tool_calls_made: toolCallsMade,
-        };
+        const text = stripThinkingContent(choice.content ?? "");
+        addBilledTokens(usage, reported, estimateCallTokens("", messages, text));
+        return { text, tool_calls_made: toolCallsMade, usage };
       }
 
+      addBilledTokens(
+        usage,
+        reported,
+        estimateCallTokens("", messages, JSON.stringify(choice)),
+      );
       messages.push(choice);
       for (const toolCall of toolCalls) {
         if (toolCall.type !== "function") continue;
@@ -253,7 +324,7 @@ async function callMinimaxWithTools(
       }
     }
 
-    return { text: "", tool_calls_made: toolCallsMade };
+    return { text: "", tool_calls_made: toolCallsMade, usage };
   } catch (err) {
     throw classifyError("minimax", err);
   }
@@ -263,14 +334,13 @@ async function callMinimaxPlain(
   env: AgentEnv,
   model: string,
   chatMessages: LlmChatMessage[],
-): Promise<string> {
-  const { text } = await callMinimaxWithTools(env, model, chatMessages, [], {
+): Promise<ModelCallResult> {
+  return callMinimaxWithTools(env, model, chatMessages, [], {
     clientId: "",
     resolveCredential: async () => {
       throw new Error("credentials unavailable");
     },
   });
-  return text;
 }
 
 async function dispatchWithTools(
@@ -281,7 +351,7 @@ async function dispatchWithTools(
   allowedTools: string[],
   toolCtx: ToolExecutionContext,
   extraTools?: readonly ToolDefinition[],
-): Promise<{ text: string; tool_calls_made: number }> {
+): Promise<ModelCallResult> {
   if (provider === "minimax") {
     if (allowedTools.length > 0) {
       return callMinimaxWithTools(
@@ -293,7 +363,7 @@ async function dispatchWithTools(
         extraTools,
       );
     }
-    return { text: await callMinimaxPlain(env, model, chatMessages), tool_calls_made: 0 };
+    return callMinimaxPlain(env, model, chatMessages);
   }
   if (provider === "anthropic") {
     if (allowedTools.length > 0) {
@@ -306,7 +376,7 @@ async function dispatchWithTools(
         extraTools,
       );
     }
-    return { text: await callAnthropicPlain(env, model, chatMessages), tool_calls_made: 0 };
+    return callAnthropicPlain(env, model, chatMessages);
   }
   throw new ProviderCallError(provider, "provider_error", `Unsupported provider: ${provider}`);
 }
@@ -371,6 +441,7 @@ export function createAgentTurnRunner(
 
     let assistantText = "";
     let toolCallsMade = 0;
+    const billed = emptyBilledTokens();
     let execution_meta: ExecutionMeta = {
       model_used: primary.model,
       provider: primary.provider,
@@ -389,6 +460,7 @@ export function createAgentTurnRunner(
       );
       assistantText = result.text;
       toolCallsMade = result.tool_calls_made;
+      addBilledTokens(billed, result.usage);
     } catch (primaryErr) {
       if (!(primaryErr instanceof ProviderCallError)) {
         throw primaryErr;
@@ -404,6 +476,7 @@ export function createAgentTurnRunner(
       );
       assistantText = result.text;
       toolCallsMade = result.tool_calls_made;
+      addBilledTokens(billed, result.usage);
       execution_meta = {
         model_used: fallback.model,
         provider: fallback.provider,
@@ -412,9 +485,12 @@ export function createAgentTurnRunner(
       };
     }
 
-    if (toolCallsMade > 0) {
-      execution_meta = { ...execution_meta, tool_calls_made: toolCallsMade };
-    }
+    execution_meta = {
+      ...execution_meta,
+      billed_input_tokens: billed.input_tokens,
+      billed_output_tokens: billed.output_tokens,
+      ...(toolCallsMade > 0 ? { tool_calls_made: toolCallsMade } : {}),
+    };
 
     return {
       assistantText,

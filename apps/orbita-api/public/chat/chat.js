@@ -186,11 +186,20 @@ function renderShell(messages, errorText) {
   }
   const form = document.getElementById("composer");
   const draft = document.getElementById("draft");
+  let imeComposing = false;
+  draft?.addEventListener("compositionstart", () => {
+    imeComposing = true;
+  });
+  draft?.addEventListener("compositionend", () => {
+    setTimeout(() => {
+      imeComposing = false;
+    }, 0);
+  });
   draft?.addEventListener("keydown", (event) => {
-    if (event.key === "Enter" && !event.shiftKey) {
-      event.preventDefault();
-      form.requestSubmit();
-    }
+    if (event.key !== "Enter" || event.shiftKey) return;
+    if (event.isComposing || imeComposing || event.keyCode === 229) return;
+    event.preventDefault();
+    form.requestSubmit();
   });
   form.onsubmit = async (event) => {
     event.preventDefault();
