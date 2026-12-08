@@ -65,7 +65,7 @@ if [[ "$ready" != "1" ]]; then
 fi
 
 echo "==> running tier A HTTP tests"
-pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/tier-a-api.test.ts
+pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/tier-a-api.test.ts tests/e2e/oauth-bound-key.test.ts
 
 echo "==> tickets migration golden + optional DDL (ORBITA_TICKETS_ENABLED=1, apply twice)"
 export ORBITA_TICKETS_ENABLED=1
@@ -81,6 +81,35 @@ unset ORBITA_AGENT_PRINCIPALS_ENABLED
 
 echo "==> executor registry round-trip (init.sql twice + hub history)"
 pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/executor-registry.test.ts
+
+echo "==> agent principals admin + shadow scopes (flags on for this API only)"
+if [[ -n "${API_PID}" ]] && kill -0 "${API_PID}" 2>/dev/null; then
+  kill "${API_PID}" 2>/dev/null || true
+  wait "${API_PID}" 2>/dev/null || true
+fi
+API_PID=""
+export ORBITA_AGENT_PRINCIPALS_ENABLED=1
+export ORBITA_AGENT_SCOPES_MODE=shadow
+free_port
+node apps/orbita-api/dist/index.js &
+API_PID=$!
+ready=0
+for _ in $(seq 1 60); do
+  if curl -sf "$E2E_API_URL/v1/health" >/dev/null; then
+    ready=1
+    break
+  fi
+  sleep 1
+done
+if [[ "$ready" != "1" ]]; then
+  echo "API failed to become ready with agent principals enabled"
+  exit 1
+fi
+export E2E_PRINCIPALS=1
+pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/agent-principals-http.test.ts
+unset E2E_PRINCIPALS
+unset ORBITA_AGENT_PRINCIPALS_ENABLED
+unset ORBITA_AGENT_SCOPES_MODE
 
 echo "==> tickets bot-loop smoke (REST executor day)"
 # The tier-A API is still bound to $PORT. The smoke script defaults to 3100

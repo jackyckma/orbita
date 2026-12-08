@@ -97,6 +97,11 @@ import {
 } from "@orbita/oauth";
 import { createInboundEmailRoutes } from "./inbound-email.js";
 import { mountTicketRoutesIfEnabled } from "./tickets-mount.js";
+import {
+  externalKeysFor,
+  loadPrincipalsRuntime,
+  principalMcpFields,
+} from "./agent-principals-runtime.js";
 import { isMcpAccessLogEnabled, logMcpRequest } from "./mcp-access-log.js";
 import { buildMcpTicketsDeps } from "./mcp-tickets-deps.js";
 import { registerPublicCallerOpenApiRoute } from "./openapi-public.js";
@@ -343,10 +348,17 @@ app.route(
 );
 
 const mcpTicketsDeps = buildMcpTicketsDeps(env, env.DATABASE_URL!);
+const principalsRuntime = loadPrincipalsRuntime(env.DATABASE_URL!);
 
 app.all("/v1/mcp", mcpAuthMiddleware, requireMcpScope("sessions:use"), async (c) => {
   const started = Date.now();
   const auth = getAuth(c);
+  const principalFields = await principalMcpFields(
+    principalsRuntime,
+    auth.clientId,
+    auth.apiKey.id,
+    logger,
+  );
   const handler = createOrbitaMcpHandler({
     clientId: auth.clientId,
     keyPrefix: auth.apiKey.keyPrefix,
@@ -366,6 +378,7 @@ app.all("/v1/mcp", mcpAuthMiddleware, requireMcpScope("sessions:use"), async (c)
     ticketsEnabled: mcpTicketsDeps.ticketsEnabled,
     tickets: mcpTicketsDeps.tickets,
     executorStore,
+    ...principalFields,
   });
   const raw = c.req.raw;
   const logEnabled = isMcpAccessLogEnabled(env.ORBITA_MCP_ACCESS_LOG);
@@ -417,6 +430,9 @@ adminApp.route(
   createCredentialAdminRoutes(credentialsDb, env.ORBITA_SECRETS_KEY!),
 );
 adminApp.route("/", createAdminRoutes(authDb));
+if (principalsRuntime.adminRoutes) {
+  adminApp.route("/", principalsRuntime.adminRoutes);
+}
 
 app.route("/v1/admin", adminApp);
 
@@ -494,7 +510,16 @@ protectedApp.route("/", createSessionRoutes(sessionsDb, runTurn, sessionSummariz
   messagesPerDay: env.ORBITA_QUOTA_MESSAGES_PER_DAY,
 }));
 protectedApp.route("/", createMemoryRoutes(memoryDb, memoryEnv));
-protectedApp.route("/", createNoteRoutes(memoryDb, memoryEnv));
+protectedApp.route(
+  "/",
+  createNoteRoutes(
+    memoryDb,
+    memoryEnv,
+    principalsRuntime.enabled
+      ? { externalAgentKeyIds: (clientId) => externalKeysFor(principalsRuntime, clientId) }
+      : undefined,
+  ),
+);
 protectedApp.route("/", createTrajectoryRoutes(trajectoryDb, assertSessionOwner));
 protectedApp.route("/", createSchedulerRoutes(schedulerDb, assertSessionOwner));
 protectedApp.route(
@@ -515,6 +540,9 @@ mountTicketRoutesIfEnabled(protectedApp, {
   databaseUrl: env.DATABASE_URL!,
   platformEnv: env,
   logger,
+  externalAgentKeyIds: principalsRuntime.enabled
+    ? (clientId) => externalKeysFor(principalsRuntime, clientId)
+    : undefined,
 });
 
 app.route("/v1", protectedApp);

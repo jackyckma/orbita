@@ -48,6 +48,11 @@ import type {
 } from "./types.js";
 import { countOpenExceptionsInSubtree } from "./exception-tasks.js";
 import { MemoryTicketDataAccess } from "./repository/memory-data-access.js";
+import {
+  markEventUntrustedAuthor,
+  markTicketUntrustedAuthor,
+  ticketAuthorKey,
+} from "./untrusted-author.js";
 
 function nowIso(): string {
   return new Date().toISOString();
@@ -61,14 +66,21 @@ function err(
   return { ok: false, error: { code, message, details } };
 }
 
-function publicTicket(row: StoredTicket, actor?: import("./types.js").Actor): TicketRecord {
+function publicTicket(
+  row: StoredTicket,
+  actor?: import("./types.js").Actor,
+  externalAgentKeyIds?: ReadonlySet<string>,
+  events?: TicketEventRecord[],
+): TicketRecord {
   const { mandate_id: _m, mandate_status: _s, mandate_counters: _c, ...rest } =
     row;
   const base = rest as TicketRecord;
-  if (!actor) {
-    return base;
-  }
-  return viewTicketForActor(base, actor);
+  const viewed = actor ? viewTicketForActor(base, actor) : base;
+  return markTicketUntrustedAuthor(
+    viewed,
+    ticketAuthorKey(row, events ?? []),
+    externalAgentKeyIds,
+  );
 }
 
 function idempotencyKey(
@@ -640,11 +652,14 @@ export class FakeTicketRepository implements TicketRepository {
     ) {
       return err("NOT_FOUND", "Ticket not found.");
     }
+    const events = this.data.getEvents(row.id);
     const result: GetTicketResult = {
-      ticket: publicTicket(row, params.actor),
+      ticket: publicTicket(row, params.actor, params.external_agent_key_ids, events),
     };
     if (params.include_events) {
-      result.events = [...this.data.getEvents(row.id)];
+      result.events = events.map((event) =>
+        markEventUntrustedAuthor(event, params.external_agent_key_ids),
+      );
     }
     return { ok: true, value: result };
   }
@@ -734,7 +749,14 @@ export class FakeTicketRepository implements TicketRepository {
     return {
       ok: true,
       value: {
-        tickets: page.map((r) => publicTicket(r, actor)),
+        tickets: page.map((r) =>
+          publicTicket(
+            r,
+            actor,
+            query.external_agent_key_ids,
+            this.data.getEvents(r.id),
+          ),
+        ),
         next_cursor: next,
       },
     };

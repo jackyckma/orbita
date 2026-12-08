@@ -16,6 +16,7 @@ export const notes = pgTable("notes", {
   title: text("title"),
   body: text("body").notNull(),
   frontmatter: jsonb("frontmatter").notNull().default({}),
+  authorApiKeyId: text("author_api_key_id"),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

@@ -22,6 +22,7 @@ export function mountTicketRoutesIfEnabled(
     databaseUrl: string;
     platformEnv: PlatformEnv;
     logger: Logger;
+    externalAgentKeyIds?: (clientId: string) => Promise<ReadonlySet<string>>;
   },
 ): void {
   if (!shouldMountTicketRoutes(deps.platformEnv)) {
@@ -42,6 +43,7 @@ export function mountTicketRoutesIfEnabled(
     createTicketRoutes({
       repository,
       actorConfig,
+      externalAgentKeyIds: deps.externalAgentKeyIds,
     }),
   );
 }

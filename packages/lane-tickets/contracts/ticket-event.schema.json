@@ -28,6 +28,7 @@
         { "type": "object" }
       ]
     },
-    "at": { "$ref": "common.schema.json#/definitions/iso_date_time" }
+    "at": { "$ref": "common.schema.json#/definitions/iso_date_time" },
+    "untrusted_author": { "const": true }
   }
 }

@@ -123,6 +123,8 @@ Executors (and privileged roles) submit **proposals** under their own **active m
 
 **`inputs_from`:** optional provenance on proposals and exception tasks (`{kind, ref, from?}`). Marked **`untrusted_author`** when returned to founder/integrator readers. Executors cannot attach `ticket` inputs outside their readable subtree.
 
+When agent principals are enabled, `ticket_get` and `ticket_list` also set top-level **`untrusted_author: true`** when the create-event actor (or `proposer_api_key_id`) is bound to an `external-agent` principal. Included events get the same flag when their actor key is external. With the flag off the field is absent.
+
 ### Cross-mandate read grants (`shares_with`)
 
 Optional charter field **`shares_with`** lists explicit read grants from this mandate to other mandate ids (typically another bot's home mandate). Grants are **read-only**: ticket_list/get and note read for the named scopes only; no writes, approvals, or subtree mutation on the sharer's mandate.

@@ -195,6 +195,8 @@ CREATE TABLE IF NOT EXISTS "notes" (
 
 CREATE INDEX IF NOT EXISTS "notes_client_idx" ON "notes" ("client_id", "updated_at" DESC);
 
+ALTER TABLE "notes" ADD COLUMN IF NOT EXISTS "author_api_key_id" text;
+
 CREATE TABLE IF NOT EXISTS "note_links" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "client_id" text NOT NULL,
@@ -246,6 +248,9 @@ CREATE TABLE IF NOT EXISTS "oauth_refresh_tokens" (
   "created_at" timestamp with time zone DEFAULT now() NOT NULL,
   CONSTRAINT "oauth_refresh_tokens_token_hash_unique" UNIQUE("token_hash")
 );
+
+ALTER TABLE "oauth_authorization_codes" ADD COLUMN IF NOT EXISTS "api_key_id" text;
+ALTER TABLE "oauth_refresh_tokens" ADD COLUMN IF NOT EXISTS "api_key_id" text;
 
 -- Project charters: source of truth for goal, autonomy, priority, and budget.
 -- The JSON portfolio registry stays the collector list.

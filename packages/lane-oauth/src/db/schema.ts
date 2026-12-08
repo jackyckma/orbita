@@ -30,6 +30,7 @@ export const oauthAuthorizationCodes = pgTable("oauth_authorization_codes", {
   scope: text("scope").notNull(),
   codeChallenge: text("code_challenge").notNull(),
   codeChallengeMethod: text("code_challenge_method").notNull().default("S256"),
+  apiKeyId: text("api_key_id"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   usedAt: timestamp("used_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })
@@ -43,6 +44,7 @@ export const oauthRefreshTokens = pgTable("oauth_refresh_tokens", {
   oauthClientId: text("oauth_client_id").notNull(),
   orbitaClientId: text("orbita_client_id").notNull(),
   scope: text("scope").notNull(),
+  apiKeyId: text("api_key_id"),
   expiresAt: timestamp("expires_at", { withTimezone: true }).notNull(),
   revokedAt: timestamp("revoked_at", { withTimezone: true }),
   createdAt: timestamp("created_at", { withTimezone: true })

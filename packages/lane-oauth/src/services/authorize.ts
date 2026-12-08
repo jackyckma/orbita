@@ -97,6 +97,7 @@ export async function approveAuthorization(
     scope,
     codeChallenge: params.code_challenge,
     codeChallengeMethod: params.code_challenge_method ?? "S256",
+    apiKeyId: apiKey.id,
     expiresAt,
   });
 

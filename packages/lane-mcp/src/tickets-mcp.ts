@@ -53,6 +53,7 @@ export type TicketMcpDeps = {
   apiKeyId: string;
   repository: TicketRepository;
   actorConfig: TicketActorConfig;
+  externalAgentKeyIds?: ReadonlySet<string>;
 };
 
 function textResult(payload: unknown) {
@@ -273,6 +274,7 @@ export function registerTicketMcpTools(server: McpServer, deps: TicketMcpDeps) {
         proposal_type: raw.proposal_type,
         mine: raw.mine,
         actor,
+        external_agent_key_ids: deps.externalAgentKeyIds,
       });
       if (!result.ok) {
         return errorResult(repositoryErrorMessage(result.error));
@@ -303,6 +305,7 @@ export function registerTicketMcpTools(server: McpServer, deps: TicketMcpDeps) {
         ticket_id: body.ticket_id,
         include_events: body.include_events,
         actor,
+        external_agent_key_ids: deps.externalAgentKeyIds,
       });
       if (!result.ok) {
         return errorResult(repositoryErrorMessage(result.error));

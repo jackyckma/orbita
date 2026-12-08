@@ -37,6 +37,7 @@ const TicketSchema = z.object({
   lease_expires_at: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
+  untrusted_author: z.literal(true).optional(),
 });
 
 const TransitionResponseSchema = z.object({
@@ -85,6 +86,8 @@ export const TICKET_OPENAPI_PATHS = [
 export type TicketRoutesDeps = {
   repository: TicketRepository;
   actorConfig: TicketActorConfig;
+  /** Present only when agent principals are enabled. */
+  externalAgentKeyIds?: (clientId: string) => Promise<ReadonlySet<string>>;
 };
 
 const TRANSITION_VERBS: TicketVerb[] = [
@@ -359,6 +362,9 @@ export function createTicketRoutes(deps: TicketRoutesDeps): OpenAPIHono {
     const auth = getAuth(c);
     const query = c.req.valid("query");
     const actor = deriveTicketActor(auth, normalizedActorConfig);
+    const externalAgentKeyIds = deps.externalAgentKeyIds
+      ? await deps.externalAgentKeyIds(auth.clientId)
+      : undefined;
     const result = await repository.list({
       client_id: auth.clientId,
       project: query.project,
@@ -375,6 +381,7 @@ export function createTicketRoutes(deps: TicketRoutesDeps): OpenAPIHono {
       proposal_type: query.proposal_type,
       mine: query.mine,
       actor,
+      external_agent_key_ids: externalAgentKeyIds,
     });
     if (!result.ok) {
       throw repositoryToOrbitaError(result.error);
@@ -420,11 +427,15 @@ export function createTicketRoutes(deps: TicketRoutesDeps): OpenAPIHono {
     const { ticket_id } = c.req.valid("param");
     const { include_events } = c.req.valid("query");
     const actor = deriveTicketActor(auth, normalizedActorConfig);
+    const externalAgentKeyIds = deps.externalAgentKeyIds
+      ? await deps.externalAgentKeyIds(auth.clientId)
+      : undefined;
     const result = await repository.get({
       client_id: auth.clientId,
       ticket_id,
       include_events,
       actor,
+      external_agent_key_ids: externalAgentKeyIds,
     });
     if (!result.ok) {
       throw repositoryToOrbitaError(result.error);

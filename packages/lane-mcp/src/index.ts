@@ -39,6 +39,23 @@ export type OrbitaMcpDeps = {
     actorConfig: TicketActorConfig;
   };
   executorStore?: ExecutorStore;
+  /** When set, MCP tools are checked before they run. Absent means no scope gate. */
+  authorizeTool?: (
+    tool: string,
+    args: unknown,
+  ) => Promise<{ allow: true } | { allow: false; message: string }>;
+  /** Bound principal, included on orbita_whoami only when present. */
+  principal?: {
+    id: string;
+    kind: string;
+    status: string;
+    scopes: string[];
+    mandate_ids: string[];
+  };
+  /** API key ids of external-agent principals. Absent means no untrusted markers. */
+  externalAgentKeyIds?: ReadonlySet<string>;
+  /** Record the caller key on note writes. Off unless principals are enabled. */
+  recordNoteAuthor?: boolean;
 };
 
 function textResult(payload: unknown) {
@@ -64,6 +81,8 @@ function registerOrbitaTools(
     hubClientId: deps.hubClientId,
     charters: deps.charters,
     executorStore: deps.executorStore,
+    externalAgentKeyIds: deps.externalAgentKeyIds,
+    authorApiKeyId: deps.recordNoteAuthor ? deps.apiKeyId : undefined,
   };
   const hub = (name: string, args?: unknown) =>
     executeHubTool(name, args ?? {}, hubDeps).then(toMcpToolResult);
@@ -93,6 +112,15 @@ function registerOrbitaTools(
         key_prefix: deps.keyPrefix,
         key_label: deps.keyLabel,
         scopes: deps.scopes,
+        ...(deps.principal
+          ? {
+              principal_id: deps.principal.id,
+              principal_kind: deps.principal.kind,
+              principal_status: deps.principal.status,
+              principal_scopes: deps.principal.scopes,
+              mandate_ids: deps.principal.mandate_ids,
+            }
+          : {}),
       };
       if (!ticketsOn) {
         return textResult(base);
@@ -417,6 +445,7 @@ function registerOrbitaTools(
       apiKeyId: deps.apiKeyId,
       repository: deps.tickets!.repository,
       actorConfig: deps.tickets!.actorConfig,
+      externalAgentKeyIds: deps.externalAgentKeyIds,
     };
     registerTicketMcpTools(server, ticketDeps);
   }
@@ -479,7 +508,20 @@ export function createOrbitaMcpServer(deps: OrbitaMcpDeps): McpServer {
       throw new Error(`MCP tool ${name} is missing a description`);
     }
     briefs.push({ name, description });
-    return registerTool(name, config, cb);
+    if (!deps.authorizeTool) {
+      return registerTool(name, config, cb);
+    }
+    const call = cb as (args: unknown, extra: unknown) => Promise<unknown>;
+    return registerTool(name, config, (async (args: unknown, extra: unknown) => {
+      const decision = await deps.authorizeTool!(name, args);
+      if (!decision.allow) {
+        return {
+          content: [{ type: "text" as const, text: decision.message }],
+          isError: true,
+        };
+      }
+      return call(args, extra);
+    }) as typeof cb);
   }) as typeof server.registerTool;
   registerOrbitaTools(server, deps, () =>
     briefs.filter((tool) => tool.name !== "orbita_start_here"),
@@ -521,6 +563,8 @@ export {
 } from "./hub-tools.js";
 export type { HubChatToolSpec, HubToolDeps, HubToolResult } from "./hub-tools.js";
 export { HUB_START_HERE_KEY, buildStartHereResult } from "./start-here.js";
+export { decideToolScope, MCP_TOOL_SCOPES } from "./tool-scopes.js";
+export type { ScopeDecision, ScopeMode, ScopePrincipal } from "./tool-scopes.js";
 
 export function createOrbitaMcpHandler(deps: OrbitaMcpDeps) {
   return async (request: Request): Promise<Response> => {

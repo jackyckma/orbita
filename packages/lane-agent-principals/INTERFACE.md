@@ -1,5 +1,5 @@
 ---
-status: planned
+status: implemented
 maintained_by: ai-agents
 created: 2026-10-14
 purpose: Per-agent identity and tool-level scopes (E-17 tier 1).
@@ -12,7 +12,7 @@ related: docs/autopilot/roadmap.json (E-17), docs/autopilot/decisions.json (D-00
 
 This lane owns **`packages/lane-agent-principals/`** only. It answers: **which agent** called Orbita, **what it was allowed to do**, and an **append-only audit** of allow/deny decisions — without logging payload bodies.
 
-Runtime persistence lands in T-0108 (DDL + repository). Auth wiring, admin CRUD, and enforcement land in later E-17 tasks (T-0109+).
+Runtime persistence is the optional DDL plus repository (T-0108). Admin CRUD, MCP scope checks, and `untrusted_author` on reads are mounted only when the flags below are on. Flags off leave caller responses unchanged.
 
 ## Feature flags
 
@@ -41,13 +41,13 @@ Parsing follows existing Orbita convention: explicit `0`/`1` for the enable flag
 | `mandate_ids` | Ticket mandate roots this agent may operate under |
 | `status` | `active` \| `suspended` \| `revoked` |
 
-### Built-in legacy principal (runtime, T-0110)
+### Unbound keys
 
-When the feature is enabled, existing API keys map to a built-in **`legacy-full`** principal holding **all** scopes so nothing breaks until new least-privilege principals are created.
+A key with no `agent_principals` row is unrestricted. Founder and integrator keys stay that way until a principal is bound. There is no inserted `legacy-full` row.
 
-### Trust and external agents (T-0112)
+### Trust and external agents
 
-`kind=external-agent` content is **untrusted**: reads return `untrusted_author` markers (documented here; golden tests in T-0112). Scopes for bots are narrow by default.
+`kind=external-agent` content is **untrusted**. When principals are enabled, `ticket_get` / `ticket_list` (and included events) and note get/list/search set `untrusted_author: true` when the author API key is bound to an external-agent principal. Proposal text wrapping is unchanged.
 
 ## Scope vocabulary (`scopes.schema.json`)
 
@@ -64,7 +64,7 @@ When the feature is enabled, existing API keys map to a built-in **`legacy-full`
 | `admin` | Admin token routes |
 | `sessions:use` | Legacy OAuth scope; retained for existing connectors |
 
-Every MCP tool must declare required scopes in one mapping table at runtime (T-0111); a test must fail if a tool lacks a mapping.
+Every MCP tool declares required scopes in `packages/lane-mcp/src/tool-scopes.ts`. A test fails if a registered tool is missing from that table. `orbita_whoami` and `orbita_start_here` are open. Unbound keys skip the check. `shadow` writes `would-deny` and still runs the tool. `enforce` returns a tool error whose text starts with `scope_denied`. A non-active principal is denied in both shadow and enforce, except the two open tools.
 
 ## Audit events (`agent-audit-event.schema.json`)
 
@@ -85,7 +85,7 @@ shadow  → evaluate + audit would-deny; callers still succeed
 enforce → evaluate + audit deny; caller blocked when scope missing
 ```
 
-OAuth MCP: replace the privileged placeholder key id `"oauth"` with a **stable per-grant** id so integrator mapping does not require allowlisting `"oauth"` (T-0110).
+OAuth MCP stores the consent API key id on `oauth_authorization_codes.api_key_id` and `oauth_refresh_tokens.api_key_id`, and copies it into the access-token claim `api_key_id`. Tokens without the claim still authenticate as key id `"oauth"`. A suspended, revoked, or expired bound key rejects the token. `orbita_whoami` then reports that key's `key_prefix` and `key_label`.
 
 ## Contracts
 
@@ -102,10 +102,26 @@ node --test packages/lane-agent-principals/contracts/validate-contracts.test.mjs
 
 Golden fixture: `data/simulators/lane-agent-principals/sample-principals.json`
 
-## Does not (repository slice)
+## Admin routes (only when `ORBITA_AGENT_PRINCIPALS_ENABLED=1`)
 
-- No HTTP routes or MCP scope checks (T-0110–T-0112)
-- No changes to `api_keys` format or existing keys
+Admin token (`x-orbita-admin-token`) only. With the flag off these paths are not mounted.
+
+| Method | Path | Body / query |
+|--------|------|----------------|
+| `POST` | `/v1/admin/agent-principals` | `client_id`, `kind`, `name`, `bound_api_key_id`, `scopes`, `mandate_ids`, optional `status` |
+| `GET` | `/v1/admin/agent-principals` | `client_id` |
+| `GET` | `/v1/admin/agent-principals/{id}` | `client_id` |
+| `PATCH` | `/v1/admin/agent-principals/{id}` | `client_id` plus any of `kind`, `name`, `bound_api_key_id`, `scopes`, `mandate_ids`, `status` |
+| `GET` | `/v1/admin/agent-audit` | `client_id`, optional `principal_id`, optional `limit` |
+
+`GET /v1/admin/agent-audit` is how a hub caller reads `would-deny` rows (`decision`, `operation`, `reason_code`). No new MCP tool.
+
+Binding is `bound_api_key_id` on create and patch. One key id per `client_id`.
+
+## Does not
+
+- No change to `api_keys` format or existing keys
+- No production flag flip and no key minting in this slice
 
 ## Verification
 
