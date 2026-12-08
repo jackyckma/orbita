@@ -25,7 +25,7 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 | URL | Role |
 |-----|------|
 | https://api.get-orbita.com | Production API (`0.0.1-w36`), Coolify on netcup (`orbita-api`). Zeabur is retired. |
-| https://api.get-orbita.com/v1/mcp | PA1 MCP (19 tools, `orbita_start_here`, `executor_list` / `executor_get`) + OAuth for Claude / Gemini / ChatGPT / Grok |
+| https://api.get-orbita.com/v1/mcp | PA1 MCP (22 tools on this branch, `orbita_start_here`, project charters, `executor_list` / `executor_get`) + OAuth for Claude / Gemini / ChatGPT / Grok |
 | https://api.get-orbita.com/chat | Orbita Chat (founder browser; admin session; not deployed until this lands on main) |
 | https://get-orbita.com | Marketing + docs |
 
@@ -34,7 +34,8 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 | Piece | Status |
 |-------|--------|
 | PA0 `personal-jacky` | ✅ `~/.orbita-personal.env` + Cursor skill |
-| PA1 MCP | ✅ 19 tools (`packages/lane-mcp`), call `orbita_start_here` first |
+| PA1 MCP | ✅ 22 tools on this branch (`packages/lane-mcp`), call `orbita_start_here` first |
+| Project charters | Postgres `project_charters` (drizzle `0001`); `project_list` / `project_get` / `project_update` |
 | Executor capability table | seed for `personal-jacky` in `packages/lane-portfolio`; `executor_update` is hub-only and writes before/after history. Not a production flag. |
 | Orbita Chat `GET /chat` | code on this branch — phone browser, hub tools + `web_search`, monthly EUR cap |
 | PA1.5 Claude Custom Connector | ✅ OAuth + DCR (user connected) |

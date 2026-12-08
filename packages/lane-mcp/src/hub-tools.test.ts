@@ -1,5 +1,11 @@
 import type { CredentialsDb } from "@orbita/credentials";
 import type { MemoryDb, MemoryEnv } from "@orbita/memory";
+import {
+  PERSONAL_JACKY_CLIENT_ID,
+  createInMemoryCharterStore,
+  personalJackyCharterSeeds,
+  seedProjectCharters,
+} from "@orbita/portfolio";
 import { describe, expect, it } from "vitest";
 import type { ExecutorRecord, ExecutorRevision, ExecutorStore } from "@orbita/portfolio";
 import { commitExecutorPatch, seedExecutors } from "@orbita/portfolio";
@@ -45,6 +51,9 @@ function deps(content: string | null): HubToolDeps {
 
 const REQUIRED_TOOLS = [
   "orbita_start_here",
+  "project_list",
+  "project_get",
+  "project_update",
   "portfolio_brief",
   "memory_get",
   "memory_list",
@@ -177,6 +186,74 @@ describe("hub chat tool wiring", () => {
     expect(seedExecutors("personal-jacky").find((row) => row.id === "grok-bot")?.status).toBe(
       "planned",
     );
+  });
+
+  it("lists, reads, and updates charters for the hub tenant and records who and why", async () => {
+    const charters = createInMemoryCharterStore();
+    const now = new Date("2026-12-08T12:00:00.000Z");
+    await seedProjectCharters(charters, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      seeds: personalJackyCharterSeeds,
+      now,
+    });
+    const hub = {
+      ...deps(null),
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      hubClientId: PERSONAL_JACKY_CLIENT_ID,
+      charters,
+      now,
+    };
+    const listed = await executeHubTool("project_list", {}, hub);
+    expect(listed.isError).toBe(false);
+    const listPayload = JSON.parse(listed.text) as {
+      projects: Array<{ slug: string; priority_tier: number; effective_tier: number; autonomy_level: string }>;
+    };
+    const life = listPayload.projects.find((project) => project.slug === "life-assistant");
+    expect(life).toMatchObject({ priority_tier: 3, effective_tier: 2, autonomy_level: "normal" });
+    expect(listPayload.projects[0]?.slug).toBe("orbita");
+
+    const got = await executeHubTool("project_get", { slug: "jackyma-info" }, hub);
+    expect(got.isError).toBe(false);
+    const charter = JSON.parse(got.text) as { repos: string[]; history: unknown[]; notes: string };
+    expect(charter.repos).toEqual(["jackyckma/AutoOrbit"]);
+    expect(charter.notes).toContain("rc4");
+    expect(charter.history).toHaveLength(1);
+
+    const denied = await executeHubTool(
+      "project_update",
+      { slug: "orbita", updated_by: "other", reason: "no", priority_tier: 5 },
+      { ...hub, clientId: "other-tenant" },
+    );
+    expect(denied.isError).toBe(true);
+    expect(denied.text).toBe("project_update is only allowed for the hub tenant");
+
+    const updated = await executeHubTool(
+      "project_update",
+      {
+        slug: "orbita",
+        updated_by: "orbita-chat",
+        reason: "note the research item is still open",
+        notes: "still open",
+      },
+      hub,
+    );
+    expect(updated.isError).toBe(false);
+    const updatePayload = JSON.parse(updated.text) as {
+      changed: boolean;
+      event: { actor: string; reason: string; changes: { notes: { from: string; to: string } } };
+    };
+    expect(updatePayload.changed).toBe(true);
+    expect(updatePayload.event.actor).toBe("orbita-chat");
+    expect(updatePayload.event.reason).toContain("research item");
+    expect(updatePayload.event.changes.notes.to).toBe("still open");
+
+    const again = await seedProjectCharters(charters, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      seeds: personalJackyCharterSeeds,
+      now,
+    });
+    expect(again.left_edited).toContain("orbita");
+    expect(again.inserted).toEqual([]);
   });
 
   it("returns the MCP not-found error for a missing memory", async () => {

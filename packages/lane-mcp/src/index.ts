@@ -3,6 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import type { CredentialsDb } from "@orbita/credentials";
 import type { MemoryDb, MemoryEnv } from "@orbita/memory";
 import { z } from "zod";
+import type { ProjectCharterStore } from "@orbita/portfolio";
 import { PORTFOLIO_BRIEF_TOOL_DESCRIPTION } from "./portfolio-brief.js";
 import { ORBITA_MCP_SERVER_INSTRUCTIONS } from "./mcp-instructions.js";
 import type { StartHereToolBrief } from "./start-here.js";
@@ -28,6 +29,9 @@ export type OrbitaMcpDeps = {
   credentialsDb: CredentialsDb;
   secretsKey: string;
   version: string;
+  /** Hub tenant. project_update is refused unless clientId matches. */
+  hubClientId?: string;
+  charters?: ProjectCharterStore;
   /** When true, register ticket_* MCP tools and extend orbita_whoami. */
   ticketsEnabled?: boolean;
   tickets?: {
@@ -57,6 +61,8 @@ function registerOrbitaTools(
     credentialsDb,
     secretsKey,
     listTools: otherTools,
+    hubClientId: deps.hubClientId,
+    charters: deps.charters,
     executorStore: deps.executorStore,
   };
   const hub = (name: string, args?: unknown) =>
@@ -224,6 +230,65 @@ function registerOrbitaTools(
       inputSchema: z.object({ id: z.string().uuid() }),
     },
     async (args) => hub("note_links", args),
+  );
+
+  server.registerTool(
+    "project_list",
+    {
+      title: "List project charters",
+      description:
+        "List this client's project charters. Compact rows: slug, name, priority_tier, autonomy_level, status, temp_boost, and effective_tier. Also returns allocation rules (tier shares, needs-you cap, stop-for-founder categories). Call this before ranking work.",
+      inputSchema: z.object({}),
+    },
+    async () => hub("project_list"),
+  );
+
+  server.registerTool(
+    "project_get",
+    {
+      title: "Get project charter",
+      description:
+        "Read one project charter by slug, including goal, constraints, budget, repos, domains, notes, temp_boost, effective_tier, and the change history (who, why, and what changed).",
+      inputSchema: z.object({ slug: z.string().min(1) }),
+    },
+    async (args) => hub("project_get", args),
+  );
+
+  server.registerTool(
+    "project_update",
+    {
+      title: "Update project charter",
+      description:
+        "Update one project charter. Allowed only for the hub tenant. Requires slug, updated_by (who), and reason (why). Every actual change is appended to the charter history. Pass null for budget_eur_month or temp_boost to clear it. Unknown slugs are not created.",
+      inputSchema: z.object({
+        slug: z.string().min(1),
+        updated_by: z
+          .string()
+          .min(1)
+          .describe("Who is making the change, such as claude, gemini, or orbita-chat"),
+        reason: z.string().min(1).describe("Why this change is being made"),
+        name: z.string().min(1).optional(),
+        kind: z.enum(["product", "infra", "assistant", "experiment", "content"]).optional(),
+        goal: z.string().min(1).optional(),
+        constraints: z.string().optional(),
+        autonomy_level: z.enum(["highest", "high", "normal", "align"]).optional(),
+        priority_tier: z.number().int().min(1).max(5).optional(),
+        budget_eur_month: z.number().min(0).nullable().optional(),
+        repos: z.array(z.string().min(1)).optional().describe("owner/name"),
+        domains: z.array(z.string().min(1)).optional().describe("Hostnames"),
+        status: z.enum(["active", "paused"]).optional(),
+        temp_boost: z
+          .object({
+            tier: z.number().int().min(1).max(5),
+            until: z.string().min(1).describe("YYYY-MM-DD inclusive UTC"),
+            reason: z.string().min(1),
+          })
+          .nullable()
+          .optional(),
+        notes: z.string().optional(),
+      }),
+    },
+    async (args) => hub("project_update", args),
   );
 
   server.registerTool(

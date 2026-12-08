@@ -112,6 +112,7 @@ export {
   COMPACT_SECTION_CHAR_LIMIT,
   COMPACT_SECTION_IDS,
   type BuildPortfolioBriefInput,
+  type CharterBriefFields,
   type CompactEdgeBrief,
   type CompactPortfolioBrief,
   type CompactProjectBrief,
@@ -126,3 +127,56 @@ export {
   type StaleLineFinding,
   type WithProvenance,
 } from "./brief.js";
+
+export { CHARTER_ALLOCATION, type CharterAllocation } from "./charter/allocation.js";
+export { charterForRegistryProject } from "./charter/match.js";
+export { createPostgresCharterStore } from "./charter/postgres.js";
+export {
+  PERSONAL_JACKY_CLIENT_ID,
+  personalJackyCharterSeeds,
+} from "./charter/seeds.js";
+export {
+  createInMemoryCharterStore,
+  getProjectCharter,
+  isUniqueViolation,
+  listProjectCharters,
+  seedProjectCharters,
+  updateProjectCharter,
+  updateProjectCharterFromRecord,
+  type CharterFailure,
+  type CharterListItem,
+  type SeedChartersResult,
+} from "./charter/store.js";
+export {
+  AUTONOMY_LEVELS,
+  CHARTER_CONTENT_KEYS,
+  CHARTER_KINDS,
+  CHARTER_PATCH_KEYS,
+  CHARTER_STATUSES,
+  type AutonomyLevel,
+  type ApplyCharterUpdateResult,
+  type CharterEvent,
+  type CharterUpdateDraft,
+  type CharterFieldChange,
+  type CharterKind,
+  type CharterPatch,
+  type CharterPatchKey,
+  type CharterSeed,
+  type CharterStatus,
+  type ProjectCharter,
+  type ProjectCharterStore,
+  type TempBoost,
+} from "./charter/types.js";
+export {
+  assertCharterSeed,
+  assertCharterSeeds,
+  contentOf,
+  effectiveTier,
+  isBoostActive,
+  isIsoDate,
+  parseCharterPatch,
+  parseTempBoost,
+  sameCharterContent,
+  utcDateString,
+} from "./charter/validate.js";
+export { createPortfolioDb, type PortfolioDb } from "./db/client.js";

@@ -28,7 +28,7 @@ One canonical store agents can read/write:
 3. **Other chat apps** — [Gemini / ChatGPT / Grok](multi-ai-access.md)（同一個 `https://api.get-orbita.com/v1/mcp`）
 4. **任何地方的瀏覽器** — [Orbita Chat](multi-ai-access.md#orbita-chat--works-anywhere)（`https://api.get-orbita.com/chat`，手機用 admin 登入）
 5. **Conventions** — [memory & note layout](memory-conventions.md)
-6. **Project map** — [registry](project-registry.md)
+6. **Project map** — [registry](project-registry.md)（collector）與 [章程](project-charters.md)（目標、自主權、優先級）
 7. **Mid-line hub** — [portfolio hub vision](portfolio-hub.md) (reports + instruction dispatch; not near-term Autopilot)
 
 ## Architecture
@@ -69,7 +69,7 @@ Same Orbita deployment; isolated by `client_id`.
 | Phase | Deliverable |
 |-------|-------------|
 | PA0 | Manual REST + connector docs ✅ |
-| PA1 MCP | ✅ `/v1/mcp` (**19 tools**, including `orbita_start_here` and `executor_list` / `executor_get` — see [connectors-claude.md](connectors-claude.md#c--claude-mcp-pa1--pa15-) and [multi-ai-access.md](multi-ai-access.md)) |
+| PA1 MCP | ✅ `/v1/mcp` (**22 tools** on this branch, including `orbita_start_here`, `project_list` / `project_get` / `project_update`, and `executor_list` / `executor_get` — see [connectors-claude.md](connectors-claude.md#c--claude-mcp-pa1--pa15-) and [multi-ai-access.md](multi-ai-access.md)) |
 | PA1.5 MCP OAuth | ✅ Claude Custom Connector (OAuth + DCR) |
 | PA2 | Ingest harness (chat export, git hook) |
 | W34 | Pre-inject relevant notes on steward turns | ✅ harness runs |

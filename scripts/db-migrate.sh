@@ -26,7 +26,8 @@ for f in \
   "$ROOT/packages/lane-memory/drizzle/0003_notes.sql" \
   "$ROOT/packages/lane-trajectory/drizzle/0001_trajectory.sql" \
   "$ROOT/packages/lane-scheduler/drizzle/0001_scheduler.sql" \
-  "$ROOT/packages/lane-scheduler/drizzle/0002_cron.sql"; do
+  "$ROOT/packages/lane-scheduler/drizzle/0002_cron.sql" \
+  "$ROOT/packages/lane-portfolio/drizzle/0001_project_charters.sql"; do
   run_sql "$f"
 done
 

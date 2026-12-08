@@ -78,6 +78,13 @@ import {
   startHarnessTick,
 } from "@orbita/harness";
 import { bindHubChatTools, createOrbitaMcpHandler, HUB_CHAT_TOOL_SPECS } from "@orbita/mcp";
+import {
+  PERSONAL_JACKY_CLIENT_ID,
+  createPortfolioDb,
+  createPostgresCharterStore,
+  personalJackyCharterSeeds,
+  seedProjectCharters,
+} from "@orbita/portfolio";
 import { createPortfolioGitCollector } from "./portfolio-git-collector.js";
 import {
   buildOAuthConfig,
@@ -131,6 +138,22 @@ await runMigrations(env.DATABASE_URL, logger);
 const authDb = createAuthDb(env.DATABASE_URL);
 const sessionsDb = createSessionsDb(env.DATABASE_URL);
 const memoryDb = createMemoryDb(env.DATABASE_URL);
+const portfolioDb = createPortfolioDb(env.DATABASE_URL);
+const charterStore = createPostgresCharterStore(portfolioDb);
+const hubClientId = resolveHubClientId(env);
+const charterSeed = await seedProjectCharters(charterStore, {
+  clientId: PERSONAL_JACKY_CLIENT_ID,
+  seeds: personalJackyCharterSeeds,
+});
+logger.info(
+  {
+    client_id: PERSONAL_JACKY_CLIENT_ID,
+    inserted: charterSeed.inserted.length,
+    unchanged: charterSeed.unchanged.length,
+    left_edited: charterSeed.left_edited.length,
+  },
+  "project charter seed",
+);
 const trajectoryDb = createTrajectoryDb(env.DATABASE_URL);
 const schedulerDb = createSchedulerDb(env.DATABASE_URL);
 const harnessDb = createHarnessDb(env.DATABASE_URL);
@@ -233,7 +256,6 @@ const baseTurnRunner = E2E_MOCK
   ? createE2eMockTurnRunner()
   : createAgentTurnRunner(agentEnv, sharedAgentDeps);
 
-const chatClientId = resolveHubClientId(env);
 const chatRunTurn = E2E_MOCK
   ? attachChatUsage(createE2eMockTurnRunner(), logger)
   : createChatTurnRunner(
@@ -241,11 +263,13 @@ const chatRunTurn = E2E_MOCK
       {
         ...sharedAgentDeps,
         extraTools: bindHubChatTools({
-          clientId: chatClientId,
+          clientId: hubClientId,
           memoryDb,
           memoryEnv,
           credentialsDb,
           secretsKey: env.ORBITA_SECRETS_KEY!,
+          hubClientId,
+          charters: charterStore,
           executorStore,
           allowExecutorUpdate: true,
           listTools: () => [
@@ -337,6 +361,8 @@ app.all("/v1/mcp", mcpAuthMiddleware, requireMcpScope("sessions:use"), async (c)
     credentialsDb,
     secretsKey: env.ORBITA_SECRETS_KEY!,
     version: VERSION,
+    hubClientId,
+    charters: charterStore,
     ticketsEnabled: mcpTicketsDeps.ticketsEnabled,
     tickets: mcpTicketsDeps.tickets,
     executorStore,
@@ -400,7 +426,7 @@ chatApi.route(
   "/",
   createChatRoutes(
     createPostgresChatDeps({
-      clientId: chatClientId,
+      clientId: hubClientId,
       budgetEur: parseChatBudgetEur(process.env.ORBITA_CHAT_MONTHLY_BUDGET_EUR),
       providerPref: process.env.ORBITA_CHAT_PROVIDER,
       agentEnv,

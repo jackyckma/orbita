@@ -54,6 +54,8 @@ describe("buildStartHereResult", () => {
     expect(result.content).toContain("hub/start-here");
     expect(result.content).toContain("detail=compact");
     expect(result.content).toContain("detail=full");
+    expect(result.content).toContain("project_list");
+    expect(result.content).toContain("project_get");
     expect(result.content).toContain("ticket_list");
     expect(result.content).toContain("exit immediately");
     expect(result.tools).toEqual([

@@ -404,6 +404,12 @@ importers:
       '@orbita/platform':
         specifier: workspace:*
         version: link:../lane-platform
+      drizzle-orm:
+        specifier: ^0.44.2
+        version: 0.44.7(@cloudflare/workers-types@4.20260623.1)(postgres@3.4.9)
+      postgres:
+        specifier: ^3.4.7
+        version: 3.4.9
     devDependencies:
       vitest:
         specifier: ^3.2.4
