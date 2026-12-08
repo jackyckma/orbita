@@ -1,7 +1,10 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 import {
-  classifyChangeRisk,
+  classifyChangeRisk as classifyChangeRiskCore,
   decideChecker,
   isCiGreen,
   isLowRiskAutoMerge,
@@ -9,6 +12,18 @@ import {
   shouldEscalateStaleReview,
   withoutSkippedPrs,
 } from "./dispatch-core.mjs";
+
+const riskDoc = JSON.parse(
+  readFileSync(
+    path.join(path.dirname(fileURLToPath(import.meta.url)), "../../docs/autopilot/risk-paths.json"),
+    "utf8",
+  ),
+);
+const extraPatterns = riskDoc.patterns;
+
+function classifyChangeRisk(change) {
+  return classifyChangeRiskCore({ ...change, extraPatterns });
+}
 
 const NOW = Date.parse("2026-12-07T06:01:22.506Z");
 
@@ -317,6 +332,10 @@ test("classifyChangeRisk: auth entry points and agent principals are high risk",
     "packages/lane-agent-principals/src/scopes.ts",
   ]) {
     assert.equal(classifyChangeRisk({ paths: [p] }), "high", p);
+    assert.equal(classifyChangeRiskCore({ paths: [p] }), "low", `${p} stays out of the framework list`);
   }
   assert.equal(classifyChangeRisk({ paths: ["docs/site/technical.md"] }), "low");
+  assert.ok(extraPatterns.some((p) => p.includes("orbita-api")));
+  assert.ok(extraPatterns.some((p) => p.includes("lane-admin")));
+  assert.ok(extraPatterns.some((p) => p.includes("lane-agent-principals")));
 });

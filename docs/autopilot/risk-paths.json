@@ -1,0 +1,9 @@
+{
+  "_doc": "Orbita extensions on top of the framework Checker deny-list. Sync does not overwrite this file. patterns are JavaScript RegExp sources. Auth is mounted from apps/orbita-api/src/index.ts and packages/lane-admin even when the filename does not say auth. lane-agent-principals source is agent identity and tool permissions (E-17); tests under that tree stay low risk. required_checks are the GitHub jobs that must be SUCCESS before auto-merge.",
+  "patterns": [
+    "(^|/)apps/orbita-api/src/index\\.ts$",
+    "(^|/)lane-admin/src/(?:routes|middleware|device-routes|session)\\.ts$",
+    "(^|/)lane-agent-principals/src/(?!.*\\.test\\.)"
+  ],
+  "required_checks": ["verify", "e2e-tier-a"]
+}
