@@ -308,3 +308,15 @@ test("isCiGreen requires verify and e2e-tier-a success", () => {
   assert.equal(isLowRiskAutoMerge({ risk: "low", ciGreen: true, unresolvedThreads: null }), false);
   assert.equal(isLowRiskAutoMerge({ risk: null, ciGreen: true, unresolvedThreads: 0 }), false);
 });
+
+test("classifyChangeRisk: auth entry points and agent principals are high risk", () => {
+  for (const p of [
+    "apps/orbita-api/src/index.ts",
+    "packages/lane-admin/src/routes.ts",
+    "packages/lane-admin/src/session.ts",
+    "packages/lane-agent-principals/src/scopes.ts",
+  ]) {
+    assert.equal(classifyChangeRisk({ paths: [p] }), "high", p);
+  }
+  assert.equal(classifyChangeRisk({ paths: ["docs/site/technical.md"] }), "low");
+});

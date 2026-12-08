@@ -169,7 +169,9 @@ const HIGH_RISK_PATH = [
   /permission/i,
   // Auth is mounted here even though the filenames do not say "auth".
   /(^|\/)apps\/orbita-api\/src\/index\.ts$/,
-  /(^|\/)lane-admin\/src\/(?:routes|middleware|device-routes)\.ts$/,
+  /(^|\/)lane-admin\/src\/(?:routes|middleware|device-routes|session)\.ts$/,
+  // Agent identity and tool-level permissions (E-17).
+  /(^|\/)lane-agent-principals\/src\/(?!.*\.test\.)/,
 ];
 
 const DESTRUCTIVE_SQL = /\b(?:DROP\s+(?:TABLE|COLUMN|INDEX|SCHEMA|DATABASE)|TRUNCATE\s+|DELETE\s+FROM)\b/i;
