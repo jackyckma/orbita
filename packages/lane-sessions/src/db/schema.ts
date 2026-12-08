@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import {
+  doublePrecision,
   integer,
   jsonb,
   pgTable,
@@ -39,6 +40,20 @@ export const messages = pgTable("messages", {
   input: jsonb("input").$type<MessageInput | null>(),
   output: jsonb("output").$type<MessageOutput | null>(),
   executionMeta: jsonb("execution_meta").$type<ExecutionMeta | null>(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/** Append-only spend rows. Chat writes source "chat"; later ledgers reuse the same table. */
+export const usageLedger = pgTable("usage_ledger", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: text("client_id").notNull(),
+  month: text("month").notNull(),
+  eur: doublePrecision("eur").notNull(),
+  tokens: integer("tokens").notNull(),
+  model: text("model").notNull(),
+  source: text("source").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),

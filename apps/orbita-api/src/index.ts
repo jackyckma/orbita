@@ -56,6 +56,7 @@ import {
   loadPlatformEnv,
   logRequest,
   requestIdMiddleware,
+  resolveHubClientId,
 } from "@orbita/platform";
 import { createSchedulerRoutes, createSchedulerDb, runScheduledAgentMessage, startSchedulerTick } from "@orbita/scheduler";
 import {
@@ -76,7 +77,7 @@ import {
   createHarnessRoutes,
   startHarnessTick,
 } from "@orbita/harness";
-import { createOrbitaMcpHandler } from "@orbita/mcp";
+import { bindHubChatTools, createOrbitaMcpHandler, HUB_CHAT_TOOL_SPECS } from "@orbita/mcp";
 import { createPortfolioGitCollector } from "./portfolio-git-collector.js";
 import {
   buildOAuthConfig,
@@ -94,6 +95,11 @@ import { buildMcpTicketsDeps } from "./mcp-tickets-deps.js";
 import { registerPublicCallerOpenApiRoute } from "./openapi-public.js";
 import { runMigrations } from "./migrate.js";
 import { createE2eMockTurnRunner } from "./e2e-mock.js";
+import { parseChatBudgetEur } from "./chat/budget.js";
+import { createChatConsoleRoutes } from "./chat/console.js";
+import { createChatRoutes } from "./chat/routes.js";
+import { createPostgresChatDeps } from "./chat/store.js";
+import { attachChatUsage, createChatTurnRunner } from "./chat/turn.js";
 import { createPortfolioZeaburCollector } from "./portfolio-zeabur-collector.js";
 
 const E2E_MOCK = process.env.ORBITA_E2E_MOCK === "1";
@@ -153,59 +159,105 @@ const sessionSummarizer = createSessionSummarizer(agentEnv);
 const assertSessionOwner = (sessionId: string, clientId: string) =>
   getSessionForClient(sessionsDb, sessionId, clientId).then(() => undefined);
 
-const baseTurnRunner = E2E_MOCK
-  ? createE2eMockTurnRunner()
-  : createAgentTurnRunner(agentEnv, {
-      resolveCredential: (clientId, name) =>
-        resolveCredentialSecret(credentialsDb, env.ORBITA_SECRETS_KEY!, clientId, name),
-      putMemory: (clientId, key, content) =>
-        upsertMemory(memoryDb, clientId, key, content, memoryEnv),
-      getMemory: (clientId, key) => getMemoryByKey(memoryDb, clientId, key),
-      putNote: async (clientId, input) => {
-        const note = await upsertNote(memoryDb, clientId, input, memoryEnv);
-        return {
-          id: note.id,
-          title: note.title,
-          updated_at: note.updated_at,
-        };
-      },
-      getNote: async (clientId, id) => {
-        const note = await getNoteById(memoryDb, clientId, id);
-        if (!note) return null;
-        return {
-          id: note.id,
-          title: note.title,
-          body: note.body,
-          frontmatter: note.frontmatter,
-          updated_at: note.updated_at,
-        };
-      },
-      linkNotes: async (clientId, fromId, toId, rel) => {
-        const link = await createNoteLink(memoryDb, clientId, fromId, toId, rel);
-        return {
-          from_id: link.from_id,
-          to_id: link.to_id,
-          rel: link.rel,
-        };
-      },
-      searchNotes: async (clientId, query, topK) =>
-        searchNotes(memoryDb, clientId, query, memoryEnv, topK ?? memoryEnv.MEMORY_TOP_K ?? 8),
-      onToolTrace: (event) => {
-        logTrajectoryEvent(trajectoryDb, {
-          sessionId: event.sessionId,
-          clientId: event.clientId,
-          eventType:
-            event.phase === "start" ? "tool_call_start" : "tool_call_complete",
-          payload: {
-            tool_name: event.tool_name,
-            args: event.args,
-            success: event.success,
-            error: event.error,
-            duration_ms: event.duration_ms,
-          },
-        });
+const sharedAgentDeps = {
+  resolveCredential: (clientId: string, name: string) =>
+    resolveCredentialSecret(credentialsDb, env.ORBITA_SECRETS_KEY!, clientId, name),
+  putMemory: (clientId: string, key: string, content: string) =>
+    upsertMemory(memoryDb, clientId, key, content, memoryEnv),
+  getMemory: (clientId: string, key: string) => getMemoryByKey(memoryDb, clientId, key),
+  putNote: async (
+    clientId: string,
+    input: {
+      id?: string;
+      title?: string | null;
+      body: string;
+      frontmatter?: Record<string, unknown>;
+    },
+  ) => {
+    const note = await upsertNote(memoryDb, clientId, input, memoryEnv);
+    return {
+      id: note.id,
+      title: note.title,
+      updated_at: note.updated_at,
+    };
+  },
+  getNote: async (clientId: string, id: string) => {
+    const note = await getNoteById(memoryDb, clientId, id);
+    if (!note) return null;
+    return {
+      id: note.id,
+      title: note.title,
+      body: note.body,
+      frontmatter: note.frontmatter,
+      updated_at: note.updated_at,
+    };
+  },
+  linkNotes: async (clientId: string, fromId: string, toId: string, rel: string) => {
+    const link = await createNoteLink(memoryDb, clientId, fromId, toId, rel);
+    return {
+      from_id: link.from_id,
+      to_id: link.to_id,
+      rel: link.rel,
+    };
+  },
+  searchNotes: async (clientId: string, query: string, topK?: number) =>
+    searchNotes(memoryDb, clientId, query, memoryEnv, topK ?? memoryEnv.MEMORY_TOP_K ?? 8),
+  onToolTrace: (event: {
+    phase: "start" | "complete";
+    tool_name: string;
+    sessionId: string;
+    clientId: string;
+    args?: Record<string, unknown>;
+    success?: boolean;
+    error?: string;
+    duration_ms?: number;
+  }) => {
+    logTrajectoryEvent(trajectoryDb, {
+      sessionId: event.sessionId,
+      clientId: event.clientId,
+      eventType: event.phase === "start" ? "tool_call_start" : "tool_call_complete",
+      payload: {
+        tool_name: event.tool_name,
+        args: event.args,
+        success: event.success,
+        error: event.error,
+        duration_ms: event.duration_ms,
       },
     });
+  },
+};
+
+const baseTurnRunner = E2E_MOCK
+  ? createE2eMockTurnRunner()
+  : createAgentTurnRunner(agentEnv, sharedAgentDeps);
+
+const chatClientId = resolveHubClientId(env);
+const chatRunTurn = E2E_MOCK
+  ? attachChatUsage(createE2eMockTurnRunner(), logger)
+  : createChatTurnRunner(
+      agentEnv,
+      {
+        ...sharedAgentDeps,
+        extraTools: bindHubChatTools({
+          clientId: chatClientId,
+          memoryDb,
+          memoryEnv,
+          credentialsDb,
+          secretsKey: env.ORBITA_SECRETS_KEY!,
+          listTools: () => [
+            ...HUB_CHAT_TOOL_SPECS.map((spec) => ({
+              name: spec.name,
+              description: spec.description,
+            })),
+            {
+              name: "web_search",
+              description: "Search the public web. Returns titles, URLs, and snippets.",
+            },
+          ],
+        }),
+      },
+      logger,
+    );
 const runTurn: AgentTurnRunner = async (args) => {
   const memoryContext =
     args.memoryContext !== undefined
@@ -254,6 +306,7 @@ app.use("*", async (c, next) => {
 });
 
 app.route("/", createAdminConsoleRoutes({ assetVersion: VERSION }));
+app.route("/", createChatConsoleRoutes({ assetVersion: VERSION }));
 
 app.route("/", createOAuthMetadataRoutes(oauthConfig));
 app.route(
@@ -335,6 +388,26 @@ adminApp.route(
 adminApp.route("/", createAdminRoutes(authDb));
 
 app.route("/v1/admin", adminApp);
+
+const chatApi = new OpenAPIHono();
+chatApi.use("*", adminAuthMiddleware);
+chatApi.route(
+  "/",
+  createChatRoutes(
+    createPostgresChatDeps({
+      clientId: chatClientId,
+      budgetEur: parseChatBudgetEur(process.env.ORBITA_CHAT_MONTHLY_BUDGET_EUR),
+      providerPref: process.env.ORBITA_CHAT_PROVIDER,
+      agentEnv,
+      now: () => new Date(),
+      sessionsDb,
+      memoryDb,
+      runTurn: chatRunTurn,
+      summarizer: sessionSummarizer,
+    }),
+  ),
+);
+app.route("/v1/chat", chatApi);
 
 app.route(
   "/v1",

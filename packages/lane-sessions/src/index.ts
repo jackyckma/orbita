@@ -17,9 +17,18 @@ export {
   createSession,
   deleteSession,
   getSessionForClient,
+  listClientSessions,
   listMessages,
   postMessage,
 } from "./services/sessions.js";
+export {
+  CHAT_USAGE_SOURCE,
+  recordUsage,
+  sumUsageEur,
+  usageLedgerValues,
+  usageMonthKey,
+} from "./usage-ledger.js";
+export type { UsageLedgerInput, UsageLedgerRow } from "./usage-ledger.js";
 export type { QuotaLimits } from "./quota.js";
 export {
   assertClientMessageQuota,

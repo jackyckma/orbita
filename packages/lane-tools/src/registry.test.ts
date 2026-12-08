@@ -155,6 +155,25 @@ describe("tool registry", () => {
     expect((stringified.result as { text: string }).text).toBe('{"a":1}');
   });
 
+  it("runs an extra tool ahead of the shared registry", async () => {
+    const result = await executeToolCall(
+      "memory_get",
+      JSON.stringify({ key: "hub/start-here" }),
+      ["memory_get"],
+      { clientId: "test", resolveCredential: async () => "unused" },
+      [
+        {
+          name: "memory_get",
+          description: "shared hub handler",
+          parameters: { type: "object", properties: {} },
+          execute: async () => ({ key: "hub/start-here", content: "from-hub" }),
+        },
+      ],
+    );
+    expect(result.success).toBe(true);
+    expect(result.result).toEqual({ key: "hub/start-here", content: "from-hub" });
+  });
+
   it("emits tool trace events", async () => {
     const events: ToolTraceEvent[] = [];
     await executeToolCall(

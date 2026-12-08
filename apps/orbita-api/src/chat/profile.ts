@@ -1,0 +1,52 @@
+import type { AgentEnv } from "@orbita/agent";
+import { buildStartHereResult, HUB_CHAT_TOOL_NAMES } from "@orbita/mcp";
+import type { AgentProfileSnapshot } from "@orbita/profiles";
+
+export const CHAT_PROFILE_ID = "orbita-chat";
+
+/** Hub MCP tools for this chat, plus the existing web_search tool. */
+export const CHAT_ALLOWED_TOOLS = [...HUB_CHAT_TOOL_NAMES, "web_search"];
+
+export function resolveChatModelPair(
+  env: Pick<AgentEnv, "ANTHROPIC_MODEL" | "MINIMAX_MODEL">,
+  providerPref: string | undefined,
+) {
+  const anthropic = { provider: "anthropic" as const, model: env.ANTHROPIC_MODEL };
+  const minimax = { provider: "minimax" as const, model: env.MINIMAX_MODEL };
+  if (providerPref?.trim().toLowerCase() === "minimax") {
+    return { primary: minimax, fallback: anthropic };
+  }
+  return { primary: anthropic, fallback: minimax };
+}
+
+export function buildChatSystemPrompt(startHereMemory: string | null): string {
+  const brief = buildStartHereResult({ memory: startHereMemory, tools: [] });
+  return [
+    "你是 Orbita Chat，Jacky 的個人 hub 助理，從瀏覽器使用 Orbita。",
+    "預設以繁體中文回答。只有使用者明確要求其他語言時才改用該語言。",
+    "先用工具讀記憶、筆記、portfolio、GitHub（唯讀）或搜尋，再回答。不要編造個人紀錄。",
+    "非 Claude 的決定只附加到 memory hub/inbox：先讀再接在後面，不要整筆覆蓋。",
+    "這段對話開始時的 hub/start-here：",
+    brief.content,
+  ].join("\n\n");
+}
+
+export function buildChatProfileSnapshot(args: {
+  startHereMemory: string | null;
+  env: Pick<AgentEnv, "ANTHROPIC_MODEL" | "MINIMAX_MODEL">;
+  providerPref: string | undefined;
+  now?: Date;
+}): AgentProfileSnapshot {
+  const models = resolveChatModelPair(args.env, args.providerPref);
+  return {
+    id: CHAT_PROFILE_ID,
+    description: "Founder browser chat for the hub tenant",
+    model: models.primary,
+    fallback_model: models.fallback,
+    system_prompt: buildChatSystemPrompt(args.startHereMemory),
+    skills: [],
+    allowed_tools: [...CHAT_ALLOWED_TOOLS],
+    skill_contents: {},
+    bound_at: (args.now ?? new Date()).toISOString(),
+  };
+}

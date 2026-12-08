@@ -445,41 +445,46 @@ if (isDockerSandboxEnabled()) {
   registry.docker_echo = dockerEchoTool;
 }
 
+function resolveAllowedTools(
+  allowedTools: string[],
+  extra?: readonly ToolDefinition[],
+): ToolDefinition[] {
+  const extraByName = new Map((extra ?? []).map((tool) => [tool.name, tool]));
+  const resolved: ToolDefinition[] = [];
+  for (const name of allowedTools) {
+    const tool = extraByName.get(name) ?? registry[name];
+    if (tool) resolved.push(tool);
+  }
+  return resolved;
+}
+
 export function getToolDefinitions(
   allowedTools: string[],
+  extra?: readonly ToolDefinition[],
 ): OpenAI.ChatCompletionTool[] {
-  return allowedTools
-    .filter((name) => registry[name])
-    .map((name) => {
-      const tool = registry[name]!;
-      return {
-        type: "function" as const,
-        function: {
-          name: tool.name,
-          description: tool.description,
-          parameters: tool.parameters,
-        },
-      };
-    });
+  return resolveAllowedTools(allowedTools, extra).map((tool) => ({
+    type: "function" as const,
+    function: {
+      name: tool.name,
+      description: tool.description,
+      parameters: tool.parameters,
+    },
+  }));
 }
 
 export function getAnthropicToolDefinitions(
   allowedTools: string[],
+  extra?: readonly ToolDefinition[],
 ): Array<{
   name: string;
   description: string;
   input_schema: Record<string, unknown>;
 }> {
-  return allowedTools
-    .filter((name) => registry[name])
-    .map((name) => {
-      const tool = registry[name]!;
-      return {
-        name: tool.name,
-        description: tool.description,
-        input_schema: tool.parameters,
-      };
-    });
+  return resolveAllowedTools(allowedTools, extra).map((tool) => ({
+    name: tool.name,
+    description: tool.description,
+    input_schema: tool.parameters,
+  }));
 }
 
 export async function executeToolCall(
@@ -487,11 +492,13 @@ export async function executeToolCall(
   argsJson: string,
   allowedTools: string[],
   ctx: ToolExecutionContext,
+  extra?: readonly ToolDefinition[],
 ): Promise<{ success: boolean; result: unknown; error?: string }> {
   if (!allowedTools.includes(name)) {
     return { success: false, result: null, error: `Tool not allowed: ${name}` };
   }
-  const tool = registry[name];
+  const extraByName = new Map((extra ?? []).map((tool) => [tool.name, tool]));
+  const tool = extraByName.get(name) ?? registry[name];
   if (!tool) {
     return { success: false, result: null, error: `Unknown tool: ${name}` };
   }

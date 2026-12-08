@@ -26,9 +26,10 @@ One canonical store agents can read/write:
    - [Claude](connectors-claude.md)
    - [ChatGPT](connectors-chatgpt.md)
 3. **Other chat apps** — [Gemini / ChatGPT / Grok](multi-ai-access.md)（同一個 `https://api.get-orbita.com/v1/mcp`）
-4. **Conventions** — [memory & note layout](memory-conventions.md)
-5. **Project map** — [registry](project-registry.md)
-6. **Mid-line hub** — [portfolio hub vision](portfolio-hub.md) (reports + instruction dispatch; not near-term Autopilot)
+4. **任何地方的瀏覽器** — [Orbita Chat](multi-ai-access.md#orbita-chat--works-anywhere)（`https://api.get-orbita.com/chat`，手機用 admin 登入）
+5. **Conventions** — [memory & note layout](memory-conventions.md)
+6. **Project map** — [registry](project-registry.md)
+7. **Mid-line hub** — [portfolio hub vision](portfolio-hub.md) (reports + instruction dispatch; not near-term Autopilot)
 
 ## Architecture
 
