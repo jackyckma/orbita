@@ -14,7 +14,9 @@ Claude 是腦，Orbita 是狀態。人不在能開 Claude 的地方時，其他�
 
 這是 Streamable HTTP（POST JSON-RPC），不是舊的 SSE-only transport。登入走 OAuth 2.1 + PKCE S256 + 動態客戶端註冊。同意頁要填 Orbita API key，以及 `client_id` `personal-jacky`。API key 不會交給聊天 app，對方只拿到 OAuth token。
 
-每個 session 先呼叫 **`orbita_start_here`**。它讀 memory `hub/start-here`（personal-jacky 已寫在生產環境），並附上其他工具的短清單。沒有這筆 memory 時，工具回一段預設說明，不編造個人內容。
+每個 session 先呼叫 **`orbita_start_here`**。它讀 memory `hub/start-here`（personal-jacky 已寫在生產環境），並附上其他工具的短清單。沒有這筆 memory 時，工具回一段預設說明，不編造個人內容。預設說明會告訴模型：`portfolio_brief` 省略 `detail` 就是 **compact**。
+
+`portfolio_brief` 的 `detail` 有兩個值。**compact**（預設）給每個啟用中的專案、每條 edge（repo / deploy / runtime）只回期間內最新一筆：status、updated_at、7 字元 source_sha，以及 shipped、needs_founder、risks、ask（各約 600 字），再加上過期（staleness）與 sha chain 摘要。沒有內嵌報告 JSON，也沒有較舊的報告。目前 7 個專案的 compact 應遠低於 1.5 萬字。**full** 才是先前的完整輸出（期間內每一筆、含內文與內嵌 JSON），24 小時可以到數十萬字；只在要鑽進單一專案時用，並加上 `project`。兩個模式都吃 `project` 篩選。Gemini 自訂 MCP 與 Orbita Chat 用 compact，否則客戶端會卡在連線或把 token 花在整包報告上。
 
 ## Orbita Chat — works anywhere
 
@@ -22,7 +24,7 @@ Claude app 在香港開不了、Gemini 自訂 MCP 又限美國時，用瀏覽器
 
 `https://api.get-orbita.com/chat`
 
-這是 orbita-api 上的一頁（手機優先），也是之後 UI（E-18）的起點。對話存在 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）。模型看得到的工具跟這個 MCP 的 hub 能力同一套（`orbita_start_here`、記憶、筆記、`portfolio_brief`、GitHub 唯讀、`trigger_automation`），另外加上既有的 `web_search`。預設繁體中文。主模型是 `ANTHROPIC_MODEL`，失敗才改 MiniMax；`ORBITA_CHAT_PROVIDER=minimax` 可以把順序對調。
+這是 orbita-api 上的一頁（手機優先），也是之後 UI（E-18）的起點。對話存在 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）。模型看得到的工具跟這個 MCP 的 hub 能力同一套（`orbita_start_here`、記憶、筆記、`portfolio_brief`、GitHub 唯讀、`trigger_automation`），另外加上既有的 `web_search`。系統提示會要求 `portfolio_brief` 用 compact，只有鑽進單一專案才傳 `detail=full`。預設繁體中文。主模型是 `ANTHROPIC_MODEL`，失敗才改 MiniMax；`ORBITA_CHAT_PROVIDER=minimax` 可以把順序對調。
 
 手機登入：
 
@@ -44,7 +46,7 @@ Google 公開的資格：個人 Google 帳號、18 歲以上、人在美國、�
 5. **Next**，照畫面完成登入。瀏覽器會開 Orbita 同意頁：API key + `personal-jacky`。
 6. 聊天時輸入 `@`，選這個 app，Gemini 才會用它。寫入類工具 Google 會再要你確認一次。
 
-Gemini 能做的事就是 MCP 工具：記憶、筆記、搜尋、`portfolio_brief`、GitHub 唯讀、`trigger_automation`，以及 tickets 有打開時的 `ticket_*`。它不代替 Claude hub 去執行決定。
+Gemini 能做的事就是 MCP 工具：記憶、筆記、搜尋、`portfolio_brief`（預設 compact；`detail=full` 只用於單一專案）、GitHub 唯讀、`trigger_automation`，以及 tickets 有打開時的 `ticket_*`。它不代替 Claude hub 去執行決定。完整報告約數十萬字時，自訂 MCP 會停在 “Connecting to Orbita”。
 
 ## ChatGPT
 
@@ -60,7 +62,9 @@ Grok 當 MCP 呼叫端時，能做的事與上面相同。Grok **bot** 當 ticke
 
 ## hub/inbox
 
-非 Claude 的 AI 只負責把決定**附加**到 memory key `hub/inbox`：先 `memory_get`，再把新的一段接在後面 `memory_put`，不要整筆覆蓋。Claude hub session 讀 `hub/inbox` 並執行。`hub/start-here` 用 `memory_put` 更新開場說明。
+非 Claude 的 AI 只負責把決定**附加**到 memory key `hub/inbox`：先 `memory_get`，再把新的一段接在後面 `memory_put`，不要整筆覆蓋。Claude hub session 讀 `hub/inbox` 並執行。
+
+`hub/start-here` 用 `memory_put` 更新開場說明。這筆 memory 會蓋過 `orbita_start_here` 的預設文案（Orbita Chat 建對話時也會抄進系統提示），所以若要改，請寫上：`portfolio_brief` 預設 `detail=compact`；只有鑽進單一專案時才用 `detail=full` 並帶 `project`。repo 裡沒有另外一份 start-here 稿，這段就是要寫進那筆 memory 的說明。沒有這筆 memory 時，工具預設文案已包含同一句。
 
 ## Poe（Phase 2，尚未做）
 

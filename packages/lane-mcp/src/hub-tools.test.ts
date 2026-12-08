@@ -3,6 +3,7 @@ import type { MemoryDb, MemoryEnv } from "@orbita/memory";
 import { describe, expect, it } from "vitest";
 import {
   HUB_CHAT_TOOL_NAMES,
+  HUB_CHAT_TOOL_SPECS,
   bindHubChatTools,
   executeHubTool,
   type HubToolDeps,
@@ -88,6 +89,27 @@ describe("hub chat tool wiring", () => {
       content: string;
     };
     expect(value).toEqual({ key: "hub/start-here", content: "briefing" });
+  });
+
+  it("describes portfolio_brief compact as the default and full as drill-down", () => {
+    const spec = HUB_CHAT_TOOL_SPECS.find((tool) => tool.name === "portfolio_brief");
+    expect(spec?.description).toMatch(/detail=compact is the default/);
+    expect(spec?.description).toMatch(/detail=full/);
+    expect(spec?.description).toMatch(/project filter works in both modes/);
+    const parameters = spec?.parameters as {
+      properties?: { detail?: { enum?: string[] } };
+    };
+    expect(parameters.properties?.detail?.enum).toEqual(["compact", "full"]);
+  });
+
+  it("rejects an unknown portfolio_brief detail before reading notes", async () => {
+    const result = await executeHubTool(
+      "portfolio_brief",
+      { since: "2026-08-17T00:00:00.000Z", detail: "huge" },
+      deps(null),
+    );
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe("detail must be compact or full");
   });
 
   it("returns the MCP not-found error for a missing memory", async () => {

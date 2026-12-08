@@ -4,6 +4,10 @@
 
 ## Latest change (2026-12-08)
 
+`portfolio_brief` defaults to `detail=compact`: per enabled project, only the latest in-period report on each edge (status, updated_at, 7-char source_sha, shipped / needs_founder / risks / ask trimmed to 600 characters), plus staleness and a sha-chain summary. `detail=full` is the previous output. `project` filters both modes. Tool text, `orbita_start_here` default, Orbita Chat system prompt, and `docs/personal-steward/multi-ai-access.md` tell models to use compact unless drilling into one project. Not deployed.
+
+## Previous change (2026-12-08)
+
 Orbita Chat: `GET /chat` on orbita-api (phone-first HTML, admin session cookie, hub client). Turns use the existing Anthropic tool loop with MiniMax failover. Tools call `executeHubTool` (same handlers as MCP) plus `web_search`. Conversations are `sessions` with profile `orbita-chat`. Each turn logs and stores a token/EUR estimate summed across every model call in the tool loop. The monthly cap reads append-only `usage_ledger` rows (`source = chat`), so compression cannot erase spend. `ORBITA_CHAT_MONTHLY_BUDGET_EUR` (default 20) refuses the turn before the model call. Enter does not send during IME composition, and the composer textarea is not recreated while typing. Runbook: `docs/personal-steward/multi-ai-access.md` section “Orbita Chat — works anywhere”. Not deployed.
 
 ## Previous change (2026-12-08)
@@ -32,7 +36,7 @@ Cron harness tick no longer wedges after one failed slot: `next_run_at` advances
 
 | Item | Value |
 |------|--------|
-| Branch | `cursor/phase-0c-orbita-web-chat-works-anywhere-same-tools-as-mcp-4dd2` |
+| Branch | `cursor/portfolio-brief-compact-mode-for-chat-clients-f251` |
 | Commit | `296875120902ab202c717a8f3515d70d97b92a98` |
 | Prod API | https://api.get-orbita.com — **`0.0.1-w35`** |
 | Marketing site | https://get-orbita.com |
