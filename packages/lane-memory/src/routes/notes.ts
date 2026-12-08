@@ -24,6 +24,7 @@ const NoteSchema = z.object({
   frontmatter: z.record(z.unknown()),
   created_at: z.string(),
   updated_at: z.string(),
+  untrusted_author: z.literal(true).optional(),
 });
 
 const EmbedFailureReasonSchema = z.union([
@@ -64,8 +65,19 @@ const NoteLinkSchema = z.object({
   created_at: z.string(),
 });
 
-export function createNoteRoutes(db: MemoryDb, env: MemoryEnv): OpenAPIHono {
+export function createNoteRoutes(
+  db: MemoryDb,
+  env: MemoryEnv,
+  options?: {
+    externalAgentKeyIds?: (clientId: string) => Promise<ReadonlySet<string>>;
+  },
+): OpenAPIHono {
   const app = new OpenAPIHono();
+
+  async function externalKeys(clientId: string): Promise<ReadonlySet<string> | undefined> {
+    if (!options?.externalAgentKeyIds) return undefined;
+    return options.externalAgentKeyIds(clientId);
+  }
 
   const listRoute = createRoute({
     method: "get",
@@ -91,6 +103,7 @@ export function createNoteRoutes(db: MemoryDb, env: MemoryEnv): OpenAPIHono {
                   id: z.string().uuid(),
                   title: z.string().nullable(),
                   updated_at: z.string(),
+                  untrusted_author: z.literal(true).optional(),
                 }),
               ),
             }),
@@ -104,7 +117,13 @@ export function createNoteRoutes(db: MemoryDb, env: MemoryEnv): OpenAPIHono {
     const auth = getAuth(c);
     const query = c.req.valid("query");
     const filters = parseNoteListFilters(query);
-    const items = await listNotes(db, auth.clientId, 50, filters);
+    const items = await listNotes(
+      db,
+      auth.clientId,
+      50,
+      filters,
+      await externalKeys(auth.clientId),
+    );
     return c.json({ notes: items }, 200);
   });
 
@@ -131,6 +150,7 @@ export function createNoteRoutes(db: MemoryDb, env: MemoryEnv): OpenAPIHono {
                   title: z.string().nullable(),
                   body: z.string(),
                   updated_at: z.string(),
+                  untrusted_author: z.literal(true).optional(),
                 }),
               ),
               retrieval: z.enum(["vector", "keyword"]),
@@ -149,7 +169,14 @@ export function createNoteRoutes(db: MemoryDb, env: MemoryEnv): OpenAPIHono {
   app.openapi(searchRoute, async (c) => {
     const auth = getAuth(c);
     const { q, top_k: topK } = c.req.valid("query");
-    const result = await searchNotesDetailed(db, auth.clientId, q, env, topK ?? 8);
+    const result = await searchNotesDetailed(
+      db,
+      auth.clientId,
+      q,
+      env,
+      topK ?? 8,
+      await externalKeys(auth.clientId),
+    );
     return c.json(result, 200);
   });
 
@@ -204,7 +231,12 @@ export function createNoteRoutes(db: MemoryDb, env: MemoryEnv): OpenAPIHono {
   app.openapi(getRoute, async (c) => {
     const auth = getAuth(c);
     const { id } = c.req.valid("param");
-    const note = await getNoteById(db, auth.clientId, id);
+    const note = await getNoteById(
+      db,
+      auth.clientId,
+      id,
+      await externalKeys(auth.clientId),
+    );
     if (!note) throw notFound("Note not found");
     return c.json(note, 200);
   });
@@ -252,6 +284,7 @@ export function createNoteRoutes(db: MemoryDb, env: MemoryEnv): OpenAPIHono {
         title: body.title,
         body: body.body,
         frontmatter: body.frontmatter,
+        authorApiKeyId: options?.externalAgentKeyIds ? auth.apiKey.id : undefined,
       },
       env,
     );

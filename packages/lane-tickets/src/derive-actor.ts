@@ -61,3 +61,17 @@ export function deriveTicketActor(
     api_key_id: apiKeyId,
   };
 }
+
+/**
+ * A bound principal's mandate_ids replace the env map for this key.
+ * Unbound keys keep `config` unchanged.
+ */
+export function actorConfigWithPrincipalMandates(
+  config: TicketActorConfig,
+  apiKeyId: string,
+  mandateIds: readonly string[],
+): TicketActorConfig {
+  const keyMandates = new Map(config.keyMandates);
+  keyMandates.set(apiKeyId, [...mandateIds]);
+  return { ...config, keyMandates };
+}

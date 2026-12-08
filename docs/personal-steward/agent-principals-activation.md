@@ -30,7 +30,7 @@ Complete on **main** before Coolify changes. Reversible by leaving flags off.
 |---|--------|-----|
 | 1 | E-17 contracts landed (**T-0107**) | `pnpm --filter @orbita/agent-principals test` |
 | 2 | Optional DDL + repo (**T-0108**) merged | `optional-agent-principals.sql` in allowlist; tier-A applies DDL twice when flag on |
-| 3 | Admin routes (**T-0110**) merged | `POST/GET/PATCH /v1/admin/agent-principals` documented in INTERFACE |
+| 3 | Admin routes (**T-0110**) | `POST/GET/PATCH /v1/admin/agent-principals` and `GET /v1/admin/agent-audit` mount when the flag is `1` |
 | 4 | Verify script exists | `test -f scripts/agent-principals-verify-local.sh` |
 
 Local proof (no prod secrets on the wire unless you choose):

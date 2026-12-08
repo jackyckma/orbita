@@ -30,12 +30,14 @@ export type NoteRecord = {
   frontmatter: Record<string, unknown>;
   created_at: string;
   updated_at: string;
+  untrusted_author?: true;
 };
 
 export type NoteListItem = {
   id: string;
   title: string | null;
   updated_at: string;
+  untrusted_author?: true;
 };
 
 export type NoteLinkRecord = {
@@ -66,27 +68,51 @@ export function embeddingMetaFromEmbed(
   return { indexed: false };
 }
 
-function toNoteRecord(row: {
-  id: string;
-  clientId: string;
-  title: string | null;
-  body: string;
-  frontmatter: unknown;
-  createdAt: Date;
-  updatedAt: Date;
-}): NoteRecord {
-  return {
-    id: row.id,
-    client_id: row.clientId,
-    title: row.title,
-    body: row.body,
-    frontmatter:
-      row.frontmatter && typeof row.frontmatter === "object" && !Array.isArray(row.frontmatter)
-        ? (row.frontmatter as Record<string, unknown>)
-        : {},
-    created_at: row.createdAt.toISOString(),
-    updated_at: row.updatedAt.toISOString(),
-  };
+function withUntrustedAuthor<T extends object>(
+  record: T,
+  authorKey: string | null | undefined,
+  externalAgentKeyIds?: ReadonlySet<string>,
+): T {
+  if (
+    !externalAgentKeyIds ||
+    externalAgentKeyIds.size === 0 ||
+    !authorKey ||
+    !externalAgentKeyIds.has(authorKey)
+  ) {
+    return record;
+  }
+  return { ...record, untrusted_author: true };
+}
+
+function toNoteRecord(
+  row: {
+    id: string;
+    clientId: string;
+    title: string | null;
+    body: string;
+    frontmatter: unknown;
+    createdAt: Date;
+    updatedAt: Date;
+    authorApiKeyId?: string | null;
+  },
+  externalAgentKeyIds?: ReadonlySet<string>,
+): NoteRecord {
+  return withUntrustedAuthor(
+    {
+      id: row.id,
+      client_id: row.clientId,
+      title: row.title,
+      body: row.body,
+      frontmatter:
+        row.frontmatter && typeof row.frontmatter === "object" && !Array.isArray(row.frontmatter)
+          ? (row.frontmatter as Record<string, unknown>)
+          : {},
+      created_at: row.createdAt.toISOString(),
+      updated_at: row.updatedAt.toISOString(),
+    },
+    row.authorApiKeyId,
+    externalAgentKeyIds,
+  );
 }
 
 export function noteEmbedText(
@@ -101,6 +127,7 @@ export async function listNotes(
   clientId: string,
   limit = 50,
   filters?: NoteListFilters,
+  externalAgentKeyIds?: ReadonlySet<string>,
 ): Promise<NoteListItem[]> {
   const conditions = [eq(notes.clientId, clientId)];
   if (filters?.since) {
@@ -119,16 +146,23 @@ export async function listNotes(
         id: notes.id,
         title: notes.title,
         updatedAt: notes.updatedAt,
+        authorApiKeyId: notes.authorApiKeyId,
       })
       .from(notes)
       .where(and(...conditions))
       .orderBy(desc(notes.updatedAt))
       .limit(limit);
-    return rows.map((row) => ({
-      id: row.id,
-      title: row.title,
-      updated_at: row.updatedAt.toISOString(),
-    }));
+    return rows.map((row) =>
+      withUntrustedAuthor(
+        {
+          id: row.id,
+          title: row.title,
+          updated_at: row.updatedAt.toISOString(),
+        },
+        row.authorApiKeyId,
+        externalAgentKeyIds,
+      ),
+    );
   }
 
   // Frontmatter filters: apply pure predicate after SQL client/time constraints.
@@ -139,6 +173,7 @@ export async function listNotes(
       title: notes.title,
       updatedAt: notes.updatedAt,
       frontmatter: notes.frontmatter,
+      authorApiKeyId: notes.authorApiKeyId,
     })
     .from(notes)
     .where(and(...conditions))
@@ -161,24 +196,31 @@ export async function listNotes(
       ),
     )
     .slice(0, limit)
-    .map((row) => ({
-      id: row.id,
-      title: row.title,
-      updated_at: row.updatedAt.toISOString(),
-    }));
+    .map((row) =>
+      withUntrustedAuthor(
+        {
+          id: row.id,
+          title: row.title,
+          updated_at: row.updatedAt.toISOString(),
+        },
+        row.authorApiKeyId,
+        externalAgentKeyIds,
+      ),
+    );
 }
 
 export async function getNoteById(
   db: MemoryDb,
   clientId: string,
   id: string,
+  externalAgentKeyIds?: ReadonlySet<string>,
 ): Promise<NoteRecord | null> {
   const [row] = await db.db
     .select()
     .from(notes)
     .where(and(eq(notes.clientId, clientId), eq(notes.id, id)))
     .limit(1);
-  return row ? toNoteRecord(row) : null;
+  return row ? toNoteRecord(row, externalAgentKeyIds) : null;
 }
 
 export type UpsertNoteInput = {
@@ -186,6 +228,8 @@ export type UpsertNoteInput = {
   title?: string | null;
   body: string;
   frontmatter?: Record<string, unknown>;
+  /** Set when the caller is an authenticated API key and principals are enabled. */
+  authorApiKeyId?: string;
 };
 
 export async function upsertNote(
@@ -213,26 +257,66 @@ export async function upsertNote(
     .where(and(eq(notes.clientId, clientId), eq(notes.id, id)))
     .limit(1);
 
+  const authorApiKeyId = input.authorApiKeyId;
   if (existing.length > 0) {
     if (embeddingLiteral) {
-      await db.client.unsafe(
-        `UPDATE notes
-         SET title = $1, body = $2, frontmatter = $3::jsonb, updated_at = now(), embedding = $4::vector
-         WHERE id = $5 AND client_id = $6`,
-        [title, body, JSON.stringify(frontmatter), embeddingLiteral, id, clientId],
-      );
+      if (authorApiKeyId !== undefined) {
+        await db.client.unsafe(
+          `UPDATE notes
+           SET title = $1, body = $2, frontmatter = $3::jsonb, updated_at = now(), embedding = $4::vector, author_api_key_id = $7
+           WHERE id = $5 AND client_id = $6`,
+          [
+            title,
+            body,
+            JSON.stringify(frontmatter),
+            embeddingLiteral,
+            id,
+            clientId,
+            authorApiKeyId,
+          ],
+        );
+      } else {
+        await db.client.unsafe(
+          `UPDATE notes
+           SET title = $1, body = $2, frontmatter = $3::jsonb, updated_at = now(), embedding = $4::vector
+           WHERE id = $5 AND client_id = $6`,
+          [title, body, JSON.stringify(frontmatter), embeddingLiteral, id, clientId],
+        );
+      }
     } else {
       await db.db
         .update(notes)
-        .set({ title, body, frontmatter, updatedAt: new Date() })
+        .set({
+          title,
+          body,
+          frontmatter,
+          updatedAt: new Date(),
+          ...(authorApiKeyId !== undefined ? { authorApiKeyId } : {}),
+        })
         .where(and(eq(notes.id, id), eq(notes.clientId, clientId)));
     }
   } else if (embeddingLiteral) {
-    await db.client.unsafe(
-      `INSERT INTO notes (id, client_id, title, body, frontmatter, embedding)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6::vector)`,
-      [id, clientId, title, body, JSON.stringify(frontmatter), embeddingLiteral],
-    );
+    if (authorApiKeyId !== undefined) {
+      await db.client.unsafe(
+        `INSERT INTO notes (id, client_id, title, body, frontmatter, embedding, author_api_key_id)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::vector, $7)`,
+        [
+          id,
+          clientId,
+          title,
+          body,
+          JSON.stringify(frontmatter),
+          embeddingLiteral,
+          authorApiKeyId,
+        ],
+      );
+    } else {
+      await db.client.unsafe(
+        `INSERT INTO notes (id, client_id, title, body, frontmatter, embedding)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::vector)`,
+        [id, clientId, title, body, JSON.stringify(frontmatter), embeddingLiteral],
+      );
+    }
   } else {
     await db.db.insert(notes).values({
       id,
@@ -240,6 +324,7 @@ export async function upsertNote(
       title,
       body,
       frontmatter,
+      ...(authorApiKeyId !== undefined ? { authorApiKeyId } : {}),
     });
   }
 
@@ -446,6 +531,7 @@ export type NoteSearchHit = {
   title: string | null;
   body: string;
   updated_at: string;
+  untrusted_author?: true;
 };
 
 export type NoteSearchRetrieval = "vector" | "keyword";
@@ -494,18 +580,26 @@ type NoteSearchRow = {
   title: string | null;
   body: string;
   updated_at: Date | string;
+  author_api_key_id?: string | null;
 };
 
-function toSearchHit(row: NoteSearchRow): NoteSearchHit {
-  return {
-    id: row.id,
-    title: row.title,
-    body: row.body,
-    updated_at:
-      row.updated_at instanceof Date
-        ? row.updated_at.toISOString()
-        : new Date(row.updated_at).toISOString(),
-  };
+function toSearchHit(
+  row: NoteSearchRow,
+  externalAgentKeyIds?: ReadonlySet<string>,
+): NoteSearchHit {
+  return withUntrustedAuthor(
+    {
+      id: row.id,
+      title: row.title,
+      body: row.body,
+      updated_at:
+        row.updated_at instanceof Date
+          ? row.updated_at.toISOString()
+          : new Date(row.updated_at).toISOString(),
+    },
+    row.author_api_key_id,
+    externalAgentKeyIds,
+  );
 }
 
 async function countEmbeddedNotes(db: MemoryDb, clientId: string): Promise<number> {
@@ -521,6 +615,7 @@ async function keywordSearchNotes(
   clientId: string,
   queryText: string,
   topK: number,
+  externalAgentKeyIds?: ReadonlySet<string>,
 ): Promise<NoteSearchHit[]> {
   const patterns = keywordSearchPatterns(queryText);
   if (patterns.length === 0) return [];
@@ -535,14 +630,14 @@ async function keywordSearchNotes(
   }
   params.push(topK);
   const rows = await db.client.unsafe<NoteSearchRow[]>(
-    `SELECT id, title, body, updated_at
+    `SELECT id, title, body, updated_at, author_api_key_id
      FROM notes
      WHERE client_id = $1 AND ${clauses.join(" AND ")}
      ORDER BY updated_at DESC
      LIMIT $${params.length}`,
     params,
   );
-  return rows.map(toSearchHit);
+  return rows.map((row) => toSearchHit(row, externalAgentKeyIds));
 }
 
 function logKeywordFallback(env: MemoryEnv, reason: string): void {
@@ -567,12 +662,13 @@ export async function searchNotesDetailed(
   queryText: string,
   env: MemoryEnv,
   topK = 8,
+  externalAgentKeyIds?: ReadonlySet<string>,
 ): Promise<NoteSearchResult> {
   const embedding = await embedText(env, queryText.trim(), { purpose: "query" });
   if (embedding) {
     const vector = formatVectorLiteral(embedding);
     const rows = await db.client.unsafe<NoteSearchRow[]>(
-      `SELECT id, title, body, updated_at
+      `SELECT id, title, body, updated_at, author_api_key_id
        FROM notes
        WHERE client_id = $1 AND embedding IS NOT NULL
        ORDER BY embedding <=> $2::vector
@@ -581,14 +677,14 @@ export async function searchNotesDetailed(
     );
     if (rows.length > 0 || (await countEmbeddedNotes(db, clientId)) > 0) {
       return {
-        notes: rows.map(toSearchHit),
+        notes: rows.map((row) => toSearchHit(row, externalAgentKeyIds)),
         retrieval: "vector",
         embedding: { status: "ok" },
       };
     }
     logKeywordFallback(env, "no_stored_embeddings");
     return {
-      notes: await keywordSearchNotes(db, clientId, queryText, topK),
+      notes: await keywordSearchNotes(db, clientId, queryText, topK, externalAgentKeyIds),
       retrieval: "keyword",
       embedding: { status: "unavailable", reason: "no_stored_embeddings" },
     };
@@ -598,7 +694,7 @@ export async function searchNotesDetailed(
   const detail = embedFailureReason ? describeEmbedFailure(embedFailureReason) : undefined;
   logKeywordFallback(env, reason);
   return {
-    notes: await keywordSearchNotes(db, clientId, queryText, topK),
+    notes: await keywordSearchNotes(db, clientId, queryText, topK, externalAgentKeyIds),
     retrieval: "keyword",
     embedding: {
       status: "unavailable",

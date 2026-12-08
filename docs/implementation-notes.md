@@ -2,6 +2,16 @@
 
 **Maintained by:** ai-agents
 
+## E-17 tier 1 — OAuth key identity, principals, scopes
+
+- Consent stores the presented API key id on the authorization code and refresh token (`api_key_id`, nullable). The access token carries `api_key_id` only when that value is present. Missing claim keeps the `"oauth"` placeholder, including refreshes of older rows.
+- A bound key that is suspended, revoked, expired, or missing rejects the OAuth token. `orbita_whoami` uses the key row's prefix and label.
+- Admin principal routes and note/ticket `untrusted_author` run only when `ORBITA_AGENT_PRINCIPALS_ENABLED=1`. Scope checks run only when that flag is on and `ORBITA_AGENT_SCOPES_MODE` is `shadow` or `enforce`.
+- Unbound keys are not scope-checked (no synthetic `legacy-full` row). Shadow appends `agent_audit` `would-deny` and still calls the tool. Enforce returns a tool error starting with `scope_denied`. Non-active principals are denied except `orbita_whoami` and `orbita_start_here`.
+- Note authorship is `notes.author_api_key_id`, written in the same INSERT or UPDATE as the note body, and only while principals are enabled. Reads add `untrusted_author: true` when that id belongs to `kind=external-agent`.
+- A bound principal's `mandate_ids` replace `ORBITA_TICKETS_KEY_MANDATES` for that key on MCP and REST. Unbound keys keep the env map.
+- `tickets:write:<function>` for transitions uses the stored ticket's function. A research-only principal cannot progress a dev ticket.
+
 ## W7 — Scheduler cron + webhook
 
 - Cron parsing uses `cron-parser` (structured expressions only; no natural-language scheduling).

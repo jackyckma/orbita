@@ -1,10 +1,11 @@
 /** REST handlers mounted at `/v1/tickets` on the protected caller app. */
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { getAuth } from "@orbita/auth";
-import { ApiErrorBodySchema } from "@orbita/platform";
+import { ApiErrorBodySchema, forbidden } from "@orbita/platform";
 import type { TicketRepository, TransitionParams } from "../repository/index.js";
 import type { TicketStatus, TicketVerb } from "../types.js";
 import {
+  actorConfigWithPrincipalMandates,
   deriveTicketActor,
   type TicketActorConfig,
 } from "../derive-actor.js";
@@ -37,6 +38,7 @@ const TicketSchema = z.object({
   lease_expires_at: z.string().nullable(),
   created_at: z.string(),
   updated_at: z.string(),
+  untrusted_author: z.literal(true).optional(),
 });
 
 const TransitionResponseSchema = z.object({
@@ -85,6 +87,20 @@ export const TICKET_OPENAPI_PATHS = [
 export type TicketRoutesDeps = {
   repository: TicketRepository;
   actorConfig: TicketActorConfig;
+  /** Present only when agent principals are enabled. */
+  externalAgentKeyIds?: (clientId: string) => Promise<ReadonlySet<string>>;
+  /** null = unbound key (keep env mandates). An array replaces them for this key. */
+  principalMandateIds?: (
+    clientId: string,
+    apiKeyId: string,
+  ) => Promise<readonly string[] | null>;
+  /** Present only when scope mode is shadow or enforce. */
+  authorizeScope?: (input: {
+    clientId: string;
+    apiKeyId: string;
+    tool: string;
+    args: unknown;
+  }) => Promise<{ allow: true } | { allow: false; message: string }>;
 };
 
 const TRANSITION_VERBS: TicketVerb[] = [
@@ -118,6 +134,44 @@ export function createTicketRoutes(deps: TicketRoutesDeps): OpenAPIHono {
     approverKeyIds: actorConfig.approverKeyIds,
     keyMandates,
   };
+
+  async function actorFor(auth: {
+    clientId: string;
+    apiKey: { id: string };
+  }) {
+    let config: TicketActorConfig = normalizedActorConfig;
+    if (deps.principalMandateIds) {
+      const mandates = await deps.principalMandateIds(
+        auth.clientId,
+        auth.apiKey.id,
+      );
+      if (mandates !== null) {
+        config = actorConfigWithPrincipalMandates(
+          config,
+          auth.apiKey.id,
+          mandates,
+        );
+      }
+    }
+    return deriveTicketActor(auth, config);
+  }
+
+  async function gateScope(
+    auth: { clientId: string; apiKey: { id: string } },
+    tool: string,
+    args: unknown,
+  ) {
+    if (!deps.authorizeScope) return;
+    const decision = await deps.authorizeScope({
+      clientId: auth.clientId,
+      apiKeyId: auth.apiKey.id,
+      tool,
+      args,
+    });
+    if (!decision.allow) {
+      throw forbidden(decision.message);
+    }
+  }
 
   const createRouteDef = createRoute({
     method: "post",
@@ -179,7 +233,8 @@ export function createTicketRoutes(deps: TicketRoutesDeps): OpenAPIHono {
   app.openapi(createRouteDef, async (c) => {
     const auth = getAuth(c);
     const body = c.req.valid("json");
-    const actor = deriveTicketActor(auth, normalizedActorConfig);
+    await gateScope(auth, "ticket_create", body);
+    const actor = await actorFor(auth);
     const result = await repository.create({
       client_id: auth.clientId,
       ticket: body.ticket as Parameters<
@@ -261,7 +316,8 @@ export function createTicketRoutes(deps: TicketRoutesDeps): OpenAPIHono {
   app.openapi(proposeRoute, async (c) => {
     const auth = getAuth(c);
     const body = c.req.valid("json");
-    const actor = deriveTicketActor(auth, normalizedActorConfig);
+    await gateScope(auth, "ticket_propose", body);
+    const actor = await actorFor(auth);
     const result = await repository.propose({
       client_id: auth.clientId,
       actor,
@@ -358,7 +414,10 @@ export function createTicketRoutes(deps: TicketRoutesDeps): OpenAPIHono {
   app.openapi(listRoute, async (c) => {
     const auth = getAuth(c);
     const query = c.req.valid("query");
-    const actor = deriveTicketActor(auth, normalizedActorConfig);
+    const actor = await actorFor(auth);
+    const externalAgentKeyIds = deps.externalAgentKeyIds
+      ? await deps.externalAgentKeyIds(auth.clientId)
+      : undefined;
     const result = await repository.list({
       client_id: auth.clientId,
       project: query.project,
@@ -375,6 +434,7 @@ export function createTicketRoutes(deps: TicketRoutesDeps): OpenAPIHono {
       proposal_type: query.proposal_type,
       mine: query.mine,
       actor,
+      external_agent_key_ids: externalAgentKeyIds,
     });
     if (!result.ok) {
       throw repositoryToOrbitaError(result.error);
@@ -419,12 +479,16 @@ export function createTicketRoutes(deps: TicketRoutesDeps): OpenAPIHono {
     const auth = getAuth(c);
     const { ticket_id } = c.req.valid("param");
     const { include_events } = c.req.valid("query");
-    const actor = deriveTicketActor(auth, normalizedActorConfig);
+    const actor = await actorFor(auth);
+    const externalAgentKeyIds = deps.externalAgentKeyIds
+      ? await deps.externalAgentKeyIds(auth.clientId)
+      : undefined;
     const result = await repository.get({
       client_id: auth.clientId,
       ticket_id,
       include_events,
       actor,
+      external_agent_key_ids: externalAgentKeyIds,
     });
     if (!result.ok) {
       throw repositoryToOrbitaError(result.error);
@@ -543,9 +607,10 @@ export function createTicketRoutes(deps: TicketRoutesDeps): OpenAPIHono {
     app.openapi(route, async (c) => {
       const auth = getAuth(c);
       const body = c.req.valid("json");
+      await gateScope(auth, verb, body);
       await ensureApprover(c, verb, body.ticket_id);
 
-      const actor = deriveTicketActor(auth, normalizedActorConfig);
+      const actor = await actorFor(auth);
 
       const params: TransitionParams = {
         client_id: auth.clientId,

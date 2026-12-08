@@ -53,7 +53,11 @@ Lane: [`packages/lane-agent-principals`](../packages/lane-agent-principals/INTER
 | T-0107 contracts + INTERFACE | ✅ |
 | T-0109 API key suspension | ✅ |
 | T-0114 monorepo build graph | ✅ |
-| T-0108..T-0112 tier 1 (DDL → enforce) | in Autopilot queue / open PRs (e.g. T-0108 needs human) |
+| T-0108 optional DDL + repository | ✅ code; prod flag stays **off** |
+| OAuth grant stores consent API key id | ✅ `api_key_id` column; old tokens stay `"oauth"` |
+| `POST/GET/PATCH /v1/admin/agent-principals` | ✅ mounted only when the principals flag is `1`; `GET /v1/admin/agent-audit` reads shadow rows |
+| MCP `ORBITA_AGENT_SCOPES_MODE` | ✅ `off` (default) / `shadow` (allow + `would-deny`) / `enforce` (`scope_denied`). Unbound keys are not restricted |
+| `untrusted_author` on external-agent reads | ✅ ticket get/list and note get/list/search when principals are on |
 
 Activation checklist (flags, keys, Grok bots): [`grok-bot-pilot-activation.md`](personal-steward/grok-bot-pilot-activation.md).
 

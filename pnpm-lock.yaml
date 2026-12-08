@@ -38,6 +38,9 @@ importers:
       '@orbita/agent':
         specifier: workspace:*
         version: link:../../packages/lane-agent
+      '@orbita/agent-principals':
+        specifier: workspace:*
+        version: link:../../packages/lane-agent-principals
       '@orbita/auth':
         specifier: workspace:*
         version: link:../../packages/lane-auth
@@ -186,6 +189,12 @@ importers:
 
   packages/lane-agent-principals:
     dependencies:
+      '@orbita/platform':
+        specifier: workspace:*
+        version: link:../lane-platform
+      hono:
+        specifier: ^4.7.11
+        version: 4.12.26
       postgres:
         specifier: ^3.4.7
         version: 3.4.9
@@ -301,6 +310,9 @@ importers:
       '@modelcontextprotocol/sdk':
         specifier: ^1.29.0
         version: 1.29.0(zod@3.25.76)
+      '@orbita/agent-principals':
+        specifier: workspace:*
+        version: link:../lane-agent-principals
       '@orbita/credentials':
         specifier: workspace:*
         version: link:../lane-credentials

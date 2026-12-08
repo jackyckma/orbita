@@ -8,6 +8,7 @@ export {
   findActiveApiKeyByPlaintext,
   findApiKeyByPlaintextNotRevoked,
   resolveApiKeyBearerToken,
+  resolveApiKeyById,
   hashApiKey,
   isApiKeyUnlabelled,
   isClientIdAllowed,

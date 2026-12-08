@@ -67,6 +67,8 @@ export interface TicketRecord {
   result_refs?: Record<string, unknown>;
   inputs_from?: TicketInputRef[];
   proposer_api_key_id?: string;
+  /** Set on reads when the author key is bound to an external-agent principal. */
+  untrusted_author?: true;
   created_at: string;
   updated_at: string;
 }
@@ -89,6 +91,8 @@ export interface TicketEventRecord {
   to_status: string | null;
   payload?: Record<string, unknown>;
   at: string;
+  /** Set on reads when the event actor is an external-agent principal. */
+  untrusted_author?: true;
 }
 
 export interface RepositoryError {
@@ -121,6 +125,8 @@ export interface ListTicketsFilter {
   /** Proposer-only filter (matches proposer_api_key_id). */
   mine?: boolean;
   actor?: Actor;
+  /** When set, mark tickets authored by these API key ids. */
+  external_agent_key_ids?: ReadonlySet<string>;
 }
 
 export interface ListTicketsQuery extends ListTicketsFilter {
@@ -168,6 +174,8 @@ export interface GetTicketParams {
   ticket_id: string;
   include_events?: boolean;
   actor?: Actor;
+  /** When set, mark tickets and events authored by these API key ids. */
+  external_agent_key_ids?: ReadonlySet<string>;
 }
 
 export interface GetTicketResult {

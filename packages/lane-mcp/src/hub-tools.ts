@@ -59,6 +59,8 @@ export type HubToolDeps = {
   executorStore?: ExecutorStore;
   /** Orbita Chat sets this. MCP leaves it unset so executor_update stays hub-only. */
   allowExecutorUpdate?: boolean;
+  externalAgentKeyIds?: ReadonlySet<string>;
+  authorApiKeyId?: string;
 };
 
 export type HubToolResult = {
@@ -457,11 +459,24 @@ export async function executeHubTool(
         return ok({ key, updated: true });
       }
       case "note_list":
-        return ok({ notes: await listNotes(memoryDb, clientId) });
+        return ok({
+          notes: await listNotes(
+            memoryDb,
+            clientId,
+            50,
+            undefined,
+            deps.externalAgentKeyIds,
+          ),
+        });
       case "note_get": {
         const id = reqUuid(input, "id");
         if (isFail(id)) return id;
-        const note = await getNoteById(memoryDb, clientId, id);
+        const note = await getNoteById(
+          memoryDb,
+          clientId,
+          id,
+          deps.externalAgentKeyIds,
+        );
         if (!note) return fail(`Note not found: ${id}`);
         return ok(note);
       }
@@ -486,7 +501,13 @@ export async function executeHubTool(
         const note = await upsertNote(
           memoryDb,
           clientId,
-          { id, title, body: input.body, frontmatter },
+          {
+            id,
+            title,
+            body: input.body,
+            frontmatter,
+            authorApiKeyId: deps.authorApiKeyId,
+          },
           memoryEnv,
         );
         return ok({ id: note.id, title: note.title, updated_at: note.updated_at });
@@ -512,7 +533,14 @@ export async function executeHubTool(
           topK = n;
         }
         return ok(
-          await searchNotesDetailed(memoryDb, clientId, query, memoryEnv, topK),
+          await searchNotesDetailed(
+            memoryDb,
+            clientId,
+            query,
+            memoryEnv,
+            topK,
+            deps.externalAgentKeyIds,
+          ),
         );
       }
       case "note_neighbors": {

@@ -8,6 +8,7 @@ import {
 } from "@orbita/platform";
 import * as authModule from "@orbita/auth";
 import type { OAuthRuntimeConfig } from "../config.js";
+import { signAccessToken } from "../jwt.js";
 import { createMcpAuthMiddleware } from "./mcp-auth.js";
 
 const oauthConfig: OAuthRuntimeConfig = {
@@ -26,7 +27,16 @@ function mcpApp() {
   app.onError(createErrorHandler(logger));
   app.use("*", requestIdMiddleware);
   app.use("*", createMcpAuthMiddleware({ db: {} } as never, oauthConfig));
-  app.get("/mcp", (c) => c.json({ ok: true }));
+  app.get("/mcp", (c) => {
+    const auth = c.get("auth") as {
+      apiKey: { id: string; keyPrefix: string; label: string | null };
+    };
+    return c.json({
+      id: auth.apiKey.id,
+      key_prefix: auth.apiKey.keyPrefix,
+      label: auth.apiKey.label,
+    });
+  });
   return app;
 }
 
@@ -52,6 +62,88 @@ describe("createMcpAuthMiddleware", () => {
         Authorization: "Bearer orb_secret",
         "x-orbita-client-id": "client-a",
       },
+    });
+    expect(res.status).toBe(401);
+    const body = (await res.json()) as { error: { code: string } };
+    expect(body.error.code).toBe("key_suspended");
+  });
+
+  it("keeps tokens without api_key_id on the oauth placeholder", async () => {
+    const spy = vi.spyOn(authModule, "resolveApiKeyById");
+    const token = signAccessToken(
+      {
+        iss: oauthConfig.issuer,
+        aud: oauthConfig.mcpResource,
+        sub: "client-a",
+        scope: "sessions:use",
+        client_id: "oauth-app",
+      },
+      oauthConfig.signingSecret,
+    );
+    const res = await mcpApp().request("http://localhost/mcp", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: "oauth",
+      key_prefix: "oauth",
+      label: null,
+    });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("resolves the bound API key id, prefix, and label", async () => {
+    vi.spyOn(authModule, "resolveApiKeyById").mockResolvedValue({
+      id: "11111111-1111-4111-8111-111111111111",
+      keyPrefix: "orb_live1234",
+      keyHash: "hash",
+      allowedClientIds: ["client-a"],
+      scopes: ["sessions:use", "sessions:create"],
+      label: "grok-bot",
+      purpose: null,
+      rateLimitPerMinute: null,
+      expiresAt: null,
+      suspendedAt: null,
+      revokedAt: null,
+      createdAt: new Date(),
+    });
+    const token = signAccessToken(
+      {
+        iss: oauthConfig.issuer,
+        aud: oauthConfig.mcpResource,
+        sub: "client-a",
+        scope: "sessions:use",
+        client_id: "oauth-app",
+        api_key_id: "11111111-1111-4111-8111-111111111111",
+      },
+      oauthConfig.signingSecret,
+    );
+    const res = await mcpApp().request("http://localhost/mcp", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: "11111111-1111-4111-8111-111111111111",
+      key_prefix: "orb_live1234",
+      label: "grok-bot",
+    });
+  });
+
+  it("rejects a suspended key bound to an OAuth token", async () => {
+    vi.spyOn(authModule, "resolveApiKeyById").mockRejectedValue(keySuspended());
+    const token = signAccessToken(
+      {
+        iss: oauthConfig.issuer,
+        aud: oauthConfig.mcpResource,
+        sub: "client-a",
+        scope: "sessions:use",
+        client_id: "oauth-app",
+        api_key_id: "11111111-1111-4111-8111-111111111111",
+      },
+      oauthConfig.signingSecret,
+    );
+    const res = await mcpApp().request("http://localhost/mcp", {
+      headers: { Authorization: `Bearer ${token}` },
     });
     expect(res.status).toBe(401);
     const body = (await res.json()) as { error: { code: string } };

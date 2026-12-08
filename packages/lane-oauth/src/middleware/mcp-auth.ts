@@ -4,6 +4,7 @@ import {
   getAuth,
   isClientIdAllowed,
   resolveApiKeyBearerToken,
+  resolveApiKeyById,
   type AuthContext,
   type AuthDb,
 } from "@orbita/auth";
@@ -48,23 +49,39 @@ export function createMcpAuthMiddleware(
         if (!scopes.includes("sessions:use")) {
           throw forbidden("Missing required scope: sessions:use");
         }
+        if (!oauthClaims.api_key_id) {
+          c.set("auth", {
+            authMethod: "oauth",
+            clientId: oauthClaims.sub,
+            apiKey: {
+              id: "oauth",
+              keyPrefix: "oauth",
+              keyHash: "",
+              allowedClientIds: [oauthClaims.sub],
+              scopes,
+              label: null,
+              purpose: null,
+              rateLimitPerMinute: null,
+              expiresAt: null,
+              suspendedAt: null,
+              revokedAt: null,
+              createdAt: new Date(),
+            },
+          });
+          await next();
+          return;
+        }
+        const boundKey = await resolveApiKeyById(authDb, oauthClaims.api_key_id);
+        if (!boundKey) {
+          throw unauthorized("OAuth bound API key is not active");
+        }
+        if (!isClientIdAllowed(boundKey, oauthClaims.sub)) {
+          throw forbidden("client_id not allowed for this API key");
+        }
         c.set("auth", {
           authMethod: "oauth",
           clientId: oauthClaims.sub,
-          apiKey: {
-            id: "oauth",
-            keyPrefix: "oauth",
-            keyHash: "",
-            allowedClientIds: [oauthClaims.sub],
-            scopes,
-            label: null,
-            purpose: null,
-            rateLimitPerMinute: null,
-            expiresAt: null,
-            suspendedAt: null,
-            revokedAt: null,
-            createdAt: new Date(),
-          },
+          apiKey: boundKey,
         });
         await next();
         return;

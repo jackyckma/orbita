@@ -88,6 +88,7 @@
       "items": { "$ref": "common.schema.json#/definitions/ticket_input_ref" }
     },
     "proposer_api_key_id": { "type": "string" },
+    "untrusted_author": { "const": true },
     "created_at": { "$ref": "common.schema.json#/definitions/iso_date_time" },
     "updated_at": { "$ref": "common.schema.json#/definitions/iso_date_time" }
   },

@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "^1.29.0",
+    "@orbita/agent-principals": "workspace:*",
     "@orbita/credentials": "workspace:*",
     "@orbita/memory": "workspace:*",
     "@orbita/platform": "workspace:*",

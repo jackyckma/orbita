@@ -46,6 +46,7 @@ export async function exchangeAuthorizationCode(
     oauthClientId: clientId,
     orbitaClientId: authCode.orbitaClientId,
     scope: authCode.scope,
+    apiKeyId: authCode.apiKeyId,
   });
 }
 
@@ -88,6 +89,7 @@ export async function refreshAccessToken(
     oauthClientId: clientId,
     orbitaClientId: row.orbitaClientId,
     scope: row.scope,
+    apiKeyId: row.apiKeyId,
   });
 }
 
@@ -98,6 +100,7 @@ async function issueTokens(
     oauthClientId: string;
     orbitaClientId: string;
     scope: string;
+    apiKeyId?: string | null;
   },
 ): Promise<TokenResponse> {
   const ttlSeconds = 3600;
@@ -108,6 +111,7 @@ async function issueTokens(
       sub: input.orbitaClientId,
       scope: input.scope,
       client_id: input.oauthClientId,
+      ...(input.apiKeyId ? { api_key_id: input.apiKeyId } : {}),
       ttlSeconds,
     },
     config.signingSecret,
@@ -119,6 +123,7 @@ async function issueTokens(
     oauthClientId: input.oauthClientId,
     orbitaClientId: input.orbitaClientId,
     scope: input.scope,
+    apiKeyId: input.apiKeyId ?? null,
     expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
   });
 

@@ -12,6 +12,8 @@
     "test": "node --test contracts/validate-contracts.test.mjs && vitest run"
   },
   "dependencies": {
+    "@orbita/platform": "workspace:*",
+    "hono": "^4.7.11",
     "postgres": "^3.4.7",
     "zod": "^3.25.56"
   },

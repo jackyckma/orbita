@@ -15,6 +15,8 @@ export type AccessTokenClaims = {
   sub: string;
   scope: string;
   client_id: string;
+  /** Present when the consent page bound an Orbita API key. Absent on older tokens. */
+  api_key_id?: string;
   exp: number;
   iat: number;
 };

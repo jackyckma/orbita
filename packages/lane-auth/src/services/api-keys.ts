@@ -244,6 +244,35 @@ export async function resolveApiKeyBearerToken(
   return row;
 }
 
+const API_KEY_ID =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+/** Load a key by id for OAuth-bound MCP calls. Suspended keys throw key_suspended. */
+export async function resolveApiKeyById(
+  authDb: AuthDb,
+  id: string,
+  now = new Date(),
+): Promise<ApiKeyRow | null> {
+  if (!API_KEY_ID.test(id)) {
+    return null;
+  }
+  const [row] = await authDb.db
+    .select()
+    .from(apiKeys)
+    .where(eq(apiKeys.id, id))
+    .limit(1);
+  if (!row || row.revokedAt) {
+    return null;
+  }
+  if (row.suspendedAt) {
+    throw keySuspended();
+  }
+  if (isApiKeyExpired(row, now)) {
+    return null;
+  }
+  return row;
+}
+
 export async function findActiveApiKeyByPlaintext(
   authDb: AuthDb,
   plaintext: string,

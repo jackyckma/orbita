@@ -143,16 +143,16 @@ Grok bots on one virtual computer / chat group share a **single trust domain**: 
 
 Mark each item before connecting bots to untrusted web. Steps marked **blocks on E-17** need shipped code (not only this checklist).
 
-| # | Prerequisite | Blocks pilot? |
-|---|----------------|-----------------|
-| 1 | `agent_principals` + API key → principal binding | **Yes** for enforce mode (E-17) |
-| 2 | Bot principal scopes in **enforce** (not shadow) for new bot keys | **Yes** before hostile web (D-006 founder flip) |
-| 3 | `untrusted_author` on reads for bot-authored tickets/notes | **Yes** for Claude/hub safety (E-17) |
-| 4 | Key suspension (`suspended_at`, admin Suspend/Resume) | Strongly recommended emergency stop (E-17 tier 1) |
-| 5 | Stable OAuth connection id (not privileged `"oauth"` placeholder) | **Yes** if bots use OAuth MCP (E-17) |
-| 6 | `ORBITA_TICKETS_KEY_MANDATES` + ticket roles (T-0094+) | **No** — available now with D-005 |
+| # | Prerequisite | Blocks pilot? | Code |
+|---|----------------|-----------------|------|
+| 1 | `agent_principals` + API key → principal binding | **Yes** for enforce mode | **done** — admin routes when the flag is `1` |
+| 2 | Bot principal scopes in **enforce** (not shadow) for new bot keys | **Yes** before hostile web (D-006 founder flip) | **done** in code; prod stays `shadow` or `off` until you flip it |
+| 3 | `untrusted_author` on reads for bot-authored tickets/notes | **Yes** for Claude/hub safety | **done** when principals are enabled |
+| 4 | Key suspension (`suspended_at`, admin Suspend/Resume) | Strongly recommended emergency stop | **done** — also rejects OAuth tokens bound to that key |
+| 5 | Stable OAuth connection id (not privileged `"oauth"` placeholder) | **Yes** if bots use OAuth MCP | **done** for new consents; old tokens stay `"oauth"` |
+| 6 | `ORBITA_TICKETS_KEY_MANDATES` + ticket roles (T-0094+) | **No** — available now with D-005 | **done** (code) / founder-only in prod |
 
-Until row 2 is done, keep `ORBITA_AGENT_SCOPES_MODE=shadow` or `off` and **do not** give bot keys broad MCP access beyond what ticket mandates require.
+Until you set production to **enforce** (row 2), keep `ORBITA_AGENT_SCOPES_MODE=shadow` or `off` and **do not** give bot keys broad MCP access beyond what ticket mandates require.
 
 ### One API key per bot (expiry)
 
