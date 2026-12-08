@@ -477,3 +477,165 @@ export function buildPortfolioBrief(
     projects: projectBriefs,
   };
 }
+
+/** Sections a compact brief keeps. Other section ids stay in detail=full only. */
+export const COMPACT_SECTION_IDS = [
+  "shipped",
+  "needs_founder",
+  "risks",
+  "ask",
+] as const;
+
+export type CompactSectionId = (typeof COMPACT_SECTION_IDS)[number];
+
+/** Trim ceiling for one compact section body, including the ellipsis when cut. */
+export const COMPACT_SECTION_CHAR_LIMIT = 600;
+
+const SHORT_SHA_LENGTH = 7;
+
+export type CompactEdgeBrief = {
+  edge: ReportEdge;
+  status: string | null;
+  updated_at: string | null;
+  source_sha: string | null;
+  sections: Partial<Record<CompactSectionId, string>>;
+};
+
+export type CompactStalenessFinding = {
+  edge: ReportEdge;
+  status: "stale";
+  last_report_at: string | null;
+  silent_hours: number | null;
+  expected_cadence_hours: number;
+  message: string;
+};
+
+export type CompactShaChain = {
+  sha: string;
+  task_ids: string[];
+  repo_status: string | null;
+  deploy_status: string | null;
+  flags: string[];
+};
+
+export type CompactProjectBrief = {
+  slug: string;
+  edges: CompactEdgeBrief[];
+  staleness: CompactStalenessFinding[];
+  sha_chains: CompactShaChain[];
+};
+
+export type CompactPortfolioBrief = {
+  detail: "compact";
+  schema_version: "1.0";
+  generated_at: string;
+  period: ReportPeriod;
+  projects: CompactProjectBrief[];
+};
+
+function shortSha(sha: string | null | undefined): string | null {
+  if (typeof sha !== "string") return null;
+  const trimmed = sha.trim();
+  if (!trimmed) return null;
+  return trimmed.slice(0, SHORT_SHA_LENGTH);
+}
+
+function trimCompactSection(body: string): string | null {
+  const trimmed = body.trim();
+  if (!trimmed) return null;
+  if (trimmed.length <= COMPACT_SECTION_CHAR_LIMIT) return trimmed;
+  return `${trimmed.slice(0, COMPACT_SECTION_CHAR_LIMIT - 1)}…`;
+}
+
+function parsedString(
+  parsed: Record<string, unknown> | null,
+  key: string,
+): string | null {
+  if (!parsed) return null;
+  const value = parsed[key];
+  if (typeof value !== "string") return null;
+  const trimmed = value.trim();
+  return trimmed.length > 0 ? trimmed : null;
+}
+
+function latestReportInPeriod(
+  reports: LineSnapshot["reports_in_period"],
+): LineSnapshot["reports_in_period"][number] | null {
+  let best: LineSnapshot["reports_in_period"][number] | null = null;
+  let bestMs = Number.NEGATIVE_INFINITY;
+  for (const report of reports) {
+    const ms = Date.parse(report.updated_at.value);
+    if (Number.isNaN(ms) || ms < bestMs) continue;
+    best = report;
+    bestMs = ms;
+  }
+  return best;
+}
+
+function compactSections(
+  sections: Record<string, string>,
+): Partial<Record<CompactSectionId, string>> {
+  const out: Partial<Record<CompactSectionId, string>> = {};
+  for (const id of COMPACT_SECTION_IDS) {
+    const body = sections[id];
+    if (typeof body !== "string") continue;
+    const trimmed = trimCompactSection(body);
+    if (trimmed) out[id] = trimmed;
+  }
+  return out;
+}
+
+function finiteOrNull(value: number): number | null {
+  return Number.isFinite(value) ? value : null;
+}
+
+/**
+ * Project a full brief down to the latest in-period report per edge.
+ * Drops embedded report JSON, older reports, and section ids outside
+ * shipped / needs_founder / risks / ask.
+ */
+export function compactPortfolioBrief(brief: PortfolioBrief): CompactPortfolioBrief {
+  return {
+    detail: "compact",
+    schema_version: "1.0",
+    generated_at: brief.generated_at.value,
+    period: brief.period.value,
+    projects: brief.projects.map((project) => ({
+      slug: project.slug.value,
+      edges: project.lines.map((line) => {
+        const latest = latestReportInPeriod(line.reports_in_period);
+        const parsed = latest?.report.value ?? null;
+        const sameNote =
+          latest != null && line.latest != null && line.latest.note_id === latest.note_id;
+        const status =
+          parsedString(parsed, "status") ??
+          (sameNote ? line.latest?.report_status.value ?? null : null);
+        const sourceSha =
+          shortSha(parsedString(parsed, "source_sha")) ??
+          (sameNote ? shortSha(line.latest?.source_sha.value) : null);
+        return {
+          edge: line.edge,
+          status,
+          updated_at: latest?.updated_at.value ?? null,
+          source_sha: sourceSha,
+          sections: latest ? compactSections(latest.sections.value) : {},
+        };
+      }),
+      staleness: project.staleness.map((finding) => ({
+        edge: finding.edge,
+        status: "stale" as const,
+        last_report_at: finding.last_report_at,
+        silent_hours: finiteOrNull(finding.silent_hours.value),
+        expected_cadence_hours: finding.expected_cadence_hours.value,
+        message: finding.message.value,
+      })),
+      sha_chains: project.sha_chains.map((chain) => ({
+        sha: shortSha(chain.sha.value) ?? chain.sha.value,
+        task_ids: chain.task_ids.value,
+        repo_status: chain.repo_report?.status.value ?? null,
+        deploy_status: chain.deploy_report?.status.value ?? null,
+        flags: chain.flags.value,
+      })),
+    })),
+  };
+}
