@@ -1,3 +1,5 @@
+import { shouldSendOnEnter } from "./composer-guard.js";
+
 const app = document.getElementById("app");
 let conversations = [];
 let activeId = null;
@@ -132,17 +134,8 @@ function renderLogin(message) {
   };
 }
 
-function renderShell(messages, errorText) {
-  const current = conversations.find((item) => item.id === activeId);
-  const items = conversations
-    .map(
-      (item) => `<li>
-        <button type="button" class="pick${item.id === activeId ? " active" : ""}" data-open="${esc(item.id)}">${esc(item.title || "新對話")}</button>
-        <button type="button" class="danger" data-del="${esc(item.id)}">刪除</button>
-      </li>`,
-    )
-    .join("");
-  const bubbles = (messages || [])
+function bubbleHtml(messages) {
+  return (messages || [])
     .map(
       (message) => `<article class="bubble ${message.role}">
         <div class="who">${message.role === "user" ? "你" : "Orbita"}</div>
@@ -152,6 +145,38 @@ function renderShell(messages, errorText) {
       </article>`,
     )
     .join("");
+}
+
+function convoHtml() {
+  return conversations
+    .map(
+      (item) => `<li>
+        <button type="button" class="pick${item.id === activeId ? " active" : ""}" data-open="${esc(item.id)}">${esc(item.title || "新對話")}</button>
+        <button type="button" class="danger" data-del="${esc(item.id)}">刪除</button>
+      </li>`,
+    )
+    .join("");
+}
+
+function bindConvoButtons() {
+  for (const button of document.querySelectorAll("[data-open]")) {
+    button.onclick = () => openConversation(button.getAttribute("data-open"));
+  }
+  for (const button of document.querySelectorAll("[data-del]")) {
+    button.onclick = () => removeConversation(button.getAttribute("data-del"));
+  }
+}
+
+function syncComposer() {
+  const draft = document.getElementById("draft");
+  const button = document.querySelector("#composer button[type=submit]");
+  const locked = sending || !activeId;
+  if (draft) draft.disabled = locked;
+  if (button) button.disabled = locked;
+}
+
+function ensureShell() {
+  if (document.getElementById("draft")) return;
   app.innerHTML = `
     <div class="shell">
       <header class="top">
@@ -159,45 +184,36 @@ function renderShell(messages, errorText) {
         <button type="button" id="new-btn">新對話</button>
         <button type="button" class="ghost" id="logout-btn">登出</button>
       </header>
-      <details class="draw" ${conversations.length && !activeId ? "open" : ""}>
-        <summary>${esc(current?.title || "對話")}</summary>
-        <ul class="convos">${items || "<li class='hint'>還沒有對話</li>"}</ul>
+      <details class="draw">
+        <summary>對話</summary>
+        <ul class="convos"></ul>
       </details>
-      <main class="thread" id="thread">${bubbles || "<p class='empty'>選一個對話，或開始新的。</p>"}</main>
-      ${errorText ? `<div class="error" style="margin:0 0.75rem">${esc(errorText)}</div>` : ""}
+      <main class="thread" id="thread"></main>
+      <div id="chat-error" class="error" style="display:none;margin:0 0.75rem"></div>
       <form class="composer" id="composer">
         <label class="hint" for="draft" style="position:absolute;left:-999px">訊息</label>
-        <textarea id="draft" rows="2" placeholder="跟 Orbita 說…" ${sending || !activeId ? "disabled" : ""}></textarea>
-        <button type="submit" ${sending || !activeId ? "disabled" : ""}>送出</button>
+        <textarea id="draft" rows="2" placeholder="跟 Orbita 說…"></textarea>
+        <button type="submit">送出</button>
       </form>
     </div>`;
-  const thread = document.getElementById("thread");
-  thread.scrollTop = thread.scrollHeight;
   document.getElementById("new-btn").onclick = () => startNew();
   document.getElementById("logout-btn").onclick = async () => {
     await api("/v1/admin/session", { method: "DELETE" });
     renderLogin();
   };
-  for (const button of document.querySelectorAll("[data-open]")) {
-    button.onclick = () => openConversation(button.getAttribute("data-open"));
-  }
-  for (const button of document.querySelectorAll("[data-del]")) {
-    button.onclick = () => removeConversation(button.getAttribute("data-del"));
-  }
   const form = document.getElementById("composer");
   const draft = document.getElementById("draft");
   let imeComposing = false;
-  draft?.addEventListener("compositionstart", () => {
+  draft.addEventListener("compositionstart", () => {
     imeComposing = true;
   });
-  draft?.addEventListener("compositionend", () => {
+  draft.addEventListener("compositionend", () => {
     setTimeout(() => {
       imeComposing = false;
     }, 0);
   });
-  draft?.addEventListener("keydown", (event) => {
-    if (event.key !== "Enter" || event.shiftKey) return;
-    if (event.isComposing || imeComposing || event.keyCode === 229) return;
+  draft.addEventListener("keydown", (event) => {
+    if (!shouldSendOnEnter(event, imeComposing)) return;
     event.preventDefault();
     form.requestSubmit();
   });
@@ -205,27 +221,52 @@ function renderShell(messages, errorText) {
     event.preventDefault();
     const text = draft.value.trim();
     if (!text || !activeId || sending) return;
+    const previous = draft.value;
+    draft.value = "";
     sending = true;
-    renderShell(
-      [
-        ...(messages || []),
-        { role: "user", text, tool_calls: [] },
-      ],
-      "",
+    syncComposer();
+    const thread = document.getElementById("thread");
+    thread.insertAdjacentHTML(
+      "beforeend",
+      bubbleHtml([{ role: "user", text, tool_calls: [] }]),
     );
+    thread.scrollTop = thread.scrollHeight;
     try {
       await api(`/v1/chat/conversations/${activeId}/messages`, {
         method: "POST",
         body: JSON.stringify({ text }),
       });
       sending = false;
+      syncComposer();
       await refreshList();
       await openConversation(activeId);
     } catch (error) {
       sending = false;
+      draft.value = previous;
+      syncComposer();
       await openConversation(activeId, error.message);
     }
   };
+}
+
+function renderShell(messages, errorText) {
+  ensureShell();
+  const current = conversations.find((item) => item.id === activeId);
+  const summary = document.querySelector(".draw summary");
+  if (summary) summary.textContent = current?.title || "對話";
+  const draw = document.querySelector(".draw");
+  if (draw) draw.open = Boolean(conversations.length && !activeId);
+  const list = document.querySelector(".convos");
+  list.innerHTML = convoHtml() || "<li class='hint'>還沒有對話</li>";
+  bindConvoButtons();
+  const thread = document.getElementById("thread");
+  const bubbles = bubbleHtml(messages);
+  thread.innerHTML = bubbles || "<p class='empty'>選一個對話，或開始新的。</p>";
+  thread.scrollTop = thread.scrollHeight;
+  const err = document.getElementById("chat-error");
+  err.textContent = errorText || "";
+  err.style.display = errorText ? "block" : "none";
+  syncComposer();
 }
 
 async function refreshList() {

@@ -1,5 +1,10 @@
 import { describe, expect, it } from "vitest";
-import { addBilledTokens, createCapabilitiesResponse, emptyBilledTokens } from "./runtime.js";
+import {
+  addBilledTokens,
+  createCapabilitiesResponse,
+  emptyBilledTokens,
+  estimateCallTokens,
+} from "./runtime.js";
 
 describe("agent", () => {
   it("exposes capabilities with auth metadata", () => {
@@ -14,6 +19,23 @@ describe("agent", () => {
     addBilledTokens(total, { input_tokens: 100, output_tokens: 20 });
     addBilledTokens(total, { input_tokens: 450, output_tokens: 40 });
     expect(total).toEqual({ input_tokens: 550, output_tokens: 60 });
+  });
+
+  it("counts tool args and tool results on the next model call", () => {
+    const before = estimateCallTokens("sys", [{ role: "user", content: "hi" }], "ok");
+    const after = estimateCallTokens(
+      "sys",
+      [
+        { role: "user", content: "hi" },
+        {
+          role: "assistant",
+          tool_calls: [{ function: { name: "memory_get", arguments: "{\"key\":\"hub/start-here\"}" } }],
+        },
+        { role: "tool", content: "{\"content\":\"briefing that is long enough to add tokens\"}" },
+      ],
+      "done",
+    );
+    expect(after.input_tokens).toBeGreaterThan(before.input_tokens);
   });
 
   it("estimates a call when the provider omits usage", () => {

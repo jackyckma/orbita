@@ -21,7 +21,6 @@ function session(): SessionRow {
     status: "active",
     tokenCountEstimate: 1,
     contextSummary: null,
-    usageRetainedByMonth: {},
     createdAt: new Date("2026-12-08T00:00:00.000Z"),
     updatedAt: new Date("2026-12-08T00:00:00.000Z"),
     endedAt: null,

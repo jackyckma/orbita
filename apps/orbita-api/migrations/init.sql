@@ -86,7 +86,19 @@ ALTER TABLE "credentials" ADD COLUMN IF NOT EXISTS "expires_at" timestamp with t
 
 -- W6: context compression + pgvector memory
 ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "context_summary" text;
-ALTER TABLE "sessions" ADD COLUMN IF NOT EXISTS "usage_retained_by_month" jsonb DEFAULT '{}'::jsonb NOT NULL;
+
+CREATE TABLE IF NOT EXISTS "usage_ledger" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "client_id" text NOT NULL,
+  "month" text NOT NULL,
+  "eur" double precision NOT NULL,
+  "tokens" integer NOT NULL,
+  "model" text NOT NULL,
+  "source" text NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "usage_ledger_client_month_idx" ON "usage_ledger" ("client_id", "month");
 
 CREATE EXTENSION IF NOT EXISTS vector;
 

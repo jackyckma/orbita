@@ -51,5 +51,9 @@ export function createChatConsoleRoutes(options?: { assetVersion?: string }): Ho
   app.get("/chat/", (c) => c.redirect("/chat", 302));
   app.get("/chat/chat.css", serve("chat.css", "text/css; charset=utf-8"));
   app.get("/chat/chat.js", serve("chat.js", "application/javascript; charset=utf-8"));
+  app.get(
+    "/chat/composer-guard.js",
+    serve("composer-guard.js", "application/javascript; charset=utf-8"),
+  );
   return app;
 }

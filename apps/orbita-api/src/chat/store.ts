@@ -3,13 +3,16 @@ import { getMemoryByKey, type MemoryDb } from "@orbita/memory";
 import { HUB_START_HERE_KEY } from "@orbita/mcp";
 import { notFound } from "@orbita/platform";
 import {
+  CHAT_USAGE_SOURCE,
   createSession,
   deleteSession,
   getSessionForClient,
   listClientSessions,
   listMessages,
   postMessage,
-  sumAssistantCostEurSince,
+  recordUsage,
+  sumUsageEur,
+  usageMonthKey,
   type AgentTurnRunner,
   type SessionSummarizer,
   type SessionsDb,
@@ -80,7 +83,7 @@ export function createPostgresChatDeps(input: {
       await deleteSession(sessionsDb, id, clientId);
     },
     monthSpendEur: (clientId, since) =>
-      sumAssistantCostEurSince(sessionsDb, clientId, CHAT_PROFILE_ID, since),
+      sumUsageEur(sessionsDb, clientId, usageMonthKey(since), CHAT_USAGE_SOURCE),
     postMessage: async (sessionId, clientId, text) => {
       const result = await postMessage(
         sessionsDb,
@@ -91,6 +94,15 @@ export function createPostgresChatDeps(input: {
         input.runTurn,
         input.summarizer,
       );
+      const usage = result.execution_meta.usage;
+      await recordUsage(sessionsDb, {
+        clientId,
+        at: new Date(),
+        eur: usage?.cost_eur_estimate ?? 0,
+        tokens: (usage?.input_tokens_estimate ?? 0) + (usage?.output_tokens_estimate ?? 0),
+        model: result.execution_meta.model_used,
+        source: CHAT_USAGE_SOURCE,
+      });
       return {
         execution_meta: result.execution_meta,
         user_message: result.user_message,

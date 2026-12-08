@@ -53,7 +53,11 @@ export function addBilledTokens(
   total.output_tokens += Math.max(0, Math.round(reportedOutput ?? 0));
 }
 
-function estimateCallTokens(system: string, messages: unknown, outputText: string): BilledTokens {
+export function estimateCallTokens(
+  system: string,
+  messages: unknown,
+  outputText: string,
+): BilledTokens {
   return {
     input_tokens: estimateTokens(`${system}\n${JSON.stringify(messages)}`),
     output_tokens: estimateTokens(outputText),

@@ -1,5 +1,6 @@
 import { relations } from "drizzle-orm";
 import {
+  doublePrecision,
   integer,
   jsonb,
   pgTable,
@@ -20,11 +21,6 @@ export const sessions = pgTable("sessions", {
   status: text("status").$type<"active" | "ended">().notNull().default("active"),
   tokenCountEstimate: integer("token_count_estimate").notNull().default(0),
   contextSummary: text("context_summary"),
-  /** UTC month → EUR kept after message compression deletes the source rows. */
-  usageRetainedByMonth: jsonb("usage_retained_by_month")
-    .$type<Record<string, number>>()
-    .notNull()
-    .default({}),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
@@ -44,6 +40,20 @@ export const messages = pgTable("messages", {
   input: jsonb("input").$type<MessageInput | null>(),
   output: jsonb("output").$type<MessageOutput | null>(),
   executionMeta: jsonb("execution_meta").$type<ExecutionMeta | null>(),
+  createdAt: timestamp("created_at", { withTimezone: true })
+    .notNull()
+    .defaultNow(),
+});
+
+/** Append-only spend rows. Chat writes source "chat"; later ledgers reuse the same table. */
+export const usageLedger = pgTable("usage_ledger", {
+  id: uuid("id").defaultRandom().primaryKey(),
+  clientId: text("client_id").notNull(),
+  month: text("month").notNull(),
+  eur: doublePrecision("eur").notNull(),
+  tokens: integer("tokens").notNull(),
+  model: text("model").notNull(),
+  source: text("source").notNull(),
   createdAt: timestamp("created_at", { withTimezone: true })
     .notNull()
     .defaultNow(),
