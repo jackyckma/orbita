@@ -23,7 +23,14 @@ import { readFile, readdir, access } from "node:fs/promises";
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { classifyChangeRisk, decideMaker, decideChecker, isCiGreen, withoutSkippedPrs } from "./dispatch-core.mjs";
+import {
+  classifyChangeRisk,
+  decideMaker,
+  decideChecker,
+  interpretRiskPaths,
+  isCiGreen,
+  withoutSkippedPrs,
+} from "./dispatch-core.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ap = (p) => path.join(root, "docs", "autopilot", p);
@@ -42,6 +49,16 @@ async function loadJson(p, fallback) {
     return JSON.parse(await readFile(p, "utf8"));
   } catch {
     return fallback;
+  }
+}
+/** Orbita's deny-list extension is required. A missing or corrupt file must not look like an empty list. */
+async function readRiskPaths() {
+  try {
+    const text = await readFile(ap("risk-paths.json"), "utf8");
+    return interpretRiskPaths({ text, required: true });
+  } catch (err) {
+    if (err && err.code === "ENOENT") return interpretRiskPaths({ missing: true, required: true });
+    return { ok: false };
   }
 }
 async function exists(p) {
@@ -68,9 +85,9 @@ function sh(cmd) {
  * Attach risk and unresolved-thread count. Failures leave the field unset so
  * the dispatcher treats the PR as unassessed (review it) rather than broken.
  * @param {Array<{number:number}>} prs
- * @param {string[]} extraPatterns
+ * @param {{ extraPatterns?: string[], classifyRisk?: boolean }} options
  */
-function enrichOpenPRs(prs, extraPatterns) {
+function enrichOpenPRs(prs, { extraPatterns = [], classifyRisk = true } = {}) {
   if (!prs.length) return prs;
   const slug = sh("gh repo view --json nameWithOwner --jq .nameWithOwner");
   const slash = slug.indexOf("/");
@@ -98,7 +115,8 @@ function enrichOpenPRs(prs, extraPatterns) {
     if (needsSqlDiff) diff = sh(`gh pr diff ${pr.number}`);
     // Missing file list, or a SQL PR whose diff did not come back: leave risk
     // unset so auto-merge cannot treat a destructive migration as low.
-    if (paths.length > 0 && !(needsSqlDiff && !diff.trim())) {
+    // A missing or broken risk-paths.json must not be read as "no extra paths".
+    if (classifyRisk && paths.length > 0 && !(needsSqlDiff && !diff.trim())) {
       const risk = classifyChangeRisk({ paths, diff, extraPatterns });
       if (risk) next.risk = risk;
     }
@@ -177,9 +195,9 @@ if (laneArg === "maker") {
   // Checker auto-merges Maker task PRs + docs/report PRs, but NEVER Learner PRs:
   // Learner proposals change the loop's own governance and must be founder-gated,
   // so branches containing "learner" are excluded from the review/merge queue.
-  const riskDoc = await loadJson(ap("risk-paths.json"), {});
-  const extraPatterns = Array.isArray(riskDoc.patterns) ? riskDoc.patterns : [];
-  const requiredChecks = Array.isArray(riskDoc.required_checks) ? riskDoc.required_checks : [];
+  const riskConfig = await readRiskPaths();
+  const extraPatterns = riskConfig.ok ? riskConfig.patterns : [];
+  const requiredChecks = riskConfig.ok ? riskConfig.requiredChecks : [];
   const raw = sh(
     `gh pr list --state open --json number,title,headRefName,isDraft,createdAt,mergeable,mergeStateStatus,statusCheckRollup --jq '[.[] | select((.headRefName | test("^cursor/")) and (.title | test("T-[0-9]{4}")) and (.headRefName | test("learner") | not))] | sort_by(.createdAt)'`,
   );
@@ -200,7 +218,7 @@ if (laneArg === "maker") {
   }
   const skipDoc = await loadJson(ap("pr-skip.json"), { skip: [] });
   openPRs = withoutSkippedPrs(openPRs, skipDoc.skip);
-  openPRs = enrichOpenPRs(openPRs, extraPatterns);
+  openPRs = enrichOpenPRs(openPRs, { extraPatterns, classifyRisk: riskConfig.ok });
   // NOTE: if `gh pr list` itself fails (auth expiry, rate limit, network — any
   // reason), sh() swallows the error and `raw` is "", so `openPRs` stays [].
   // A transient list failure is not by itself an escalation. An in_review lock

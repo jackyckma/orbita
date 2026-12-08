@@ -177,6 +177,47 @@ export const GENERIC_HIGH_RISK_PATH = [
 const DESTRUCTIVE_SQL = /\b(?:DROP\s+(?:TABLE|COLUMN|INDEX|SCHEMA|DATABASE)|TRUNCATE\s+|DELETE\s+FROM)\b/i;
 
 /**
+ * Parse `docs/autopilot/risk-paths.json`.
+ *
+ * A missing file is an empty extension unless `required` is set. That flag is
+ * for a project whose own deny-list lives only in the file. Invalid JSON, a
+ * non-object document, or `patterns` that is not an array of non-empty,
+ * compilable RegExp sources is not an empty list: `ok: false` means the
+ * caller must leave PR risk unset so auto-merge cannot widen.
+ *
+ * @param {{ missing?: boolean, text?: string, required?: boolean }} input
+ * @returns {{ ok: true, patterns: string[], requiredChecks: string[] } | { ok: false }}
+ */
+export function interpretRiskPaths({ missing = false, text = "", required = false } = {}) {
+  if (missing) {
+    return required ? { ok: false } : { ok: true, patterns: [], requiredChecks: [] };
+  }
+  let doc;
+  try {
+    doc = JSON.parse(String(text));
+  } catch {
+    return { ok: false };
+  }
+  if (doc == null || typeof doc !== "object" || Array.isArray(doc)) return { ok: false };
+  if (!Array.isArray(doc.patterns)) return { ok: false };
+  for (const item of doc.patterns) {
+    if (typeof item !== "string" || item.trim() === "") return { ok: false };
+    try {
+      RegExp(item);
+    } catch {
+      return { ok: false };
+    }
+  }
+  if (doc.required_checks != null && !Array.isArray(doc.required_checks)) return { ok: false };
+  const requiredChecks = [];
+  for (const name of doc.required_checks ?? []) {
+    if (typeof name !== "string" || name.trim() === "") return { ok: false };
+    requiredChecks.push(name);
+  }
+  return { ok: true, patterns: doc.patterns, requiredChecks };
+}
+
+/**
  * Compile project-supplied RegExp sources. Throws on an invalid pattern so
  * the caller can fail closed (treat the change as high risk).
  * @param {Array<string|RegExp>|null|undefined} extraPatterns

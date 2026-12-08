@@ -6,6 +6,7 @@ import path from "node:path";
 import {
   classifyChangeRisk as classifyChangeRiskCore,
   decideChecker,
+  interpretRiskPaths,
   isCiGreen,
   isLowRiskAutoMerge,
   REVIEW_UNATTEMPTED_GRACE_HOURS,
@@ -322,6 +323,24 @@ test("isCiGreen requires verify and e2e-tier-a success", () => {
   assert.equal(isCiGreen(null), false);
   assert.equal(isLowRiskAutoMerge({ risk: "low", ciGreen: true, unresolvedThreads: null }), false);
   assert.equal(isLowRiskAutoMerge({ risk: null, ciGreen: true, unresolvedThreads: 0 }), false);
+});
+
+test("orbita risk-paths.json is required and a broken file is not empty", () => {
+  const text = readFileSync(
+    path.join(path.dirname(fileURLToPath(import.meta.url)), "../../docs/autopilot/risk-paths.json"),
+    "utf8",
+  );
+  const parsed = interpretRiskPaths({ text, required: true });
+  assert.equal(parsed.ok, true);
+  assert.ok(parsed.patterns.some((p) => p.includes("orbita-api")));
+  assert.equal(interpretRiskPaths({ missing: true, required: true }).ok, false);
+  assert.equal(interpretRiskPaths({ text: "{", required: true }).ok, false);
+  assert.equal(interpretRiskPaths({ text: '{"patterns":"nope"}', required: true }).ok, false);
+  assert.equal(isLowRiskAutoMerge({ ciGreen: true, unresolvedThreads: 0 }), false);
+  assert.equal(
+    classifyChangeRiskCore({ paths: ["apps/orbita-api/src/index.ts"] }),
+    "low",
+  );
 });
 
 test("classifyChangeRisk: auth entry points and agent principals are high risk", () => {
