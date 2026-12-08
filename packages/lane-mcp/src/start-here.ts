@@ -1,0 +1,36 @@
+export const HUB_START_HERE_KEY = "hub/start-here";
+
+export const DEFAULT_START_HERE = [
+  "No hub/start-here memory is stored for this client yet.",
+  'Write one with memory_put (key "hub/start-here") so every later session starts from the same briefing.',
+  "Until then: Orbita is this tenant's external memory and notes. Read with memory_get and note_search before answering about past work.",
+  "Non-Claude apps append decisions to memory key hub/inbox (read it, then append; do not replace the whole entry). A Claude hub session reads hub/inbox and executes those decisions.",
+  "Do not invent personal history.",
+].join(" ");
+
+export type StartHereToolBrief = {
+  name: string;
+  description: string;
+};
+
+export function buildStartHereResult(input: {
+  memory: string | null;
+  tools: StartHereToolBrief[];
+}): {
+  key: typeof HUB_START_HERE_KEY;
+  source: "memory" | "default";
+  content: string;
+  tools: StartHereToolBrief[];
+} {
+  const stored = input.memory?.trim() ?? "";
+  const found = stored.length > 0;
+  return {
+    key: HUB_START_HERE_KEY,
+    source: found ? "memory" : "default",
+    content: found ? input.memory! : DEFAULT_START_HERE,
+    tools: input.tools
+      .filter((tool) => tool.name !== "orbita_start_here")
+      .map((tool) => ({ name: tool.name, description: tool.description }))
+      .sort((a, b) => a.name.localeCompare(b.name)),
+  };
+}

@@ -22,9 +22,7 @@
         "required": [
           "repo",
           "path"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     },
     {
@@ -52,9 +50,7 @@
         },
         "required": [
           "repo"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     },
     {
@@ -78,9 +74,7 @@
         },
         "required": [
           "repo"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     },
     {
@@ -95,18 +89,14 @@
         },
         "required": [
           "key"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     },
     {
       "name": "memory_list",
       "inputSchema": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "properties": {}
       }
     },
     {
@@ -125,9 +115,7 @@
         "required": [
           "key",
           "content"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     },
     {
@@ -142,9 +130,7 @@
         },
         "required": [
           "id"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     },
     {
@@ -169,9 +155,7 @@
           "from_id",
           "to_id",
           "rel"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     },
     {
@@ -186,18 +170,14 @@
         },
         "required": [
           "id"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     },
     {
       "name": "note_list",
       "inputSchema": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "properties": {}
       }
     },
     {
@@ -220,9 +200,7 @@
         },
         "required": [
           "id"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     },
     {
@@ -235,25 +213,19 @@
             "format": "uuid"
           },
           "title": {
-            "type": [
-              "string",
-              "null"
-            ]
+            "type": "string"
           },
           "body": {
             "type": "string",
             "minLength": 1
           },
           "frontmatter": {
-            "type": "object",
-            "additionalProperties": {}
+            "type": "object"
           }
         },
         "required": [
           "body"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     },
     {
@@ -273,18 +245,21 @@
         },
         "required": [
           "query"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
+      }
+    },
+    {
+      "name": "orbita_start_here",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
       }
     },
     {
       "name": "orbita_whoami",
       "inputSchema": {
         "type": "object",
-        "properties": {},
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        "properties": {}
       }
     },
     {
@@ -308,9 +283,7 @@
         },
         "required": [
           "since"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     },
     {
@@ -333,9 +306,7 @@
         "required": [
           "lane",
           "reason"
-        ],
-        "additionalProperties": false,
-        "$schema": "http://json-schema.org/draft-07/schema#"
+        ]
       }
     }
   ]

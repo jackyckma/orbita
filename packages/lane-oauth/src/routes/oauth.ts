@@ -13,6 +13,7 @@ import {
   exchangeAuthorizationCode,
   refreshAccessToken,
 } from "../services/token.js";
+import { OAuthFlowError, assertResourceIndicator } from "../resource.js";
 import { renderConsentPage } from "./consent-html.js";
 
 export function createOAuthRoutes(deps: {
@@ -63,6 +64,11 @@ export function createOAuthRoutes(deps: {
 
   app.get("/oauth/authorize", async (c) => {
     try {
+      const resource = c.req.queries("resource");
+      assertResourceIndicator(
+        resource && resource.length > 0 ? resource : undefined,
+        config.mcpResource,
+      );
       const params = parseAuthorizeParams({
         response_type: c.req.query("response_type"),
         client_id: c.req.query("client_id"),
@@ -73,6 +79,7 @@ export function createOAuthRoutes(deps: {
         code_challenge_method: c.req.query("code_challenge_method"),
       });
       const client = await validateAuthorizeRequest(oauthDb, params);
+      const resourceValue = resource?.[0] ?? "";
       return c.html(
         renderConsentPage({
           clientName: client.clientName ?? params.client_id,
@@ -85,11 +92,12 @@ export function createOAuthRoutes(deps: {
             state: params.state ?? "",
             code_challenge: params.code_challenge,
             code_challenge_method: params.code_challenge_method ?? "S256",
+            ...(resourceValue ? { resource: resourceValue } : {}),
           },
         }),
       );
     } catch (err) {
-      if (err instanceof OrbitaError) {
+      if (err instanceof OAuthFlowError || err instanceof OrbitaError) {
         return c.html(
           renderConsentPage({
             clientName: "OAuth client",
@@ -112,6 +120,11 @@ export function createOAuthRoutes(deps: {
     };
 
     try {
+      const postedResource = form.resource;
+      assertResourceIndicator(
+        postedResource == null || postedResource === "" ? undefined : postedResource,
+        config.mcpResource,
+      );
       const params = parseAuthorizeParams({
         response_type: get("response_type"),
         client_id: get("client_id"),
@@ -130,7 +143,7 @@ export function createOAuthRoutes(deps: {
       );
       return c.redirect(redirectUrl, 302);
     } catch (err) {
-      if (err instanceof OrbitaError) {
+      if (err instanceof OAuthFlowError || err instanceof OrbitaError) {
         return c.html(
           renderConsentPage({
             clientName: get("client_id") || "OAuth client",
@@ -146,7 +159,7 @@ export function createOAuthRoutes(deps: {
             },
             error: err.message,
           }),
-          err.status as 401,
+          err.status as 400,
         );
       }
       throw err;
@@ -156,22 +169,26 @@ export function createOAuthRoutes(deps: {
   app.post("/oauth/token", async (c) => {
     const contentType = c.req.header("content-type") ?? "";
     let body: Record<string, string | undefined> = {};
+    let resource: unknown;
     if (contentType.includes("application/json")) {
       const json = (await c.req.json().catch(() => ({}))) as Record<
         string,
         unknown
       >;
+      resource = json.resource;
       for (const [key, value] of Object.entries(json)) {
         body[key] = typeof value === "string" ? value : undefined;
       }
     } else {
       const form = await c.req.parseBody();
+      resource = form.resource;
       for (const [key, value] of Object.entries(form)) {
         body[key] = typeof value === "string" ? value : undefined;
       }
     }
 
     try {
+      assertResourceIndicator(resource, config.mcpResource);
       const grantType = body.grant_type ?? "";
       const result =
         grantType === "authorization_code"
@@ -187,6 +204,12 @@ export function createOAuthRoutes(deps: {
       }
       return c.json(result, 200);
     } catch (err) {
+      if (err instanceof OAuthFlowError) {
+        return c.json(
+          { error: err.error, error_description: err.message },
+          err.status as 400,
+        );
+      }
       if (err instanceof OrbitaError) {
         return c.json(
           { error: err.code, error_description: err.message },

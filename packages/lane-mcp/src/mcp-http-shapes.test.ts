@@ -87,6 +87,9 @@ describe("stateless MCP HTTP shapes", () => {
     const res = await send(post(toolsListMessage()));
     expect(res.status).toBe(200);
     expect(res.body).toContain("orbita_whoami");
+    expect(res.body).toContain("orbita_start_here");
+    expect(res.body).not.toContain("$schema");
+    expect(res.body).not.toContain("additionalProperties");
   });
 
   it("tools/list carrying an Mcp-Session-Id is accepted in stateless mode", async () => {

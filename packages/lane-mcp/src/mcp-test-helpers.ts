@@ -5,6 +5,7 @@ import { createOrbitaMcpServer } from "./index.js";
 
 export type ListedMcpTool = {
   name: string;
+  description: string;
   inputSchema: unknown;
 };
 
@@ -18,7 +19,11 @@ export async function listMcpTools(deps: OrbitaMcpDeps): Promise<ListedMcpTool[]
   await client.close();
   await server.close();
   return tools
-    .map((t) => ({ name: t.name, inputSchema: t.inputSchema }))
+    .map((t) => ({
+      name: t.name,
+      description: t.description ?? "",
+      inputSchema: t.inputSchema,
+    }))
     .sort((a, b) => a.name.localeCompare(b.name));
 }
 

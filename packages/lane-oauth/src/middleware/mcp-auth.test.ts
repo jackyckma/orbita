@@ -35,6 +35,14 @@ describe("createMcpAuthMiddleware", () => {
     vi.restoreAllMocks();
   });
 
+  it("returns 401 with resource_metadata when no credentials are sent", async () => {
+    const res = await mcpApp().request("http://localhost/mcp");
+    expect(res.status).toBe(401);
+    expect(res.headers.get("WWW-Authenticate")).toBe(
+      'Bearer realm="orbita", resource_metadata="https://api.example/.well-known/oauth-protected-resource", scope="sessions:use"',
+    );
+  });
+
   it("rejects suspended API keys with key_suspended", async () => {
     vi.spyOn(authModule, "resolveApiKeyBearerToken").mockRejectedValue(
       keySuspended(),

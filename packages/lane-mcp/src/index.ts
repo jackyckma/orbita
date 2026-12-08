@@ -23,6 +23,12 @@ import {
 } from "./github-read.js";
 import { executeTriggerAutomation } from "./trigger-automation.js";
 import { ORBITA_MCP_SERVER_INSTRUCTIONS } from "./mcp-instructions.js";
+import {
+  HUB_START_HERE_KEY,
+  buildStartHereResult,
+  type StartHereToolBrief,
+} from "./start-here.js";
+import { strictToolInputSchema } from "./strict-tool-schema.js";
 import { registerTicketMcpTools, type TicketMcpDeps } from "./tickets-mcp.js";
 import { buildTicketsWhoamiExtension } from "./whoami-tickets.js";
 import type { TicketActorConfig, TicketRepository } from "@orbita/tickets";
@@ -52,9 +58,29 @@ function textResult(payload: unknown) {
   };
 }
 
-function registerOrbitaTools(server: McpServer, deps: OrbitaMcpDeps) {
+function registerOrbitaTools(
+  server: McpServer,
+  deps: OrbitaMcpDeps,
+  otherTools: () => StartHereToolBrief[],
+) {
   const { clientId, memoryDb, memoryEnv, credentialsDb, secretsKey } = deps;
   const ticketsOn = deps.ticketsEnabled === true && deps.tickets !== undefined;
+
+  server.registerTool(
+    "orbita_start_here",
+    {
+      title: "Start here",
+      description:
+        "Call this tool first in every session, before any other Orbita tool. Returns the tenant memory hub/start-here, or a helpful default when that memory is missing, plus a short list of the other tools.",
+      inputSchema: z.object({}),
+    },
+    async () => {
+      const memory = await getMemoryByKey(memoryDb, clientId, HUB_START_HERE_KEY);
+      return textResult(
+        buildStartHereResult({ memory, tools: otherTools() }),
+      );
+    },
+  );
 
   server.registerTool(
     "orbita_whoami",
@@ -471,12 +497,69 @@ function registerOrbitaTools(server: McpServer, deps: OrbitaMcpDeps) {
   }
 }
 
+type ListToolsHandlerResult = {
+  tools?: Array<{
+    name?: string;
+    description?: string;
+    inputSchema?: unknown;
+  }>;
+};
+
+function installStrictToolSchemas(server: McpServer): void {
+  const handlers = (
+    server.server as unknown as {
+      _requestHandlers: Map<
+        string,
+        (request: unknown, extra: unknown) => Promise<ListToolsHandlerResult>
+      >;
+    }
+  )._requestHandlers;
+  const original = handlers.get("tools/list");
+  if (!original) {
+    throw new Error("tools/list handler missing");
+  }
+  handlers.set("tools/list", async (request, extra) => {
+    const result = await original(request, extra);
+    return {
+      ...result,
+      tools: (result.tools ?? []).map((tool) => {
+        const description =
+          typeof tool.description === "string" ? tool.description.trim() : "";
+        return {
+          ...tool,
+          description: description || `Orbita tool ${tool.name ?? "tool"}`,
+          inputSchema: strictToolInputSchema(tool.inputSchema),
+        };
+      }),
+    };
+  });
+}
+
 export function createOrbitaMcpServer(deps: OrbitaMcpDeps): McpServer {
   const server = new McpServer(
     { name: "orbita", version: deps.version },
     { instructions: ORBITA_MCP_SERVER_INSTRUCTIONS },
   );
-  registerOrbitaTools(server, deps);
+  const briefs: StartHereToolBrief[] = [];
+  // Ticket tools call server.registerTool too, so the catalog has to wrap the method.
+  const registerTool = server.registerTool.bind(server);
+  server.registerTool = ((
+    name: string,
+    config: { description?: string },
+    cb: Parameters<typeof registerTool>[2],
+  ) => {
+    const description =
+      typeof config.description === "string" ? config.description.trim() : "";
+    if (!description) {
+      throw new Error(`MCP tool ${name} is missing a description`);
+    }
+    briefs.push({ name, description });
+    return registerTool(name, config, cb);
+  }) as typeof server.registerTool;
+  registerOrbitaTools(server, deps, () =>
+    briefs.filter((tool) => tool.name !== "orbita_start_here"),
+  );
+  installStrictToolSchemas(server);
   return server;
 }
 
