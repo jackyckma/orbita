@@ -7,6 +7,8 @@ import {
   classifyChangeRisk as classifyChangeRiskCore,
   decideChecker,
   interpretRiskPaths,
+  prPathsFromFilePages,
+  unresolvedThreadCount,
   isCiGreen,
   isLowRiskAutoMerge,
   REVIEW_UNATTEMPTED_GRACE_HOURS,
@@ -323,6 +325,55 @@ test("isCiGreen requires verify and e2e-tier-a success", () => {
   assert.equal(isCiGreen(null), false);
   assert.equal(isLowRiskAutoMerge({ risk: "low", ciGreen: true, unresolvedThreads: null }), false);
   assert.equal(isLowRiskAutoMerge({ risk: null, ciGreen: true, unresolvedThreads: 0 }), false);
+});
+
+test("destructive SQL split across added lines is high risk", () => {
+  assert.equal(
+    classifyChangeRisk({
+      paths: ["apps/orbita-api/migrations/drop.sql"],
+      diff: "+++ b/apps/orbita-api/migrations/drop.sql\n+DROP\n+TABLE customer_data;",
+    }),
+    "high",
+  );
+  assert.equal(
+    classifyChangeRisk({
+      paths: ["apps/orbita-api/migrations/delete.sql"],
+      diff: "+++ b/apps/orbita-api/migrations/delete.sql\n+DELETE\n+FROM customer_data;",
+    }),
+    "high",
+  );
+});
+
+test("a PR with no backlog task is still reviewed", () => {
+  const result = decideChecker({
+    paused: false,
+    openPRs: [
+      {
+        number: 12,
+        branch: "cursor/docs-report",
+        title: "Weekly autopilot report",
+        risk: "low",
+        ciGreen: true,
+        unresolvedThreads: 0,
+      },
+    ],
+    tasks: [],
+    locks: {},
+    mainShaChanged: true,
+    dailyReportDue: true,
+    weeklyReportDue: false,
+    nowMs: NOW,
+  });
+  assert.equal(result.action, "REVIEW");
+  assert.equal(result.autoMerge, true);
+});
+
+test("file and thread pages stay unknown when truncated", () => {
+  assert.equal(prPathsFromFilePages([{ filename: "docs/a.md" }]), null);
+  assert.equal(
+    unresolvedThreadCount([{ nodes: [{ isResolved: true }], hasNextPage: true }]),
+    null,
+  );
 });
 
 test("orbita risk-paths.json is required and a broken file is not empty", () => {

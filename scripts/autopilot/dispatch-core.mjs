@@ -272,15 +272,64 @@ export function classifyChangeRisk({ paths = [], diff = "", extraPatterns = [] }
 function sqlDiffIsDestructive(diff) {
   if (!diff) return false;
   let inSql = false;
+  let added = [];
+  const flush = () => {
+    const hit = inSql && added.length > 0 && DESTRUCTIVE_SQL.test(added.join("\n"));
+    added = [];
+    return hit;
+  };
   for (const line of String(diff).split("\n")) {
     if (line.startsWith("+++ ")) {
+      if (flush()) return true;
       inSql = /\.sql(?:\s|$)/.test(line);
       continue;
     }
     if (!inSql || !line.startsWith("+") || line.startsWith("+++")) continue;
-    if (DESTRUCTIVE_SQL.test(line)) return true;
+    added.push(line.slice(1));
   }
-  return false;
+  return flush();
+}
+
+/**
+ * Flatten `gh api --paginate --slurp` pages of pull-file objects.
+ * Null means the payload is not a complete page list.
+ * @param {unknown} pages
+ * @returns {string[]|null}
+ */
+export function prPathsFromFilePages(pages) {
+  if (!Array.isArray(pages)) return null;
+  const paths = [];
+  for (const page of pages) {
+    if (!Array.isArray(page)) return null;
+    for (const file of page) {
+      if (!file || typeof file.filename !== "string" || file.filename === "") return null;
+      paths.push(file.filename);
+    }
+  }
+  return paths;
+}
+
+/**
+ * Count unresolved review threads across GraphQL pages.
+ * Every page before the last must have a next page, and the last must not.
+ * A truncated series is unknown (`null`), not zero.
+ * @param {Array<{ nodes?: unknown, hasNextPage?: boolean }>|null|undefined} pages
+ * @returns {number|null}
+ */
+export function unresolvedThreadCount(pages) {
+  if (!Array.isArray(pages) || pages.length === 0) return null;
+  let unresolved = 0;
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i];
+    if (!page || !Array.isArray(page.nodes) || typeof page.hasNextPage !== "boolean") return null;
+    const last = i === pages.length - 1;
+    if (last ? page.hasNextPage : !page.hasNextPage) return null;
+    for (const node of page.nodes) {
+      if (!node || typeof node.isResolved !== "boolean") return null;
+      if (!node.isResolved) unresolved += 1;
+    }
+  }
+  return unresolved;
 }
 
 const BAD_CHECK_CONCLUSIONS = new Set([
@@ -552,6 +601,8 @@ export function decideChecker(state) {
     // or a previous one) has nothing left for this lane to do automatically —
     // skip it so later PRs in the queue still get a turn, rather than the
     // FIFO order re-picking the same stuck PR forever.
+    // A PR with no backlog row (docs and report PRs have no T-xxxx) stays
+    // reviewable. Status limits apply only once a task is known.
     // needs_human is already escalated. in_progress belongs to Maker.
     // ready + a low-risk green PR is finished work whose status was bounced
     // by mistake (merge it). ready + anything else waits for Maker, so a
@@ -559,7 +610,8 @@ export function decideChecker(state) {
     const actionable = state.openPRs.filter((pr) => {
       const taskId = extractAutopilotTaskId(pr.title);
       const task = taskId ? tasksById.get(taskId) : null;
-      if (!task || task.status === "needs_human" || task.status === "in_progress") return false;
+      if (!task) return true;
+      if (task.status === "needs_human" || task.status === "in_progress") return false;
       if (task.status === "done" || task.status === "in_review") return true;
       return task.status === "ready" && isLowRiskAutoMerge(pr);
     });

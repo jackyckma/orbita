@@ -29,6 +29,8 @@ import {
   decideChecker,
   interpretRiskPaths,
   isCiGreen,
+  prPathsFromFilePages,
+  unresolvedThreadCount,
   withoutSkippedPrs,
 } from "./dispatch-core.mjs";
 
@@ -87,6 +89,51 @@ function sh(cmd) {
  * @param {Array<{number:number}>} prs
  * @param {{ extraPatterns?: string[], classifyRisk?: boolean }} options
  */
+function shellQuote(value) {
+  return `'${String(value).replace(/'/g, `'\\''`)}'`;
+}
+
+function listChangedPaths(owner, repo, number) {
+  const raw = sh(
+    `gh api --paginate --slurp ${shellQuote(`repos/${owner}/${repo}/pulls/${number}/files?per_page=100`)}`,
+  );
+  if (!raw) return null;
+  try {
+    return prPathsFromFilePages(JSON.parse(raw));
+  } catch {
+    return null;
+  }
+}
+
+const THREAD_QUERY =
+  "query($o:String!,$r:String!,$n:Int!,$c:String){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100,after:$c){pageInfo{hasNextPage endCursor}nodes{isResolved}}}}}";
+
+function countUnresolvedThreads(owner, repo, number) {
+  const pages = [];
+  let cursor = "";
+  for (let i = 0; i < 20; i++) {
+    const cursorArg = cursor ? ` -f c=${shellQuote(cursor)}` : "";
+    const raw = sh(
+      `gh api graphql -f query=${shellQuote(THREAD_QUERY)} -f o=${shellQuote(owner)} -f r=${shellQuote(repo)} -F n=${number}${cursorArg}`,
+    );
+    if (!raw) return null;
+    let body;
+    try {
+      body = JSON.parse(raw);
+    } catch {
+      return null;
+    }
+    const conn = body?.data?.repository?.pullRequest?.reviewThreads;
+    const pageInfo = conn?.pageInfo;
+    if (!pageInfo || typeof pageInfo.hasNextPage !== "boolean" || !Array.isArray(conn.nodes)) return null;
+    pages.push({ nodes: conn.nodes, hasNextPage: pageInfo.hasNextPage });
+    if (!pageInfo.hasNextPage) return unresolvedThreadCount(pages);
+    if (typeof pageInfo.endCursor !== "string" || !/^[A-Za-z0-9_=\-+/]+$/.test(pageInfo.endCursor)) return null;
+    cursor = pageInfo.endCursor;
+  }
+  return null;
+}
+
 function enrichOpenPRs(prs, { extraPatterns = [], classifyRisk = true } = {}) {
   if (!prs.length) return prs;
   const slug = sh("gh repo view --json nameWithOwner --jq .nameWithOwner");
@@ -94,46 +141,27 @@ function enrichOpenPRs(prs, { extraPatterns = [], classifyRisk = true } = {}) {
   if (slash <= 0) return prs;
   const owner = slug.slice(0, slash);
   const repo = slug.slice(slash + 1);
-  const query =
-    'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved}}}}}';
   return prs.map((pr) => {
     const next = { ...pr };
-    const filesRaw = sh(
-      `gh api "repos/${owner}/${repo}/pulls/${pr.number}/files?per_page=100"`,
-    );
-    let paths = [];
-    if (filesRaw) {
-      try {
-        const files = JSON.parse(filesRaw);
-        if (Array.isArray(files)) paths = files.map((f) => f.filename).filter(Boolean);
-      } catch {
-        paths = [];
-      }
-    }
+    const paths = Number.isInteger(pr.number) ? listChangedPaths(owner, repo, pr.number) : null;
     let diff = "";
-    const needsSqlDiff = paths.some((p) => p.endsWith(".sql"));
+    const needsSqlDiff = Array.isArray(paths) && paths.some((p) => p.endsWith(".sql"));
     if (needsSqlDiff) diff = sh(`gh pr diff ${pr.number}`);
-    // Missing file list, or a SQL PR whose diff did not come back: leave risk
-    // unset so auto-merge cannot treat a destructive migration as low.
-    // A missing or broken risk-paths.json must not be read as "no extra paths".
-    if (classifyRisk && paths.length > 0 && !(needsSqlDiff && !diff.trim())) {
+    // Missing or truncated file list, or a SQL diff that did not come back,
+    // leaves risk unset. A missing or broken risk-paths.json does the same.
+    if (
+      classifyRisk &&
+      Array.isArray(paths) &&
+      paths.length > 0 &&
+      !(needsSqlDiff && !diff.trim())
+    ) {
       const risk = classifyChangeRisk({ paths, diff, extraPatterns });
       if (risk) next.risk = risk;
     }
 
-    const threadsRaw = sh(
-      `gh api graphql -f query='${query}' -f o='${owner}' -f r='${repo}' -F n=${pr.number}`,
-    );
-    if (threadsRaw) {
-      try {
-        const nodes =
-          JSON.parse(threadsRaw)?.data?.repository?.pullRequest?.reviewThreads?.nodes ?? null;
-        if (Array.isArray(nodes)) {
-          next.unresolvedThreads = nodes.filter((n) => n && n.isResolved === false).length;
-        }
-      } catch {
-        // leave unset
-      }
+    if (Number.isInteger(pr.number)) {
+      const unresolved = countUnresolvedThreads(owner, repo, pr.number);
+      if (unresolved != null) next.unresolvedThreads = unresolved;
     }
     return next;
   });

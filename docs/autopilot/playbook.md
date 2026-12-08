@@ -129,7 +129,7 @@ read the diff against the deny-list above. Orbita entry points that do not
 say "auth" in the path are in `docs/autopilot/risk-paths.json`:
 `apps/orbita-api/src/index.ts`, `packages/lane-admin` routes / middleware /
 device-routes / session, and `packages/lane-agent-principals` source other
-than tests. This file is required. If it is missing, unreadable, or its `patterns` field is not an array of RegExp sources, `risk` stays unset and the Checker does not auto-merge. If the file list or a `*.sql` diff failed to load, `risk` is unset — do not auto-merge.
+than tests. This file is required. If it is missing, unreadable, or its `patterns` field is not an array of RegExp sources, `risk` stays unset and the Checker does not auto-merge. If the file list or a `*.sql` diff failed to load, or a later page of files or review threads did not come back, `risk` or the thread count stays unset — do not auto-merge.
 If `autoMerge` is false only because that data was missing, and you have now
 read the diff, CI on **this** head is green, and unresolved threads are 0,
 you may merge. A deny-list hit means `needs_human` even when `autoMerge` is true.
