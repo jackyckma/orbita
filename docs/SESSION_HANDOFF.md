@@ -6,7 +6,7 @@
 
 `orbita_start_here` is the first MCP call. It returns memory `hub/start-here` (or a default) and the other tools. Server instructions say to call it first. `tools/list` schemas drop keywords Gemini rejects (`$schema`, `additionalProperties`, and the rest in `strict-tool-schema.ts`). OAuth also serves RFC 9728 metadata at `/.well-known/oauth-protected-resource/v1/mcp`, rejects a non-MCP `resource` indicator with `invalid_target`, and accepts an access-token `aud` array that includes the MCP resource. Founder runbook: `docs/personal-steward/multi-ai-access.md`. Direction index: `docs/vision/next-stage.md` (note `a73c856d-aecd-44a4-b741-c179d165735e`). Not deployed in this session.
 
-Checker no longer treats a ~7h `in_review` lease as a failed REVIEW. Low-risk PRs with green `verify` + `e2e-tier-a` and no unresolved review threads are rebased if needed and merged. High-risk work (destructive SQL, auth/credentials, money or outbound messages, production env, deleting resources) still goes to `needs_human`.
+Checker no longer treats a ~7h `in_review` lease as a failed REVIEW. Low-risk PRs with green `verify` + `e2e-tier-a` and no unresolved review threads are rebased if needed and merged. High-risk work (destructive SQL, auth/credentials, money or outbound messages, production env, deleting resources) still goes to `needs_human`. 2026-12-08 triage: merged #75 #79 #81 #82 #83 #84 #85; T-0030 and T-0063 done; T-0105 back to ready (PR #69, auth scope gap); T-0081 stays needs_human. #66 and #72 could not be closed (`gh` 403) and are listed in `docs/autopilot/pr-skip.json`.
 
 ## Previous change (2026-12-03)
 

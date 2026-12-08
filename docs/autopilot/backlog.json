@@ -136,7 +136,7 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "PR https://github.com/jackyckma/orbita/pull/8 opened; MiniMax-native embed texts+type; docs/note-search-troubleshooting.md; re-index notes after deploy (Maker 2026-08-08).",
@@ -146,7 +146,8 @@
         "STATUS CHANGED FROM done TO needs_human 2026-08-16 — closing this out as 'done' when the symptom is still reproducible was wrong; leaving it open until someone with deploy/log access root-causes it.",
         "REPLAN 2026-08-29: split instrumentation-first slice into T-0060 (ready). This task stays needs_human until instrumentation lands and a follow-up fix task is written from evidence — do not re-attempt blind prod fixes here.",
         "REPLAN 2026-09-01: T-0060 done. Follow-ups T-0062 (embedding_meta on PUT) and T-0063 (prod diagnose script) decomposed; keep this task needs_human until T-0063 surfaces a concrete failure reason, then write a targeted fix task.",
-        "2026-12-03: note_search no longer returns an empty list when embeddings are missing. Missing provider config logs a warning and falls back to keyword match on title+body; GET /v1/health exposes embedding status (provider, configured, reason). Vector indexing stays configurable (EMBEDDING_PROVIDER=openai_compatible, EMBEDDING_BASE_URL, EMBEDDING_API_KEY, EMBEDDING_MODEL). Idempotent backfill: ./scripts/embed-notes-backfill.sh. Prod Coolify still has no EMBEDDING_* vars — keyword search works before those are set; run the backfill after they are."
+        "2026-12-03: note_search no longer returns an empty list when embeddings are missing. Missing provider config logs a warning and falls back to keyword match on title+body; GET /v1/health exposes embedding status (provider, configured, reason). Vector indexing stays configurable (EMBEDDING_PROVIDER=openai_compatible, EMBEDDING_BASE_URL, EMBEDDING_API_KEY, EMBEDDING_MODEL). Idempotent backfill: ./scripts/embed-notes-backfill.sh. Prod Coolify still has no EMBEDDING_* vars — keyword search works before those are set; run the backfill after they are.",
+        "2026-12-08 founder: note_search vector retrieval works in production since 2026-12-04 (docs/note-search-troubleshooting.md). Marked done; no further prod investigation in this task."
       ]
     },
     {
@@ -640,12 +641,13 @@
         "T-0062"
       ],
       "flag": null,
-      "status": "needs_human",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-09-01: decomposed from E-04; depends on embedding_meta in PUT response.",
         "Maker 2026-09-03: scripts/note-search-embed-diagnose.sh authored on branch cursor/T-0063-note-search-embed-diagnose (9a42c0d). Acceptance blocked — no Orbita API key for client personal-jacky. Looked for ORBITA_API_KEY, ORBITA_PERSONAL_API_KEY, PERSONAL_ORBITA_API_KEY in /workspace/.env (missing), $HOME/.orbita-personal.env (missing), and current environment (no Orbita keys). ./scripts/note-search-embed-diagnose.sh exits 1 before prod PUT/search smoke. Founder must provision ~/.orbita-personal.env (or workspace .env), re-run acceptance exit 0, then open PR from branch or bounce task to ready.",
-        "2026-12-03: scripts/note-search-embed-diagnose.sh is in the repo (PUT probe, prints embedding_meta reason, search must return the probe). Keyword fallback means indexed:false can still exit 0. Runtime acceptance still needs an Orbita API key in .env or ~/.orbita-personal.env — not present in this session, so the task stays needs_human until someone runs the script against prod and it exits 0."
+        "2026-12-03: scripts/note-search-embed-diagnose.sh is in the repo (PUT probe, prints embedding_meta reason, search must return the probe). Keyword fallback means indexed:false can still exit 0. Runtime acceptance still needs an Orbita API key in .env or ~/.orbita-personal.env — not present in this session, so the task stays needs_human until someone runs the script against prod and it exits 0.",
+        "2026-12-08 founder: prod note_search vector retrieval works since 2026-12-04. scripts/note-search-embed-diagnose.sh is already in the repo. Marked done."
       ]
     },
     {
@@ -1688,14 +1690,15 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "needs_human",
-      "retries": 2,
+      "status": "ready",
+      "retries": 0,
       "feedback": [
         "2026-10-08 hub review of main @08b7283: failed auth has no per-IP limiter, audit, or scanner tripwire.",
         "Maker 2026-10-11: lease on main; implementing T-0105.",
         "Maker 2026-10-11: PR https://github.com/jackyckma/orbita/pull/69 opened; task acceptance + agent-verify green.",
         "Checker 2026-10-11: REVIEW FAIL — not merged. verify-all + acceptance green on PR #69 head; CI verify PASS. Scope gap: POST /v1/admin/session bypasses auth-fail guard (middleware skips /session paths; session routes have no checkBlocked/recordFailure). T-0105 requires limiter on /v1/admin/*. Bounced to ready (retries=1); PR #69 stays open for Maker.",
-        "Checker 2026-10-12: REVIEW FAIL (2nd pass) — not merged. PR head unchanged (eb557ad). verify-all + acceptance green; CI verify + e2e-tier-a PASS. Same scope gap on POST /v1/admin/session. Escalated needs_human (retries=2). PR #69 left open. gh pr comment blocked (403)."
+        "Checker 2026-10-12: REVIEW FAIL (2nd pass) — not merged. PR head unchanged (eb557ad). verify-all + acceptance green; CI verify + e2e-tier-a PASS. Same scope gap on POST /v1/admin/session. Escalated needs_human (retries=2). PR #69 left open. gh pr comment blocked (403).",
+        "2026-12-08 triage: not a founder decision. Bounced to ready (retries reset). PR #69 stays open (draft, CONFLICTING). Scope gap from the 2026-10-12 review still stands: POST /v1/admin/session bypasses the auth-fail guard. Maker rebases onto main and covers that route. Auth work is not low risk, so Checker must not auto-merge it."
       ]
     },
     {
@@ -1808,7 +1811,7 @@
         "T-0107"
       ],
       "flag": "ORBITA_AGENT_PRINCIPALS_ENABLED",
-      "status": "needs_human",
+      "status": "done",
       "retries": 2,
       "feedback": [
         {
@@ -1916,7 +1919,8 @@
           "at": "2026-11-22T06:02:16.199Z",
           "by": "checker",
           "note": "FORCE_NEEDS_HUMAN: lock held ~6.9h with task still in_review — REVIEW kept failing to complete before it could bounce the task itself. Auto-escalated; PR #75 left open and unmerged for manual inspection."
-        }
+        },
+        "2026-12-08: merged PR #75 (20062cec6896a0706881198a8e291a38e305a769). Additive DDL behind ORBITA_AGENT_PRINCIPALS_ENABLED (default off), CI green, no unresolved threads. Duplicate draft PR #72 could not be closed (gh 403); listed in pr-skip.json."
       ]
     },
     {
@@ -2079,7 +2083,7 @@
         "T-0107"
       ],
       "flag": "ORBITA_TICKETS_ENABLED",
-      "status": "needs_human",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-11-15: parallelize contracts-only slice (deps T-0107); enforcement stays in T-0116 after T-0115 lands.",
@@ -2093,7 +2097,8 @@
         "Maker 2026-12-01: rebased PR #84 onto main; task acceptance + agent-verify green; awaiting Checker REVIEW.",
         {
           "note": "FORCE_NEEDS_HUMAN: lock held ~6.9h with task still in_review — REVIEW has been failing before it can bounce itself. Escalating; PR #84 left open and unmerged for manual inspection."
-        }
+        },
+        "2026-12-08: merged PR #84 (780fed14ebbff73195bebbe10538776dc09a8aa9). Contract-only shares_with schema, tests, and INTERFACE. No runtime enforcement (that stays T-0116, blocked). CI green, no unresolved threads."
       ]
     },
     {
@@ -2245,7 +2250,7 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "needs_human",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-11-12: bounce needs_human→in_review (stale-lock). PR #79 draft — Maker next pass: gh pr ready + rebase onto main if needed; Checker verify-all and merge.",
@@ -2298,7 +2303,8 @@
           "at": "2026-12-03T06:02:00.000Z",
           "by": "checker",
           "note": "FORCE_NEEDS_HUMAN: lock held ~7.0h with task still in_review — REVIEW has been failing before it can bounce itself. Escalating; PR #79 left open and unmerged for manual inspection."
-        }
+        },
+        "2026-12-08: merged PR #79 (565eb4e034ed201f53ddf8cb4408d595f2e8b986). Docs checklist only; does not flip D-006 flags or create credentials."
       ]
     },
     {
@@ -2348,7 +2354,7 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "needs_human",
+      "status": "done",
       "retries": 0,
       "feedback": [
         {
@@ -2425,7 +2431,8 @@
           "note": "FORCE_NEEDS_HUMAN: lock held ~79.0h with task still in_review — REVIEW has been failing before it can bounce itself. Escalating; PR #81 left open and unmerged for manual inspection."
         },
         "REPLAN 2026-11-20: bounce needs_human→ready (stale-lock). PR #81 — Maker: rebase onto main, acceptance + ./scripts/build-web-docs.sh + ./scripts/agent-verify.sh, in_review on main with lock pr=81.",
-        "REPLAN 2026-11-30: bounce needs_human→ready (stale-lock FORCE_NEEDS_HUMAN, not judgment). Maker: lease on main; rebase open PR onto main; run task acceptance + ./scripts/agent-verify.sh (+ ./scripts/build-web-docs.sh when in acceptance); gh pr ready if draft; in_review on main with lock pr set. Checker: verify-all and merge. PR #81."
+        "REPLAN 2026-11-30: bounce needs_human→ready (stale-lock FORCE_NEEDS_HUMAN, not judgment). Maker: lease on main; rebase open PR onto main; run task acceptance + ./scripts/agent-verify.sh (+ ./scripts/build-web-docs.sh when in acceptance); gh pr ready if draft; in_review on main with lock pr set. Checker: verify-all and merge. PR #81.",
+        "2026-12-08: merged PR #81 (faa04de012394e56d43b1a6f0c6a15a3dc006120). Docs-only, CI green, no unresolved threads. Prior FORCE_NEEDS_HUMAN was the ~7h stale-lock false escalate."
       ]
     },
     {
@@ -2442,7 +2449,7 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "needs_human",
+      "status": "done",
       "retries": 0,
       "feedback": [
         {
@@ -2509,7 +2516,8 @@
           "note": "FORCE_NEEDS_HUMAN: lock held ~79.0h with task still in_review — REVIEW has been failing before it can bounce itself. Escalating; PR #82 left open and unmerged for manual inspection."
         },
         "REPLAN 2026-11-20: bounce needs_human→ready (stale-lock). PR #82 — Maker: rebase onto main (include agent-principals-activation.md from #79 if missing on main for rg), acceptance + ./scripts/agent-verify.sh, in_review on main with lock pr=82.",
-        "REPLAN 2026-11-30: bounce needs_human→ready (stale-lock FORCE_NEEDS_HUMAN, not judgment). Maker: lease on main; rebase open PR onto main; run task acceptance + ./scripts/agent-verify.sh (+ ./scripts/build-web-docs.sh when in acceptance); gh pr ready if draft; in_review on main with lock pr set. Checker: verify-all and merge. PR #82."
+        "REPLAN 2026-11-30: bounce needs_human→ready (stale-lock FORCE_NEEDS_HUMAN, not judgment). Maker: lease on main; rebase open PR onto main; run task acceptance + ./scripts/agent-verify.sh (+ ./scripts/build-web-docs.sh when in acceptance); gh pr ready if draft; in_review on main with lock pr set. Checker: verify-all and merge. PR #82.",
+        "2026-12-08: merged PR #82 (fb47062861bf9ba38dc9ceba898cd687f061d5b5). Docs-only cross-link, CI green, no unresolved threads."
       ]
     },
     {
@@ -2528,7 +2536,7 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "needs_human",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-11-15: bounce needs_human→ready (stale-lock). PR #83 — Maker: rebase onto main, acceptance + ./scripts/build-web-docs.sh + ./scripts/agent-verify.sh, in_review on main.",
@@ -2558,7 +2566,8 @@
           "at": "2026-12-06T06:01:50.844Z",
           "by": "checker",
           "note": "FORCE_NEEDS_HUMAN: lock held ~7.0h with task still in_review — REVIEW has been failing before it can bounce itself. Escalating; PR #83 left open and unmerged for manual inspection."
-        }
+        },
+        "2026-12-08: merged PR #83 (f95d87f965e344d0747bc23f0353671edcd79947). Docs-only, CI green, no unresolved threads."
       ]
     },
     {
@@ -2576,7 +2585,7 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "needs_human",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-11-15: refill actionable queue (READY_MIN); parallel steward doc cross-links.",
@@ -2600,7 +2609,8 @@
           "at": "2026-12-07T06:01:22.506Z",
           "by": "checker",
           "note": "FORCE_NEEDS_HUMAN: lock held ~6.9h with task still in_review — REVIEW kept failing to complete before it could bounce the task itself. Auto-escalated; PR #85 left open and unmerged for manual inspection."
-        }
+        },
+        "2026-12-08: merged PR #85 (5a2e21b59211f0870badef6f14ad79d5d8a80c87). Docs-only skill runbook links, CI green, no unresolved threads."
       ]
     },
     {

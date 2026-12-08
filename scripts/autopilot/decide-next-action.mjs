@@ -23,7 +23,7 @@ import { readFile, readdir, access } from "node:fs/promises";
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { classifyChangeRisk, decideMaker, decideChecker, isCiGreen } from "./dispatch-core.mjs";
+import { classifyChangeRisk, decideMaker, decideChecker, isCiGreen, withoutSkippedPrs } from "./dispatch-core.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ap = (p) => path.join(root, "docs", "autopilot", p);
@@ -190,6 +190,8 @@ if (laneArg === "maker") {
       openPRs = [];
     }
   }
+  const skipDoc = await loadJson(ap("pr-skip.json"), { skip: [] });
+  openPRs = withoutSkippedPrs(openPRs, skipDoc.skip);
   openPRs = enrichOpenPRs(openPRs);
   // NOTE: if `gh pr list` itself fails (auth expiry, rate limit, network — any
   // reason), sh() swallows the error and `raw` is "", so `openPRs` stays [].

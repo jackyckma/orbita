@@ -270,6 +270,12 @@ export function shouldEscalateStaleReview({ ageHours, staleHours = 4, reviewAtte
   return ageHours >= REVIEW_UNATTEMPTED_GRACE_HOURS;
 }
 
+/** Drop PRs the Checker cannot close (gh 403) so CLOSE_STALE does not stall the lane. */
+export function withoutSkippedPrs(prs, skipIds) {
+  const skip = new Set((skipIds ?? []).map((n) => Number(n)).filter((n) => Number.isInteger(n)));
+  return (prs ?? []).filter((pr) => !skip.has(Number(pr.number)));
+}
+
 function findOpenPrForTask(openPRs, taskId, prNumber) {
   const list = Array.isArray(openPRs) ? openPRs : [];
   if (prNumber != null) {

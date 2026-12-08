@@ -7,6 +7,7 @@ import {
   isLowRiskAutoMerge,
   REVIEW_UNATTEMPTED_GRACE_HOURS,
   shouldEscalateStaleReview,
+  withoutSkippedPrs,
 } from "./dispatch-core.mjs";
 
 const NOW = Date.parse("2026-12-07T06:01:22.506Z");
@@ -275,6 +276,14 @@ test("classifyChangeRisk matches the founder deny-list", () => {
       diff: "+++ b/packages/lane-agent-principals/src/agent-principals-sql-lint.test.ts\n+  assert.doesNotMatch(sql, /DROP TABLE/);",
     }),
     "low",
+  );
+});
+
+test("withoutSkippedPrs drops PRs the Checker cannot close", () => {
+  const prs = [{ number: 72 }, { number: 81 }, { number: "66" }];
+  assert.deepEqual(
+    withoutSkippedPrs(prs, [72, "66"]).map((p) => p.number),
+    [81],
   );
 });
 

@@ -1,0 +1,8 @@
+{
+  "_doc": "PR numbers the Checker must not queue. Use this when gh pr close returns 403 and the PR is superseded or is not an autopilot task. Do not list a PR here to dodge review of live work.",
+  "skip": [66, 72],
+  "reasons": {
+    "66": "2026-12-08: draft design note with no T-xxxx; CONFLICTING rewrite of roadmap.json E-17 notes. gh pr close returned 403. Branch kept. Not an autopilot task.",
+    "72": "2026-12-08: superseded by merged PR #75 (T-0108). Draft, verify had failed. gh pr close returned 403, so the lane must not spin on CLOSE_STALE."
+  }
+}

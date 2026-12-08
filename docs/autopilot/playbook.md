@@ -144,6 +144,9 @@ already failed review, or an unreviewed lock past the grace window). On **main**
 
 If task is `done` on main or `locks.json` points at another PR for the same
 `T-xxxx`: close this PR as superseded. Do not change backlog for the winner.
+If `gh pr close` returns 403, add the PR number to `docs/autopilot/pr-skip.json`
+(`skip` array), commit that file to main, and stop. Do not retry the same
+close on later ticks — the dispatcher drops skipped numbers before REVIEW.
 
 ### `REVIEW` (`pr`, `branch`, `autoMerge?`, `rebase?`)
 
