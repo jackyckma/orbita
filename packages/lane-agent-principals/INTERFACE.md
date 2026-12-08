@@ -64,7 +64,7 @@ A key with no `agent_principals` row is unrestricted. Founder and integrator key
 | `admin` | Admin token routes |
 | `sessions:use` | Legacy OAuth scope; retained for existing connectors |
 
-Every MCP tool declares required scopes in `packages/lane-mcp/src/tool-scopes.ts`. A test fails if a registered tool is missing from that table. `orbita_whoami` and `orbita_start_here` are open. Unbound keys skip the check. `shadow` writes `would-deny` and still runs the tool. `enforce` returns a tool error whose text starts with `scope_denied`. A non-active principal is denied in both shadow and enforce, except the two open tools.
+Every MCP tool declares required scopes in `packages/lane-mcp/src/tool-scopes.ts`. A test fails if a registered tool is missing from that table. `orbita_whoami` and `orbita_start_here` are open. Unbound keys skip the check. `shadow` writes `would-deny` and still runs the tool. `enforce` returns a tool error whose text starts with `scope_denied`. A non-active principal is denied in both shadow and enforce, except the two open tools. Transition tools (`ticket_progress` and the other stored-ticket writes) require `tickets:write:<function>` for the ticket's stored function. A bound principal's `mandate_ids` replace `ORBITA_TICKETS_KEY_MANDATES` for that key.
 
 ## Audit events (`agent-audit-event.schema.json`)
 

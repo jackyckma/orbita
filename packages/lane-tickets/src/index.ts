@@ -22,6 +22,7 @@ export { precheckEpic } from "./precheck-epic.js";
 export type { EpicPrecheckResult } from "./precheck-epic.js";
 export type { TicketsEnv } from "./config.js";
 export {
+  actorConfigWithPrincipalMandates,
   deriveTicketActor,
   type TicketActorConfig,
   type TicketAuthForActor,

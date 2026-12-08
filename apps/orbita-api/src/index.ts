@@ -98,8 +98,11 @@ import {
 import { createInboundEmailRoutes } from "./inbound-email.js";
 import { mountTicketRoutesIfEnabled } from "./tickets-mount.js";
 import {
+  authorizeAgentTool,
   externalKeysFor,
   loadPrincipalsRuntime,
+  overlayPrincipalMandates,
+  principalMandateIds,
   principalMcpFields,
 } from "./agent-principals-runtime.js";
 import { isMcpAccessLogEnabled, logMcpRequest } from "./mcp-access-log.js";
@@ -353,12 +356,30 @@ const principalsRuntime = loadPrincipalsRuntime(env.DATABASE_URL!);
 app.all("/v1/mcp", mcpAuthMiddleware, requireMcpScope("sessions:use"), async (c) => {
   const started = Date.now();
   const auth = getAuth(c);
-  const principalFields = await principalMcpFields(
+  const { mandateIds = null, ...principalFields } = await principalMcpFields(
     principalsRuntime,
     auth.clientId,
     auth.apiKey.id,
     logger,
+    async (ticketId) => {
+      if (!mcpTicketsDeps.tickets) return null;
+      const loaded = await mcpTicketsDeps.tickets.repository.get({
+        client_id: auth.clientId,
+        ticket_id: ticketId,
+      });
+      return loaded.ok ? loaded.value.ticket.function : null;
+    },
   );
+  const tickets = mcpTicketsDeps.tickets
+    ? {
+        ...mcpTicketsDeps.tickets,
+        actorConfig: overlayPrincipalMandates(
+          mcpTicketsDeps.tickets.actorConfig,
+          auth.apiKey.id,
+          mandateIds,
+        ),
+      }
+    : undefined;
   const handler = createOrbitaMcpHandler({
     clientId: auth.clientId,
     keyPrefix: auth.apiKey.keyPrefix,
@@ -376,7 +397,7 @@ app.all("/v1/mcp", mcpAuthMiddleware, requireMcpScope("sessions:use"), async (c)
     hubClientId,
     charters: charterStore,
     ticketsEnabled: mcpTicketsDeps.ticketsEnabled,
-    tickets: mcpTicketsDeps.tickets,
+    tickets,
     executorStore,
     ...principalFields,
   });
@@ -543,6 +564,45 @@ mountTicketRoutesIfEnabled(protectedApp, {
   externalAgentKeyIds: principalsRuntime.enabled
     ? (clientId) => externalKeysFor(principalsRuntime, clientId)
     : undefined,
+  principalMandateIds: principalsRuntime.enabled
+    ? (clientId, apiKeyId) =>
+        principalMandateIds(principalsRuntime, clientId, apiKeyId)
+    : undefined,
+  authorizeScope:
+    principalsRuntime.enabled && principalsRuntime.scopesMode !== "off"
+      ? async ({ clientId, apiKeyId, tool, args }) => {
+          const bound = await principalsRuntime.repo!.getPrincipalByApiKeyId(
+            clientId,
+            apiKeyId,
+          );
+          return authorizeAgentTool({
+            runtime: principalsRuntime,
+            clientId,
+            apiKeyId,
+            tool,
+            args,
+            logger,
+            bound: bound
+              ? {
+                  id: bound.id,
+                  kind: bound.kind,
+                  status: bound.status,
+                  scopes: bound.scopes,
+                  mandate_ids: bound.mandate_ids,
+                }
+              : null,
+            surface: "rest",
+            loadTicketFunction: async (ticketId) => {
+              if (!mcpTicketsDeps.tickets) return null;
+              const loaded = await mcpTicketsDeps.tickets.repository.get({
+                client_id: clientId,
+                ticket_id: ticketId,
+              });
+              return loaded.ok ? loaded.value.ticket.function : null;
+            },
+          });
+        }
+      : undefined,
 });
 
 app.route("/v1", protectedApp);

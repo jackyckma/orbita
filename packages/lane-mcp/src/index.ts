@@ -563,7 +563,11 @@ export {
 } from "./hub-tools.js";
 export type { HubChatToolSpec, HubToolDeps, HubToolResult } from "./hub-tools.js";
 export { HUB_START_HERE_KEY, buildStartHereResult } from "./start-here.js";
-export { decideToolScope, MCP_TOOL_SCOPES } from "./tool-scopes.js";
+export {
+  decideToolScope,
+  decideToolScopeForCall,
+  MCP_TOOL_SCOPES,
+} from "./tool-scopes.js";
 export type { ScopeDecision, ScopeMode, ScopePrincipal } from "./tool-scopes.js";
 
 export function createOrbitaMcpHandler(deps: OrbitaMcpDeps) {

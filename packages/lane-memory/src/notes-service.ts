@@ -257,26 +257,66 @@ export async function upsertNote(
     .where(and(eq(notes.clientId, clientId), eq(notes.id, id)))
     .limit(1);
 
+  const authorApiKeyId = input.authorApiKeyId;
   if (existing.length > 0) {
     if (embeddingLiteral) {
-      await db.client.unsafe(
-        `UPDATE notes
-         SET title = $1, body = $2, frontmatter = $3::jsonb, updated_at = now(), embedding = $4::vector
-         WHERE id = $5 AND client_id = $6`,
-        [title, body, JSON.stringify(frontmatter), embeddingLiteral, id, clientId],
-      );
+      if (authorApiKeyId !== undefined) {
+        await db.client.unsafe(
+          `UPDATE notes
+           SET title = $1, body = $2, frontmatter = $3::jsonb, updated_at = now(), embedding = $4::vector, author_api_key_id = $7
+           WHERE id = $5 AND client_id = $6`,
+          [
+            title,
+            body,
+            JSON.stringify(frontmatter),
+            embeddingLiteral,
+            id,
+            clientId,
+            authorApiKeyId,
+          ],
+        );
+      } else {
+        await db.client.unsafe(
+          `UPDATE notes
+           SET title = $1, body = $2, frontmatter = $3::jsonb, updated_at = now(), embedding = $4::vector
+           WHERE id = $5 AND client_id = $6`,
+          [title, body, JSON.stringify(frontmatter), embeddingLiteral, id, clientId],
+        );
+      }
     } else {
       await db.db
         .update(notes)
-        .set({ title, body, frontmatter, updatedAt: new Date() })
+        .set({
+          title,
+          body,
+          frontmatter,
+          updatedAt: new Date(),
+          ...(authorApiKeyId !== undefined ? { authorApiKeyId } : {}),
+        })
         .where(and(eq(notes.id, id), eq(notes.clientId, clientId)));
     }
   } else if (embeddingLiteral) {
-    await db.client.unsafe(
-      `INSERT INTO notes (id, client_id, title, body, frontmatter, embedding)
-       VALUES ($1, $2, $3, $4, $5::jsonb, $6::vector)`,
-      [id, clientId, title, body, JSON.stringify(frontmatter), embeddingLiteral],
-    );
+    if (authorApiKeyId !== undefined) {
+      await db.client.unsafe(
+        `INSERT INTO notes (id, client_id, title, body, frontmatter, embedding, author_api_key_id)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::vector, $7)`,
+        [
+          id,
+          clientId,
+          title,
+          body,
+          JSON.stringify(frontmatter),
+          embeddingLiteral,
+          authorApiKeyId,
+        ],
+      );
+    } else {
+      await db.client.unsafe(
+        `INSERT INTO notes (id, client_id, title, body, frontmatter, embedding)
+         VALUES ($1, $2, $3, $4, $5::jsonb, $6::vector)`,
+        [id, clientId, title, body, JSON.stringify(frontmatter), embeddingLiteral],
+      );
+    }
   } else {
     await db.db.insert(notes).values({
       id,
@@ -284,14 +324,8 @@ export async function upsertNote(
       title,
       body,
       frontmatter,
+      ...(authorApiKeyId !== undefined ? { authorApiKeyId } : {}),
     });
-  }
-
-  if (input.authorApiKeyId !== undefined) {
-    await db.db
-      .update(notes)
-      .set({ authorApiKeyId: input.authorApiKeyId })
-      .where(and(eq(notes.id, id), eq(notes.clientId, clientId)));
   }
 
   const note = await getNoteById(db, clientId, id);

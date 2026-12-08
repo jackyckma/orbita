@@ -1,7 +1,12 @@
 import { describe, expect, it } from "vitest";
 import { FakeTicketRepository } from "@orbita/tickets";
 import { initializeMcp, listMcpTools, minimalMcpDeps } from "./mcp-test-helpers.js";
-import { decideToolScope, mappedScopesAreValid, MCP_TOOL_SCOPES } from "./tool-scopes.js";
+import {
+  decideToolScope,
+  decideToolScopeForCall,
+  mappedScopesAreValid,
+  MCP_TOOL_SCOPES,
+} from "./tool-scopes.js";
 
 const principal = {
   status: "active",
@@ -71,6 +76,36 @@ describe("MCP tool scopes", () => {
         args: { body: "hello" },
       }).effect,
     ).toBe("allow");
+  });
+
+  it("checks ticket_progress against the stored ticket function", async () => {
+    const research = await decideToolScopeForCall({
+      mode: "enforce",
+      principal,
+      tool: "ticket_progress",
+      args: { ticket_id: "ticket-1" },
+      loadTicketFunction: async () => "research",
+    });
+    const dev = await decideToolScopeForCall({
+      mode: "enforce",
+      principal,
+      tool: "ticket_progress",
+      args: { ticket_id: "ticket-1" },
+      loadTicketFunction: async () => "dev",
+    });
+    const missing = await decideToolScopeForCall({
+      mode: "enforce",
+      principal,
+      tool: "ticket_progress",
+      args: { ticket_id: "missing" },
+      loadTicketFunction: async () => null,
+    });
+    expect(research.effect).toBe("allow");
+    expect(dev.effect).toBe("deny");
+    if (dev.effect === "deny") {
+      expect(dev.message).toContain("tickets:write:dev");
+    }
+    expect(missing.effect).toBe("allow");
   });
 
   it("requires the function-specific write scope", () => {

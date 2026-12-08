@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { deriveTicketActor } from "./derive-actor.js";
+import {
+  actorConfigWithPrincipalMandates,
+  deriveTicketActor,
+} from "./derive-actor.js";
 
 describe("deriveTicketActor", () => {
   it("treats founder keys as founder role", () => {
@@ -78,5 +81,22 @@ describe("deriveTicketActor", () => {
       },
     );
     expect(actor.role).toBe("founder");
+  });
+
+  it("replaces env mandates with the bound principal list", () => {
+    const envMandate = "11111111-1111-4111-8111-111111111111";
+    const principalMandate = "22222222-2222-4222-8222-222222222222";
+    const config = actorConfigWithPrincipalMandates(
+      {
+        founderKeyIds: new Set<string>(),
+        integratorKeyIds: new Set<string>(),
+        keyMandates: new Map([["bot", [envMandate, principalMandate]]]),
+      },
+      "bot",
+      [principalMandate],
+    );
+    const actor = deriveTicketActor({ apiKey: { id: "bot" } }, config);
+    expect(actor.role).toBe("executor");
+    expect(actor.mandate_ids).toEqual([principalMandate]);
   });
 });

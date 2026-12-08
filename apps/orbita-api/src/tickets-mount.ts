@@ -23,6 +23,16 @@ export function mountTicketRoutesIfEnabled(
     platformEnv: PlatformEnv;
     logger: Logger;
     externalAgentKeyIds?: (clientId: string) => Promise<ReadonlySet<string>>;
+    principalMandateIds?: (
+      clientId: string,
+      apiKeyId: string,
+    ) => Promise<readonly string[] | null>;
+    authorizeScope?: (input: {
+      clientId: string;
+      apiKeyId: string;
+      tool: string;
+      args: unknown;
+    }) => Promise<{ allow: true } | { allow: false; message: string }>;
   },
 ): void {
   if (!shouldMountTicketRoutes(deps.platformEnv)) {
@@ -44,6 +54,8 @@ export function mountTicketRoutesIfEnabled(
       repository,
       actorConfig,
       externalAgentKeyIds: deps.externalAgentKeyIds,
+      principalMandateIds: deps.principalMandateIds,
+      authorizeScope: deps.authorizeScope,
     }),
   );
 }

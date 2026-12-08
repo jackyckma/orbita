@@ -13,7 +13,7 @@ const TICKET_FUNCTIONS = new Set([
 type ScopeRule =
   | { kind: "open" }
   | { kind: "scope"; scope: string }
-  | { kind: "ticket-write"; from: "ticket" | "function" | "any" };
+  | { kind: "ticket-write"; from: "ticket" | "function" | "stored" };
 
 /**
  * Required scope for every MCP tool. A test fails when a registered tool
@@ -53,13 +53,24 @@ export const MCP_TOOL_SCOPES: Record<string, ScopeRule> = {
   ticket_update_charter: { kind: "scope", scope: "tickets:approve" },
   ticket_create: { kind: "ticket-write", from: "ticket" },
   ticket_propose: { kind: "ticket-write", from: "function" },
-  ticket_extend: { kind: "ticket-write", from: "any" },
-  ticket_progress: { kind: "ticket-write", from: "any" },
-  ticket_complete: { kind: "ticket-write", from: "any" },
-  ticket_block: { kind: "ticket-write", from: "any" },
-  ticket_request_decision: { kind: "ticket-write", from: "any" },
-  ticket_comment: { kind: "ticket-write", from: "any" },
+  ticket_extend: { kind: "ticket-write", from: "stored" },
+  ticket_progress: { kind: "ticket-write", from: "stored" },
+  ticket_complete: { kind: "ticket-write", from: "stored" },
+  ticket_block: { kind: "ticket-write", from: "stored" },
+  ticket_request_decision: { kind: "ticket-write", from: "stored" },
+  ticket_comment: { kind: "ticket-write", from: "stored" },
 };
+
+export function isStoredTicketWrite(tool: string): boolean {
+  const rule = MCP_TOOL_SCOPES[tool];
+  return rule?.kind === "ticket-write" && rule.from === "stored";
+}
+
+export function readTicketId(args: unknown): string | undefined {
+  if (!args || typeof args !== "object") return undefined;
+  const id = (args as Record<string, unknown>).ticket_id;
+  return typeof id === "string" && id.length > 0 ? id : undefined;
+}
 
 export type ScopeMode = "off" | "shadow" | "enforce";
 
@@ -86,27 +97,27 @@ function readFunction(args: unknown, from: "ticket" | "function"): string | unde
 }
 
 function hasTicketWrite(scopes: string[], fn: string | undefined): boolean {
-  if (fn && TICKET_FUNCTIONS.has(fn)) {
-    return scopes.includes(`tickets:write:${fn}`);
-  }
-  if (fn) return false;
-  return scopes.some((scope) => scope.startsWith("tickets:write:"));
+  if (!fn || !TICKET_FUNCTIONS.has(fn)) return false;
+  return scopes.includes(`tickets:write:${fn}`);
+}
+
+function writeFunction(rule: ScopeRule, args: unknown): string | undefined {
+  if (rule.kind !== "ticket-write") return undefined;
+  if (rule.from === "stored") return readFunction(args, "function");
+  return readFunction(args, rule.from);
 }
 
 function concreteScope(rule: ScopeRule, args: unknown): string {
   if (rule.kind === "scope") return rule.scope;
-  if (rule.kind === "ticket-write" && rule.from !== "any") {
-    const fn = readFunction(args, rule.from);
-    if (fn && TICKET_FUNCTIONS.has(fn)) return `tickets:write:${fn}`;
-  }
+  const fn = rule.kind === "ticket-write" ? writeFunction(rule, args) : undefined;
+  if (fn && TICKET_FUNCTIONS.has(fn)) return `tickets:write:${fn}`;
   return "tickets:write:<function>";
 }
 
 function holds(rule: ScopeRule, scopes: string[], args: unknown): boolean {
   if (rule.kind === "open") return true;
   if (rule.kind === "scope") return scopes.includes(rule.scope);
-  const fn = rule.from === "any" ? undefined : readFunction(args, rule.from);
-  return hasTicketWrite(scopes, fn);
+  return hasTicketWrite(scopes, writeFunction(rule, args));
 }
 
 /**
@@ -120,6 +131,8 @@ export function decideToolScope(input: {
   principal: ScopePrincipal | null;
   tool: string;
   args: unknown;
+  /** Stored-ticket write whose row could not be loaded. The tool then reports not found. */
+  unresolvedStoredTicket?: boolean;
 }): ScopeDecision {
   if (input.mode === "off" || input.principal === null) {
     return { effect: "allow" };
@@ -134,6 +147,13 @@ export function decideToolScope(input: {
       reason_code: "principal_not_active",
       message: `scope_denied: principal is ${input.principal.status}`,
     };
+  }
+  if (
+    rule?.kind === "ticket-write" &&
+    rule.from === "stored" &&
+    input.unresolvedStoredTicket
+  ) {
+    return { effect: "allow" };
   }
   if (!rule) {
     const message = `scope_denied: ${input.tool} has no scope mapping`;
@@ -164,4 +184,37 @@ export function mappedScopeLiterals(): string[] {
 
 export function mappedScopesAreValid(): boolean {
   return mappedScopeLiterals().every((scope) => isAgentScope(scope));
+}
+
+/** Resolve a stored ticket's function, then apply the exact write scope. */
+export async function decideToolScopeForCall(input: {
+  mode: ScopeMode;
+  principal: ScopePrincipal | null;
+  tool: string;
+  args: unknown;
+  loadTicketFunction?: (ticketId: string) => Promise<string | null>;
+}): Promise<ScopeDecision> {
+  let args = input.args;
+  let unresolvedStoredTicket = false;
+  if (isStoredTicketWrite(input.tool)) {
+    const ticketId = readTicketId(input.args);
+    const fn =
+      ticketId && input.loadTicketFunction
+        ? await input.loadTicketFunction(ticketId)
+        : null;
+    if (fn) {
+      const base =
+        input.args && typeof input.args === "object" ? input.args : {};
+      args = { ...base, function: fn };
+    } else {
+      unresolvedStoredTicket = true;
+    }
+  }
+  return decideToolScope({
+    mode: input.mode,
+    principal: input.principal,
+    tool: input.tool,
+    args,
+    unresolvedStoredTicket,
+  });
 }
