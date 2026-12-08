@@ -60,6 +60,12 @@ Before connecting Grok bots to untrusted web on a shared host:
 
 ---
 
+## Production env (Coolify)
+
+This doc does not set env. Flags and key-id lists live on Coolify application **`orbita-api`** (`wtbjxr5k24nsiw624qqa7vl2`): **Environment Variables → Restart**. Zeabur is retired.
+
+After the founder says yes, Claude can write the non-secret variables and restart (Coolify API). The founder still mints key secrets, stores them on the Grok Bot host, and edits the Grok Bot UI. Steps: [grok-bot-pilot-activation.md](./grok-bot-pilot-activation.md).
+
 ## When this doc is “done” vs activation
 
 Writing or reading this doc does **not** change production. Flipping `ORBITA_TICKETS_ENABLED`, binding mandates, and setting `ORBITA_AGENT_SCOPES_MODE` remain founder actions under [grok-bot-pilot-activation.md](./grok-bot-pilot-activation.md) and [D-005 / D-006](../autopilot/decisions.json).

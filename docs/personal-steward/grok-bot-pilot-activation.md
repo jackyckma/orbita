@@ -1,6 +1,15 @@
 # Grok Bot pilot — founder activation checklist
 
-Manual steps for turning on the **tickets lane** and connecting **external Grok executors** to the personal hub (`client_id: personal-jacky`). The Autopilot Maker/Checker loop **does not** flip production flags, set Zeabur env, mint keys, or call production on your behalf.
+Manual steps for turning on the **tickets lane** and connecting **external Grok executors** to the personal hub (`client_id: personal-jacky`). The Autopilot Maker/Checker loop **does not** flip production flags, set Coolify env, mint keys, or call production on your behalf.
+
+Production API is Coolify application **`orbita-api`** (`wtbjxr5k24nsiw624qqa7vl2`) at `https://api.get-orbita.com`. Zeabur is retired. Env changes are **Coolify → the application → Environment Variables → Restart**. Do not restore Zeabur.
+
+**Who does what**
+
+| Who | After the founder says yes | Founder must do |
+|-----|----------------------------|-----------------|
+| Claude (Coolify API) | Set **non-secret** variables below and restart the application. Needs `COOLIFY_BASE_URL` plus vault `coolify_api` or `COOLIFY_TOKEN` on the operator side. Does not invent key ids. | — |
+| Founder | — | Say yes (D-005 / D-006). Mint API keys (the secret is shown once). Put each bot secret in the Grok Bot host, not in git and not in Coolify. Paste the bot system prompt in the Grok Bot UI. Supply the key **ids** Claude will write. |
 
 **Decisions (read before flipping anything):**
 
@@ -10,7 +19,7 @@ Manual steps for turning on the **tickets lane** and connecting **external Grok 
 **Related runbooks:**
 
 - [Shared-computer trust domain](./shared-computer-trust.md) — union-of-keys model for multiple Grok bots on one VM
-- [Agent principals activation (D-006)](./agent-principals-activation.md) — founder Zeabur steps for principals and `ORBITA_AGENT_SCOPES_MODE`
+- [Agent principals activation (D-006)](./agent-principals-activation.md) — Coolify steps for principals and `ORBITA_AGENT_SCOPES_MODE`
 - [Mandate seed script](./tickets-grok-mandate-seed.md) — `scripts/tickets-seed-grok-mandates.sh`
 - [Bot-loop smoke (tier A)](./tickets-bot-loop-smoke.md) — `scripts/tickets-bot-loop-smoke.sh`
 - [Ticket executors (public)](../../site/ticket-executors.md) — MCP daily loop and never-do list
@@ -19,7 +28,7 @@ Manual steps for turning on the **tickets lane** and connecting **external Grok 
 
 ## PRE-FLIGHT (repo + CI, no production)
 
-Complete these on **main** before any Zeabur change. All are reversible by staying on the current deploy.
+Complete these on **main** before any Coolify change. All are reversible by staying on the current deploy.
 
 | # | Check | How |
 |---|--------|-----|
@@ -42,7 +51,7 @@ When the flag is **on** (`1`): on API **startup**, `runMigrations` applies `apps
 
 ### Step 1 — Prove optional DDL on a scratch database (twice)
 
-Use a disposable Postgres (local Docker or Zeabur scratch instance), **not** production first.
+Use a disposable Postgres (local Docker), **not** production first.
 
 1. Point `DATABASE_URL` at the scratch DB.
 2. Run migrations with tickets **off**, then **on**, then **on** again (idempotent re-apply):
@@ -71,18 +80,22 @@ ORBITA_TICKETS_ENABLED=1 node -e "
 
 3. Confirm ticket tables exist (`\dt` in `psql`) and the API process exits cleanly.
 
-### Step 2 — Set Zeabur env (production API service)
+### Step 2 — Set Coolify env (production API)
 
-On service `orbita-api` (production: `https://api.get-orbita.com`):
+Application **`orbita-api`**, UUID `wtbjxr5k24nsiw624qqa7vl2`. **Coolify → Environment Variables → Restart** (or the Coolify API restart after the founder says yes).
 
-| Variable | Value | Notes |
-|----------|--------|--------|
-| `ORBITA_TICKETS_ENABLED` | `1` | Founder-only flip per D-005 |
-| `ORBITA_TICKETS_FOUNDER_KEY_IDS` | comma-separated API key **ids** | Your hub founder key(s) |
-| `ORBITA_TICKETS_INTEGRATOR_KEY_IDS` | comma-separated ids | Claude hub / integrator keys |
-| `ORBITA_TICKETS_KEY_MANDATES` | JSON map `key_id → [mandate_uuid, …]` | Set **after** mandates exist (POST-ACTIVATION) |
+These values are not secrets. **Claude can set them after the founder says yes** and has supplied the key ids. Claude does not mint keys and does not guess ids.
 
-Redeploy or restart so migrations run once at boot. Watch deploy logs for `optional tickets migrations applied`.
+| Variable | Value | Who |
+|----------|--------|-----|
+| `ORBITA_TICKETS_ENABLED` | `1` | Claude after D-005 yes |
+| `ORBITA_TICKETS_FOUNDER_KEY_IDS` | comma-separated API key **ids** | Claude writes the ids the founder copied from Admin |
+| `ORBITA_TICKETS_INTEGRATOR_KEY_IDS` | comma-separated ids | same |
+| `ORBITA_TICKETS_KEY_MANDATES` | JSON map `key_id → [mandate_uuid, …]` | Claude, **after** mandates exist (POST-ACTIVATION) and the founder confirms the map |
+
+Restart so migrations run once at boot. Watch deploy logs for `optional tickets migrations applied`.
+
+**Founder must still:** mint the keys in Admin (secret shown once), store each secret on the Grok Bot host, and confirm the id → mandate map before Claude writes `ORBITA_TICKETS_KEY_MANDATES`.
 
 ### Step 3 — Smoke `POST /v1/tickets` (founder key)
 
@@ -101,7 +114,7 @@ Expect HTTP **200** and JSON (empty list is fine). HTTP **404** means tickets ar
 
 ### Rollback (D-005)
 
-1. Set `ORBITA_TICKETS_ENABLED=0` on Zeabur and restart.
+1. Set `ORBITA_TICKETS_ENABLED=0` in Coolify (Claude can do this after the founder says yes) and restart.
 2. Routes and MCP `ticket_*` tools disappear; **existing ticket rows remain** in Postgres (additive DDL is not auto-removed).
 3. Re-open [D-005](../autopilot/decisions.json) if you need a formal decision record.
 
@@ -184,7 +197,7 @@ Paste the same rules into the Grok system prompt for redundancy.
 
 ### When to set `ORBITA_AGENT_SCOPES_MODE=enforce` (founder-only)
 
-Per **D-006**, only the founder switches production mode from `shadow` to `enforce`.
+Per **D-006**, only the founder decides to switch production from `shadow` to `enforce`. The value is not a secret: after that yes, Claude can set `ORBITA_AGENT_SCOPES_MODE` in Coolify and restart. Claude does not choose `enforce` on its own.
 
 Recommended sequence:
 
@@ -221,7 +234,7 @@ Integrator keys cannot activate mandates (expect `ROLE_REQUIRED` if attempted).
 
 ### 3. Bind bot keys and restart
 
-Update `ORBITA_TICKETS_KEY_MANDATES` on Zeabur; restart API.
+Update `ORBITA_TICKETS_KEY_MANDATES` in Coolify (Claude, after the founder confirms the map); restart the application.
 
 ### 4. Verify `orbita_whoami` from each bot key
 
@@ -244,7 +257,7 @@ Only after this passes should the bot receive untrusted web access.
 ```text
 [ ] PRE-FLIGHT: T-0100, e2e-tier-a + ORBITA_TICKETS_ENABLED=1, T-0103 smoke
 [ ] D-005: scratch DDL ×2 OK
-[ ] D-005: Zeabur ORBITA_TICKETS_ENABLED=1 + role key id lists
+[ ] D-005: founder says yes; Claude sets Coolify ORBITA_TICKETS_ENABLED=1 + the key-id lists the founder supplied
 [ ] D-005: founder smoke POST /v1/tickets
 [ ] D-006: trust-domain review documented for shared Grok computer
 [ ] D-006: one key per bot + expiry; mandates bound via ORBITA_TICKETS_KEY_MANDATES

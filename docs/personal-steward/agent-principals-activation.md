@@ -2,7 +2,16 @@
 
 Step-by-step runbook for turning on **E-17 agent principals** in production: optional DDL, admin principals for Grok bots, and a safe **`shadow` → `enforce`** rollout under [D-006](../autopilot/decisions.json).
 
-The Autopilot Maker/Checker loop **does not** set Zeabur env, mint API keys, create principals in prod, or flip `ORBITA_AGENT_SCOPES_MODE`.
+The Autopilot Maker/Checker loop **does not** set Coolify env, mint API keys, create principals in prod, or flip `ORBITA_AGENT_SCOPES_MODE`.
+
+Production API is Coolify application **`orbita-api`** (`wtbjxr5k24nsiw624qqa7vl2`). Zeabur is retired. Env changes are **Coolify → Environment Variables → Restart**. Do not restore Zeabur.
+
+**Who does what**
+
+| Who | After the founder says yes | Founder must do |
+|-----|----------------------------|-----------------|
+| Claude (Coolify API) | Set the non-secret flags below and restart. Needs `COOLIFY_BASE_URL` plus vault `coolify_api` or `COOLIFY_TOKEN`. Does not choose `enforce` and does not invent key ids. | — |
+| Founder | — | Say yes (D-006). Mint one API key per bot (secret shown once) and store it on the Grok Bot host. Create principals in Admin or confirm the JSON Claude will POST. Paste the bot system prompt in the Grok Bot UI. |
 
 **Related:**
 
@@ -15,7 +24,7 @@ The Autopilot Maker/Checker loop **does not** set Zeabur env, mint API keys, cre
 
 ## PRE-FLIGHT (repo + local verify, no production)
 
-Complete on **main** before Zeabur changes. Reversible by leaving flags off.
+Complete on **main** before Coolify changes. Reversible by leaving flags off.
 
 | # | Check | How |
 |---|--------|-----|
@@ -43,7 +52,7 @@ If the server reports principals **off**, the script exits **0** with a skip mes
 
 ## Step 1 — Enable principals DDL (`ORBITA_AGENT_PRINCIPALS_ENABLED`)
 
-**Founder-only** on production API service (`https://api.get-orbita.com`).
+The **decision** is founder-only. The two values are not secrets: after the founder says yes to shadow, Claude can write them in Coolify and restart, or the founder can type them in **Coolify → Environment Variables → Restart**.
 
 | Variable | Value | Notes |
 |----------|--------|--------|
@@ -52,13 +61,13 @@ If the server reports principals **off**, the script exits **0** with a skip mes
 
 ### Scratch database (recommended before prod)
 
-1. Point `DATABASE_URL` at disposable Postgres (Docker or Zeabur scratch).
+1. Point `DATABASE_URL` at disposable Postgres (local Docker).
 2. Build API; run migrations with flag **off**, then **on**, then **on** again (idempotent `IF NOT EXISTS`).
 3. Confirm `agent_principals` / `agent_audit` exist; process exits cleanly twice.
 
 ### Production flip
 
-1. Set `ORBITA_AGENT_PRINCIPALS_ENABLED=1` and `ORBITA_AGENT_SCOPES_MODE=shadow` on Zeabur.
+1. After the founder says yes to shadow (not enforce), Claude sets `ORBITA_AGENT_PRINCIPALS_ENABLED=1` and `ORBITA_AGENT_SCOPES_MODE=shadow` in Coolify and restarts. The founder can set the same two values in the Coolify UI instead.
 2. Redeploy; watch logs for optional agent-principals migrations applied.
 3. `GET /v1/health` — confirm feature reports enabled (field name may vary; see verify script).
 4. Run `./scripts/agent-principals-verify-local.sh` against prod **only** from a machine with `ORBITA_ADMIN_TOKEN` in env (never commit or paste tokens).
@@ -158,7 +167,7 @@ Prerequisites:
 
 Sequence:
 
-1. Set `ORBITA_AGENT_SCOPES_MODE=enforce` on Zeabur; restart API.
+1. After the founder signs D-006, Claude sets `ORBITA_AGENT_SCOPES_MODE=enforce` in Coolify and restarts. Claude does not pick enforce by itself.
 2. Re-smoke each bot key — expect **403** / `scope_denied` on forbidden tools; allowed ticket paths succeed.
 3. Record decision on [D-006](../autopilot/decisions.json) (option **A**: shadow then enforce).
 
@@ -170,7 +179,7 @@ Sequence:
 
 ```text
 [ ] PRE-FLIGHT: T-0107 tests, T-0108 DDL on scratch ×2, DRY_RUN verify script
-[ ] Step 1: Zeabur ORBITA_AGENT_PRINCIPALS_ENABLED=1 + ORBITA_AGENT_SCOPES_MODE=shadow
+[ ] Step 1: founder says yes; Claude sets Coolify ORBITA_AGENT_PRINCIPALS_ENABLED=1 + ORBITA_AGENT_SCOPES_MODE=shadow
 [ ] Step 1: health + agent-principals-verify-local (admin list JSON OK)
 [ ] Step 2: one key per bot + POST external-agent principal (no secrets in repo)
 [ ] Step 2: orbita_whoami from each executor key

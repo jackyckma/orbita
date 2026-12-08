@@ -58,6 +58,6 @@ See D-006 in `docs/autopilot/decisions.json` for `ORBITA_AGENT_SCOPES_MODE` (sha
 
 ## What this script does not do
 
-- Does not set Zeabur env or flip `ORBITA_TICKETS_ENABLED`.
+- Does not set Coolify env or flip `ORBITA_TICKETS_ENABLED`.
 - Does not create epics, tasks, or decisions.
 - Does not store secrets in git.
