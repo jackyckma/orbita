@@ -261,6 +261,13 @@ test("classifyChangeRisk matches the founder deny-list", () => {
     "low",
   );
   assert.equal(classifyChangeRisk({ paths: ["packages/lane-auth/src/middleware/auth.ts"] }), "high");
+  assert.equal(classifyChangeRisk({ paths: ["apps/orbita-api/src/index.ts"] }), "high");
+  assert.equal(classifyChangeRisk({ paths: ["packages/lane-admin/src/routes.ts"] }), "high");
+  assert.equal(classifyChangeRisk({ paths: ["packages/lane-admin/src/middleware.ts"] }), "high");
+  assert.equal(
+    classifyChangeRisk({ paths: ["apps/orbita-api/migrations/drop-old.sql"], diff: "" }),
+    null,
+  );
   assert.equal(classifyChangeRisk({ paths: [".env.example"] }), "high");
   assert.equal(classifyChangeRisk({ paths: ["packages/lane-credentials/src/service.ts"] }), "high");
   assert.equal(
@@ -299,4 +306,5 @@ test("isCiGreen requires verify and e2e-tier-a success", () => {
   );
   assert.equal(isCiGreen(null), false);
   assert.equal(isLowRiskAutoMerge({ risk: "low", ciGreen: true, unresolvedThreads: null }), false);
+  assert.equal(isLowRiskAutoMerge({ risk: null, ciGreen: true, unresolvedThreads: 0 }), false);
 });

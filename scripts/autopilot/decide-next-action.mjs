@@ -93,10 +93,14 @@ function enrichOpenPRs(prs) {
       }
     }
     let diff = "";
-    if (paths.some((p) => p.endsWith(".sql"))) {
-      diff = sh(`gh pr diff ${pr.number}`);
+    const needsSqlDiff = paths.some((p) => p.endsWith(".sql"));
+    if (needsSqlDiff) diff = sh(`gh pr diff ${pr.number}`);
+    // Missing file list, or a SQL PR whose diff did not come back: leave risk
+    // unset so auto-merge cannot treat a destructive migration as low.
+    if (paths.length > 0 && !(needsSqlDiff && !diff.trim())) {
+      const risk = classifyChangeRisk({ paths, diff });
+      if (risk) next.risk = risk;
     }
-    if (paths.length > 0 || diff) next.risk = classifyChangeRisk({ paths, diff });
 
     const threadsRaw = sh(
       `gh api graphql -f query='${query}' -f o='${owner}' -f r='${repo}' -F n=${pr.number}`,

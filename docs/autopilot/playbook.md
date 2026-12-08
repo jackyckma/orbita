@@ -124,8 +124,13 @@ A change is **not** low risk when the diff does any of these:
 Everything else is low risk: docs, tests, internal code, and additive
 migrations (`CREATE … IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS` only).
 The dispatcher sets `risk` from paths plus added lines of `*.sql` files.
-If `autoMerge` is false but you can see the diff is low risk, CI is green,
-and unresolved threads are 0, treat it as auto-merge anyway.
+A path that misses the list is **not** proof of low risk: before any merge,
+read the diff against the deny-list above. Auth mounted from
+`apps/orbita-api/src/index.ts` or `packages/lane-admin` counts. If the file
+list or a `*.sql` diff failed to load, `risk` is unset — do not auto-merge.
+If `autoMerge` is false only because that data was missing, and you have now
+read the diff, CI on **this** head is green, and unresolved threads are 0,
+you may merge. A deny-list hit means `needs_human` even when `autoMerge` is true.
 
 ### `FORCE_NEEDS_HUMAN` (payload: `taskId`, `pr`, `ageHours`, `reason`)
 
@@ -159,8 +164,8 @@ You did not author this PR.
    is low risk (list above), GitHub checks `verify` and `e2e-tier-a` are
    SUCCESS, and unresolved review threads are 0 (Codex bot threads count).
    Then:
-   - Do **not** run local `verify-all`. CI already ran those jobs.
-   - A `gh pr comment` 403 must not stop the merge. Skip the comment.
+   - Do **not** run local `verify-all` when CI for the head you are about to
+     merge is already green. A `gh pr comment` 403 must not stop the merge.
    - If `rebase` is true, or `mergeable` is `CONFLICTING`, or
      `mergeStateStatus` is `DIRTY` or `UNKNOWN`: `gh pr view <n> --json mergeable,mergeStateStatus`
      once. If it is still conflicting, check out the PR branch,
@@ -169,6 +174,13 @@ You did not author this PR.
      If you cannot resolve without changing behavior, on main clear the lock,
      set the task `ready`, increment `retries`, and stop. Do **not**
      `FORCE_NEEDS_HUMAN` a low-risk PR.
+   - After any push that changes the PR head, the previous green CI does **not**
+     count. `gh pr checks <n>` (or `gh pr view <n> --json statusCheckRollup,headRefOid`)
+     and merge only when `verify` and `e2e-tier-a` are SUCCESS on **that** head.
+     If they are still running, stop this tick without merging and without
+     escalating — the next tick reads the new result. If they fail, bounce
+     (step 5). Do not use `gh pr merge` on a head whose checks you have not
+     seen, and do not pass `--auto` as a substitute for reading those two jobs.
    - `gh pr ready` if it is a draft, then `gh pr merge --merge --delete-branch`.
    - On main: task `done`, clear the lock, push. Close duplicate `T-xxxx` PRs.
 4. **Not low risk** (the deny-list above), even if CI is green: do not merge.

@@ -167,6 +167,9 @@ const HIGH_RISK_PATH = [
   /(^|\/)auth\.ts$/,
   /auth-fail/,
   /permission/i,
+  // Auth is mounted here even though the filenames do not say "auth".
+  /(^|\/)apps\/orbita-api\/src\/index\.ts$/,
+  /(^|\/)lane-admin\/src\/(?:routes|middleware|device-routes)\.ts$/,
 ];
 
 const DESTRUCTIVE_SQL = /\b(?:DROP\s+(?:TABLE|COLUMN|INDEX|SCHEMA|DATABASE)|TRUNCATE\s+|DELETE\s+FROM)\b/i;
@@ -178,12 +181,15 @@ const DESTRUCTIVE_SQL = /\b(?:DROP\s+(?:TABLE|COLUMN|INDEX|SCHEMA|DATABASE)|TRUN
  * repos/resources. Docs, tests, internal code, and additive migrations are
  * low risk. `diff` is only consulted for added lines of `*.sql` files so a
  * test that mentions DROP as a forbidden pattern does not flip the result.
+ * A `*.sql` path with no diff is unassessed (`null`) — an empty patch is not
+ * evidence that the migration is additive.
  *
  * @param {{ paths?: string[], diff?: string }} change
- * @returns {"low"|"high"}
+ * @returns {"low"|"high"|null}
  */
 export function classifyChangeRisk({ paths = [], diff = "" } = {}) {
   if (paths.some((p) => HIGH_RISK_PATH.some((re) => re.test(String(p))))) return "high";
+  if (paths.some((p) => String(p).endsWith(".sql")) && !String(diff).trim()) return null;
   if (sqlDiffIsDestructive(diff)) return "high";
   return "low";
 }
@@ -498,7 +504,9 @@ export function decideChecker(state) {
         autoMerge,
         rebase: autoMerge && needsBranchUpdate(pr),
         reason: autoMerge
-          ? "low-risk, CI-green, no unresolved review threads — update the branch if needed and merge; do not escalate"
+          ? needsBranchUpdate(pr)
+            ? "low-risk, CI-green, no unresolved threads — update the branch, then merge only after verify and e2e-tier-a are SUCCESS on the new head; do not escalate"
+            : "low-risk, CI-green, no unresolved review threads — merge this head; do not escalate"
           : "open autopilot PR awaiting review",
       };
     }
