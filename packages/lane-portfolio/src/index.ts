@@ -78,6 +78,33 @@ export {
 export { parseHubReportFromNoteBody } from "./parse-report.js";
 
 export {
+  applyExecutorPatch,
+  getExecutor,
+  listExecutors,
+  mergeExecutors,
+  parseExecutorRecord,
+  seedExecutors,
+  DISPATCH_MODES,
+  EXECUTOR_CAPABILITIES,
+  EXECUTOR_CAPACITIES,
+  EXECUTOR_COST_MODELS,
+  EXECUTOR_STATUSES,
+  EXECUTOR_TRUST,
+} from "./executors.js";
+export type {
+  DispatchMode,
+  ExecutorCapability,
+  ExecutorCapacity,
+  ExecutorCostModel,
+  ExecutorPatch,
+  ExecutorRecord,
+  ExecutorRevision,
+  ExecutorStatus,
+  ExecutorStore,
+  ExecutorTrust,
+} from "./executors.js";
+
+export {
   buildPortfolioBrief,
   compactPortfolioBrief,
   COMPACT_SECTION_CHAR_LIMIT,

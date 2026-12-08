@@ -15,6 +15,7 @@ import { strictToolInputSchema } from "./strict-tool-schema.js";
 import { registerTicketMcpTools, type TicketMcpDeps } from "./tickets-mcp.js";
 import { buildTicketsWhoamiExtension } from "./whoami-tickets.js";
 import type { TicketActorConfig, TicketRepository } from "@orbita/tickets";
+import type { ExecutorStore } from "@orbita/portfolio";
 
 export type OrbitaMcpDeps = {
   clientId: string;
@@ -33,6 +34,7 @@ export type OrbitaMcpDeps = {
     repository: TicketRepository;
     actorConfig: TicketActorConfig;
   };
+  executorStore?: ExecutorStore;
 };
 
 function textResult(payload: unknown) {
@@ -55,6 +57,7 @@ function registerOrbitaTools(
     credentialsDb,
     secretsKey,
     listTools: otherTools,
+    executorStore: deps.executorStore,
   };
   const hub = (name: string, args?: unknown) =>
     executeHubTool(name, args ?? {}, hubDeps).then(toMcpToolResult);
@@ -312,6 +315,35 @@ function registerOrbitaTools(
       }),
     },
     async (args) => hub("github_list_pull_requests", args),
+  );
+
+  server.registerTool(
+    "executor_list",
+    {
+      title: "List executors",
+      description:
+        "List this client's executor capability table (git seed plus hub updates). Pull executors poll on their cadence and exit when ticket_list is empty. Push executors are started by how_to_push.",
+      inputSchema: z.object({
+        status: z.enum(["active", "planned", "disabled"]).optional(),
+        capability: z
+          .enum(["code", "docs", "research", "browse", "content", "ops"])
+          .optional(),
+      }),
+    },
+    async (args) => hub("executor_list", args),
+  );
+
+  server.registerTool(
+    "executor_get",
+    {
+      title: "Get executor",
+      description:
+        "Read one executor by id, including hub update history (before/after for each changed field, same shape as a charter change).",
+      inputSchema: z.object({
+        id: z.string().min(1),
+      }),
+    },
+    async (args) => hub("executor_get", args),
   );
 
   if (ticketsOn) {

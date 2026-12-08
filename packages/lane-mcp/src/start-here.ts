@@ -6,6 +6,7 @@ export const DEFAULT_START_HERE = [
   "Until then: Orbita is this tenant's external memory and notes. Read with memory_get and note_search before answering about past work.",
   "Non-Claude apps append decisions to memory key hub/inbox (read it, then append; do not replace the whole entry). A Claude hub session reads hub/inbox and executes those decisions.",
   "portfolio_brief defaults to detail=compact (latest in-period report per edge, trimmed sections, staleness, and a sha-chain summary). Pass detail=full only when drilling into a single project; full includes every report body and can be hundreds of thousands of characters.",
+  "Executors find work with ticket_list for the mandates on this key (see orbita_whoami). If that list is empty, exit immediately. executor_list and executor_get show who does the work: pull executors poll on their cadence; push executors are started by how_to_push. Do not wait for work.",
   "Do not invent personal history.",
 ].join(" ");
 

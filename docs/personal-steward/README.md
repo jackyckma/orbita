@@ -69,7 +69,7 @@ Same Orbita deployment; isolated by `client_id`.
 | Phase | Deliverable |
 |-------|-------------|
 | PA0 | Manual REST + connector docs ✅ |
-| PA1 MCP | ✅ `/v1/mcp` (**17 tools**, including `orbita_start_here` — see [connectors-claude.md](connectors-claude.md#c--claude-mcp-pa1--pa15-) and [multi-ai-access.md](multi-ai-access.md)) |
+| PA1 MCP | ✅ `/v1/mcp` (**19 tools**, including `orbita_start_here` and `executor_list` / `executor_get` — see [connectors-claude.md](connectors-claude.md#c--claude-mcp-pa1--pa15-) and [multi-ai-access.md](multi-ai-access.md)) |
 | PA1.5 MCP OAuth | ✅ Claude Custom Connector (OAuth + DCR) |
 | PA2 | Ingest harness (chat export, git hook) |
 | W34 | Pre-inject relevant notes on steward turns | ✅ harness runs |

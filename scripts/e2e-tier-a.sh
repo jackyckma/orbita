@@ -79,7 +79,12 @@ pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/agent-princip
 pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/agent-principals-pg-repository.test.ts
 unset ORBITA_AGENT_PRINCIPALS_ENABLED
 
+echo "==> executor registry round-trip (init.sql twice + hub history)"
+pnpm exec vitest run --config tests/e2e/vitest.config.ts tests/e2e/executor-registry.test.ts
+
 echo "==> tickets bot-loop smoke (REST executor day)"
-bash scripts/tickets-bot-loop-smoke.sh
+# The tier-A API is still bound to $PORT. The smoke script defaults to 3100
+# only when PORT is unset; pass 3100 so it does not attach to the flag-off API.
+PORT=3100 bash scripts/tickets-bot-loop-smoke.sh
 
 echo "==> tier A E2E OK"

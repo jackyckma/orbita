@@ -27,6 +27,14 @@ import {
   buildStartHereResult,
   type StartHereToolBrief,
 } from "./start-here.js";
+import {
+  applyExecutorPatch,
+  EXECUTOR_CAPABILITIES,
+  EXECUTOR_STATUSES,
+  getExecutor,
+  listExecutors,
+  type ExecutorStore,
+} from "@orbita/portfolio";
 
 export type HubToolDeps = {
   clientId: string;
@@ -36,6 +44,10 @@ export type HubToolDeps = {
   secretsKey: string;
   /** Other tools listed by orbita_start_here. Defaults to the chat catalog. */
   listTools?: () => StartHereToolBrief[];
+  /** Seed plus Postgres overrides. Missing store serves the git seed only. */
+  executorStore?: ExecutorStore;
+  /** Orbita Chat sets this. MCP leaves it unset so executor_update stays hub-only. */
+  allowExecutorUpdate?: boolean;
 };
 
 export type HubToolResult = {
@@ -89,6 +101,10 @@ function reqUuid(args: Record<string, unknown>, key: string): string | HubToolRe
 
 function isFail(value: string | HubToolResult): value is HubToolResult {
   return typeof value !== "string";
+}
+
+function isToolResult(value: unknown): value is HubToolResult {
+  return typeof value === "object" && value !== null && "isError" in value;
 }
 
 export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
@@ -270,6 +286,50 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
         reason: { type: "string" },
       },
       required: ["lane", "reason"],
+    },
+  },
+  {
+    name: "executor_list",
+    description:
+      "List this client's executor capability table (git seed plus hub updates). Pull executors poll on their cadence and exit when ticket_list is empty. Push executors are started by how_to_push.",
+    parameters: {
+      type: "object",
+      properties: {
+        status: {
+          type: "string",
+          enum: ["active", "planned", "disabled"],
+        },
+        capability: {
+          type: "string",
+          enum: ["code", "docs", "research", "browse", "content", "ops"],
+        },
+      },
+    },
+  },
+  {
+    name: "executor_get",
+    description:
+      "Read one executor by id, including hub update history (before/after for each changed field, same shape as a charter change).",
+    parameters: {
+      type: "object",
+      properties: { id: { type: "string" } },
+      required: ["id"],
+    },
+  },
+  {
+    name: "executor_update",
+    description:
+      "Hub-only. Patch one seeded executor and append a before/after revision. Not registered on MCP.",
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        patch: {
+          type: "object",
+          description: "Fields to change. id cannot change.",
+        },
+      },
+      required: ["id", "patch"],
     },
   },
 ];
@@ -529,6 +589,12 @@ export async function executeHubTool(
         if (!result.ok) return fail(result.message);
         return ok({ pull_requests: result.pull_requests });
       }
+      case "executor_list":
+        return listExecutorsForHub(deps, input);
+      case "executor_get":
+        return getExecutorForHub(deps, input);
+      case "executor_update":
+        return updateExecutorForHub(deps, input);
       default:
         return fail(`Unknown tool: ${name}`);
     }
@@ -536,6 +602,73 @@ export async function executeHubTool(
     const message = error instanceof Error ? error.message : "tool failed";
     return fail(message);
   }
+}
+
+function enumFilter<T extends string>(
+  value: unknown,
+  allowed: readonly T[],
+  label: string,
+): T | undefined | HubToolResult {
+  if (value === undefined) return undefined;
+  if (typeof value === "string" && (allowed as readonly string[]).includes(value)) {
+    return value as T;
+  }
+  return fail(`${label} must be ${allowed.join(", ")}`);
+}
+
+async function storedExecutors(deps: HubToolDeps) {
+  if (!deps.executorStore) return [];
+  return deps.executorStore.listRecords(deps.clientId);
+}
+
+async function listExecutorsForHub(
+  deps: HubToolDeps,
+  input: Record<string, unknown>,
+): Promise<HubToolResult> {
+  const status = enumFilter(input.status, EXECUTOR_STATUSES, "status");
+  if (isToolResult(status)) return status;
+  const capability = enumFilter(input.capability, EXECUTOR_CAPABILITIES, "capability");
+  if (isToolResult(capability)) return capability;
+  const executors = listExecutors(deps.clientId, await storedExecutors(deps), {
+    status,
+    capability,
+  });
+  return ok({ executors });
+}
+
+async function getExecutorForHub(
+  deps: HubToolDeps,
+  input: Record<string, unknown>,
+): Promise<HubToolResult> {
+  const id = reqString(input, "id");
+  if (isFail(id)) return id;
+  const executor = getExecutor(deps.clientId, id, await storedExecutors(deps));
+  if (!executor) return fail(`Executor not found: ${id}`);
+  const history = deps.executorStore
+    ? await deps.executorStore.history(deps.clientId, id)
+    : [];
+  return ok({ executor, history });
+}
+
+async function updateExecutorForHub(
+  deps: HubToolDeps,
+  input: Record<string, unknown>,
+): Promise<HubToolResult> {
+  if (!deps.allowExecutorUpdate) return fail("executor_update is hub-only");
+  if (!deps.executorStore) return fail("executor updates are not persisted on this server");
+  const id = reqString(input, "id");
+  if (isFail(id)) return id;
+  const current = getExecutor(deps.clientId, id, await deps.executorStore.listRecords(deps.clientId));
+  if (!current) return fail(`Executor not found: ${id}`);
+  const applied = applyExecutorPatch(current, input.patch);
+  if (!applied.ok) return fail(applied.message);
+  const revision = await deps.executorStore.save(deps.clientId, applied.executor, {
+    executor_id: id,
+    before: applied.before,
+    after: applied.after,
+    actor: "hub",
+  });
+  return ok({ executor: applied.executor, revision });
 }
 
 /** Tool definitions whose execute() calls executeHubTool. */
