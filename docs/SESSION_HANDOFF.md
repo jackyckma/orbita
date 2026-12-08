@@ -37,7 +37,7 @@ Cron harness tick no longer wedges after one failed slot: `next_run_at` advances
 | Item | Value |
 |------|--------|
 | Branch | `cursor/portfolio-brief-compact-mode-for-chat-clients-f251` |
-| Commit | `296875120902ab202c717a8f3515d70d97b92a98` |
+| Commit | `504b2576f7bed2d324dac20ef2a8e4ac7f830596` |
 | Prod API | https://api.get-orbita.com — **`0.0.1-w35`** |
 | Marketing site | https://get-orbita.com |
 | Autopilot | Maker/Checker twice daily — see `docs/autopilot/` |
