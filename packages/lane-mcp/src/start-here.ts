@@ -5,6 +5,7 @@ export const DEFAULT_START_HERE = [
   'Write one with memory_put (key "hub/start-here") so every later session starts from the same briefing.',
   "Until then: Orbita is this tenant's external memory and notes. Read with memory_get and note_search before answering about past work.",
   "Non-Claude apps append decisions to memory key hub/inbox (read it, then append; do not replace the whole entry). A Claude hub session reads hub/inbox and executes those decisions.",
+  "portfolio_brief defaults to detail=compact (latest in-period report per edge, trimmed sections, staleness, and a sha-chain summary). Pass detail=full only when drilling into a single project; full includes every report body and can be hundreds of thousands of characters.",
   "Do not invent personal history.",
 ].join(" ");
 

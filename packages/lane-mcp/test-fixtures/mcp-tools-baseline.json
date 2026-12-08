@@ -279,6 +279,11 @@
           "project": {
             "type": "string",
             "description": "Optional project slug filter (enabled registry projects only)"
+          },
+          "detail": {
+            "type": "string",
+            "enum": ["compact", "full"],
+            "description": "compact (default) or full. full is for drilling into one project and is much larger."
           }
         },
         "required": [

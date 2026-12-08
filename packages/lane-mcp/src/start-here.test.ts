@@ -52,6 +52,8 @@ describe("buildStartHereResult", () => {
     expect(result.content).toBe(DEFAULT_START_HERE);
     expect(result.content).toContain("hub/inbox");
     expect(result.content).toContain("hub/start-here");
+    expect(result.content).toContain("detail=compact");
+    expect(result.content).toContain("detail=full");
     expect(result.tools).toEqual([
       { name: "memory_put", description: "Write memory" },
     ]);

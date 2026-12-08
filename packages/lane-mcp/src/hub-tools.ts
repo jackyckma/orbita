@@ -12,7 +12,10 @@ import {
   upsertMemory,
   upsertNote,
 } from "@orbita/memory";
-import { portfolioBrief } from "./portfolio-brief.js";
+import {
+  PORTFOLIO_BRIEF_TOOL_DESCRIPTION,
+  portfolioBrief,
+} from "./portfolio-brief.js";
 import {
   executeGithubGetFile,
   executeGithubListCommits,
@@ -97,14 +100,19 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
   },
   {
     name: "portfolio_brief",
-    description:
-      "Structured portfolio hub brief: collected reports per project, staleness findings for overdue collector lines, and sha chains joining repo/deploy reports. Returns JSON only.",
+    description: PORTFOLIO_BRIEF_TOOL_DESCRIPTION,
     parameters: {
       type: "object",
       properties: {
         since: { type: "string", description: "ISO-8601 inclusive lower bound on report updated_at" },
         until: { type: "string", description: "ISO-8601 exclusive upper bound (default: now UTC)" },
         project: { type: "string", description: "Optional project slug filter (enabled registry projects only)" },
+        detail: {
+          type: "string",
+          enum: ["compact", "full"],
+          description:
+            "compact (default) or full. full is for drilling into one project and is much larger.",
+        },
       },
       required: ["since"],
     },
@@ -405,9 +413,23 @@ export async function executeHubTool(
       case "portfolio_brief": {
         const since = reqString(input, "since");
         if (isFail(since)) return since;
+        const detailRaw = input.detail;
+        let detail: "compact" | "full" | undefined;
+        if (detailRaw === undefined) {
+          detail = undefined;
+        } else if (detailRaw === "compact" || detailRaw === "full") {
+          detail = detailRaw;
+        } else {
+          return fail("detail must be compact or full");
+        }
         const brief = await portfolioBrief(
           { clientId, memoryDb },
-          { since, until: optString(input, "until"), project: optString(input, "project") },
+          {
+            since,
+            until: optString(input, "until"),
+            project: optString(input, "project"),
+            detail,
+          },
         );
         return ok(brief);
       }

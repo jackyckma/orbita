@@ -3,6 +3,7 @@ import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/
 import type { CredentialsDb } from "@orbita/credentials";
 import type { MemoryDb, MemoryEnv } from "@orbita/memory";
 import { z } from "zod";
+import { PORTFOLIO_BRIEF_TOOL_DESCRIPTION } from "./portfolio-brief.js";
 import { ORBITA_MCP_SERVER_INSTRUCTIONS } from "./mcp-instructions.js";
 import type { StartHereToolBrief } from "./start-here.js";
 import {
@@ -226,8 +227,7 @@ function registerOrbitaTools(
     "portfolio_brief",
     {
       title: "Portfolio brief",
-      description:
-        "Structured portfolio hub brief: collected reports per project, staleness findings for overdue collector lines, and sha chains joining repo/deploy reports. Returns JSON only.",
+      description: PORTFOLIO_BRIEF_TOOL_DESCRIPTION,
       inputSchema: z.object({
         since: z
           .string()
@@ -241,6 +241,12 @@ function registerOrbitaTools(
           .string()
           .optional()
           .describe("Optional project slug filter (enabled registry projects only)"),
+        detail: z
+          .enum(["compact", "full"])
+          .optional()
+          .describe(
+            "compact (default) or full. full is for drilling into one project and is much larger.",
+          ),
       }),
     },
     async (args) => hub("portfolio_brief", args),

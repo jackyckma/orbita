@@ -2,10 +2,18 @@ import type { MemoryDb } from "@orbita/memory";
 import { getNoteById, listNotes } from "@orbita/memory";
 import {
   buildPortfolioBrief,
+  compactPortfolioBrief,
   loadPortfolioRegistry,
   parseHubReportFromNoteBody,
+  type CompactPortfolioBrief,
+  type PortfolioBrief,
   type PortfolioReportNote,
 } from "@orbita/portfolio";
+
+export type PortfolioBriefDetail = "compact" | "full";
+
+export const PORTFOLIO_BRIEF_TOOL_DESCRIPTION =
+  "Portfolio hub brief as JSON. detail=compact is the default: for each enabled project, only the latest report in the period on each edge (repo, deploy, runtime), with status, updated_at, a 7-character source_sha, and shipped, needs_founder, risks, and ask each trimmed to about 600 characters, plus staleness findings and a sha-chain summary. It omits embedded report JSON and older reports. detail=full returns every report in the period, including bodies and embedded JSON, and can be hundreds of thousands of characters — use it only to drill into one project, and pass project. The project filter works in both modes.";
 
 export type PortfolioBriefDeps = {
   clientId: string;
@@ -61,8 +69,10 @@ export async function portfolioBrief(
     since: string;
     until?: string;
     project?: string;
+    detail?: PortfolioBriefDetail;
   },
-) {
+): Promise<PortfolioBrief | CompactPortfolioBrief> {
+  const detail = input.detail ?? "compact";
   const until = input.until ?? new Date().toISOString();
   const sinceMs = Date.parse(input.since);
   const untilMs = Date.parse(until);
@@ -78,11 +88,13 @@ export async function portfolioBrief(
     project: input.project,
   });
 
-  return buildPortfolioBrief({
+  const full = buildPortfolioBrief({
     registry: loadPortfolioRegistry(),
     notes,
     period,
     projectFilter: input.project,
     referenceTime: until,
   });
+  if (detail === "full") return full;
+  return compactPortfolioBrief(full);
 }

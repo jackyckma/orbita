@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { buildPortfolioBrief } from "./brief.js";
+import { buildPortfolioBrief, compactPortfolioBrief } from "./brief.js";
 import type { PortfolioReportNote } from "./brief.js";
-import type { PortfolioRegistry } from "./types.js";
+import type { PortfolioProject, PortfolioRegistry } from "./types.js";
 
 const registry: PortfolioRegistry = {
   projects: [
@@ -227,5 +227,343 @@ describe("buildPortfolioBrief", () => {
         true,
       );
     }
+  });
+});
+
+describe("compactPortfolioBrief", () => {
+  const period = {
+    since: "2026-08-17T00:00:00.000Z",
+    until: "2026-08-18T12:00:00.000Z",
+  };
+  const referenceTime = "2026-08-18T12:00:00.000Z";
+  const generatedAt = "2026-08-18T12:00:00.000Z";
+
+  it("keeps only the latest in-period report, trimmed sections, staleness, and sha chains", () => {
+    const longRisks = "R".repeat(1500);
+    const notes = [
+      repoNote("healthy", "2026-08-18T05:00:00.000Z", {
+        schema_version: "1.1",
+        edge: "repo",
+        project: "healthy",
+        generated_at: "2026-08-18T05:00:00.000Z",
+        status: "ok",
+        source_sha: "oldsha1aaaa",
+        period,
+        sections: [
+          { id: "shipped", title: "Shipped", body: "OLDER-REPORT-BODY" },
+          { id: "risks", title: "Risks", body: "OLDER-REPORT-BODY" },
+        ],
+        debug_blob: `EMBEDDED-JSON-${"z".repeat(2000)}`,
+      }),
+      repoNote("healthy", "2026-08-18T06:00:00.000Z", {
+        schema_version: "1.1",
+        edge: "repo",
+        project: "healthy",
+        generated_at: "2026-08-18T06:00:00.000Z",
+        status: "ok",
+        source_sha: "abc123def456",
+        period,
+        sections: [
+          { id: "shipped", title: "Shipped", body: "- abc123d [T-0001]: feat" },
+          { id: "needs_founder", title: "Needs founder", body: "need a decision" },
+          { id: "risks", title: "Risks", body: longRisks },
+          { id: "ask", title: "Ask", body: "ship the brief" },
+          { id: "autopilot", title: "Autopilot", body: "AUTOPILOT-SECRET" },
+          { id: "intent_vs_actual", title: "Intent", body: "INTENT-SECRET" },
+        ],
+        debug_blob: "EMBEDDED-JSON-LATEST",
+      }),
+      deployNote("healthy", "2026-08-18T04:00:00.000Z", {
+        schema_version: "1.1",
+        edge: "deploy",
+        project: "healthy",
+        generated_at: "2026-08-18T04:00:00.000Z",
+        status: "failed",
+        source_sha: "olddeploy999",
+        period,
+        sections: [{ id: "ask", title: "Ask", body: "OLDER-DEPLOY-BODY" }],
+      }),
+      deployNote("healthy", "2026-08-18T06:30:00.000Z", {
+        schema_version: "1.1",
+        edge: "deploy",
+        project: "healthy",
+        generated_at: "2026-08-18T06:30:00.000Z",
+        status: "ok",
+        source_sha: "abc123def456",
+        period,
+        sections: [{ id: "ask", title: "Ask", body: "deploy fine" }],
+      }),
+    ];
+
+    const full = buildPortfolioBrief({
+      registry,
+      notes,
+      period,
+      referenceTime,
+      generatedAt,
+      projectFilter: "healthy",
+    });
+    expect(
+      full.projects[0]?.lines.find((line) => line.edge === "repo")?.reports_in_period,
+    ).toHaveLength(2);
+
+    const compact = compactPortfolioBrief(full);
+    const risks = compact.projects[0]?.edges.find((edge) => edge.edge === "repo")?.sections
+      .risks;
+    expect(risks).toHaveLength(600);
+    expect(risks?.endsWith("…")).toBe(true);
+    expect(risks?.startsWith("R")).toBe(true);
+
+    expect(compact).toEqual({
+      detail: "compact",
+      schema_version: "1.0",
+      generated_at: generatedAt,
+      period,
+      projects: [
+        {
+          slug: "healthy",
+          edges: [
+            {
+              edge: "repo",
+              status: "ok",
+              updated_at: "2026-08-18T06:00:00.000Z",
+              source_sha: "abc123d",
+              sections: {
+                shipped: "- abc123d [T-0001]: feat",
+                needs_founder: "need a decision",
+                risks,
+                ask: "ship the brief",
+              },
+            },
+            {
+              edge: "deploy",
+              status: "ok",
+              updated_at: "2026-08-18T06:30:00.000Z",
+              source_sha: "abc123d",
+              sections: { ask: "deploy fine" },
+            },
+          ],
+          staleness: [],
+          sha_chains: [
+            {
+              sha: "oldsha1",
+              task_ids: [],
+              repo_status: "ok",
+              deploy_status: null,
+              flags: ["merged_without_deploy_report"],
+            },
+            {
+              sha: "abc123d",
+              task_ids: ["T-0001"],
+              repo_status: "ok",
+              deploy_status: "ok",
+              flags: [],
+            },
+          ],
+        },
+      ],
+    });
+
+    const serialized = JSON.stringify(compact);
+    expect(serialized).not.toContain("OLDER-REPORT-BODY");
+    expect(serialized).not.toContain("OLDER-DEPLOY-BODY");
+    expect(serialized).not.toContain("EMBEDDED-JSON-");
+    expect(serialized).not.toContain("AUTOPILOT-SECRET");
+    expect(serialized).not.toContain("INTENT-SECRET");
+    expect(serialized).not.toContain("provenance");
+    expect(serialized).not.toContain('"report"');
+    expect(JSON.stringify(full)).toContain("EMBEDDED-JSON-LATEST");
+    expect(JSON.stringify(full)).toContain("OLDER-REPORT-BODY");
+  });
+
+  it("shows a null edge plus staleness when nothing arrived in the period", () => {
+    const notes = [
+      repoNote("stale-project", "2026-08-15T06:00:00.000Z", {
+        schema_version: "1.1",
+        edge: "repo",
+        project: "stale-project",
+        generated_at: "2026-08-15T06:00:00.000Z",
+        status: "ok",
+        source_sha: "oldsha1",
+        period: {
+          since: "2026-08-14T00:00:00.000Z",
+          until: "2026-08-15T12:00:00.000Z",
+        },
+        sections: [{ id: "shipped", title: "Shipped", body: "OUTSIDE-PERIOD-BODY" }],
+      }),
+    ];
+    const compact = compactPortfolioBrief(
+      buildPortfolioBrief({
+        registry,
+        notes,
+        period,
+        referenceTime,
+        generatedAt,
+        projectFilter: "stale-project",
+      }),
+    );
+    expect(compact.projects).toEqual([
+      {
+        slug: "stale-project",
+        edges: [
+          {
+            edge: "repo",
+            status: null,
+            updated_at: null,
+            source_sha: null,
+            sections: {},
+          },
+        ],
+        staleness: [
+          {
+            edge: "repo",
+            status: "stale",
+            last_report_at: "2026-08-15T06:00:00.000Z",
+            silent_hours: 78,
+            expected_cadence_hours: 24,
+            message:
+              "repo line silent for 78h (expected every 24h) — last report 2026-08-15T06:00:00.000Z",
+          },
+        ],
+        sha_chains: [],
+      },
+    ]);
+    expect(JSON.stringify(compact)).not.toContain("OUTSIDE-PERIOD-BODY");
+  });
+
+  it("keeps the project filter in compact mode", () => {
+    const compact = compactPortfolioBrief(
+      buildPortfolioBrief({
+        registry,
+        notes: [],
+        period,
+        referenceTime,
+        generatedAt,
+        projectFilter: "undeployed",
+      }),
+    );
+    expect(compact.projects.map((project) => project.slug)).toEqual(["undeployed"]);
+  });
+
+  it("stays under 15k characters when many fat reports exist for 7 projects", () => {
+    const slugs = ["p1", "p2", "p3", "p4", "p5", "p6", "p7"];
+    const projects: PortfolioProject[] = slugs.map((slug) => ({
+      slug,
+      display_name: slug,
+      github: `org/${slug}`,
+      github_default_branch: "main",
+      zeabur_project_name: slug,
+      coolify_applications: [{ uuid: `app-${slug}`, name: "api" }],
+      runtime_report_url: null,
+      expected_cadence_hours: 24,
+      enabled: true,
+    }));
+    projects.push({
+      ...projects[0]!,
+      slug: "hidden",
+      display_name: "Hidden",
+      github: "org/hidden",
+      enabled: false,
+    });
+
+    const fat = "OLDER-REPORT-BODY-" + "q".repeat(4000);
+    const embedded = "EMBEDDED-JSON-" + "z".repeat(8000);
+    const notes: PortfolioReportNote[] = [];
+    for (const slug of slugs) {
+      for (let i = 0; i < 6; i += 1) {
+        const at = `2026-08-17T0${i}:00:00.000Z`;
+        const sha = `${slug}repo${i}`.padEnd(12, "a");
+        notes.push(
+          repoNote(slug, at, {
+            schema_version: "1.1",
+            edge: "repo",
+            project: slug,
+            generated_at: at,
+            status: "ok",
+            source_sha: sha,
+            period,
+            sections: [
+              { id: "shipped", title: "Shipped", body: fat },
+              { id: "needs_founder", title: "Needs", body: fat },
+              { id: "risks", title: "Risks", body: fat },
+              { id: "ask", title: "Ask", body: fat },
+              { id: "autopilot", title: "Autopilot", body: fat },
+            ],
+            debug_blob: embedded,
+          }),
+          deployNote(slug, at, {
+            schema_version: "1.1",
+            edge: "deploy",
+            project: slug,
+            generated_at: at,
+            status: "ok",
+            source_sha: sha,
+            period,
+            sections: [
+              { id: "risks", title: "Risks", body: fat },
+              { id: "ask", title: "Ask", body: fat },
+            ],
+            debug_blob: embedded,
+          }),
+        );
+      }
+      const latestAt = "2026-08-18T06:00:00.000Z";
+      const latestSha = `${slug}latestsha`;
+      notes.push(
+        repoNote(slug, latestAt, {
+          schema_version: "1.1",
+          edge: "repo",
+          project: slug,
+          generated_at: latestAt,
+          status: "ok",
+          source_sha: latestSha,
+          period,
+          sections: [
+            { id: "shipped", title: "Shipped", body: `- ${latestSha.slice(0, 7)} [T-0001]: latest` },
+            { id: "needs_founder", title: "Needs", body: "none" },
+            { id: "risks", title: "Risks", body: slug === "p1" ? "R".repeat(900) : "none" },
+            { id: "ask", title: "Ask", body: "continue" },
+          ],
+          debug_blob: embedded,
+        }),
+        deployNote(slug, "2026-08-18T06:30:00.000Z", {
+          schema_version: "1.1",
+          edge: "deploy",
+          project: slug,
+          generated_at: "2026-08-18T06:30:00.000Z",
+          status: "ok",
+          source_sha: latestSha,
+          period,
+          sections: [{ id: "ask", title: "Ask", body: "deployed" }],
+          debug_blob: embedded,
+        }),
+      );
+    }
+
+    const full = buildPortfolioBrief({
+      registry: { projects },
+      notes,
+      period,
+      referenceTime,
+      generatedAt,
+    });
+    const compact = compactPortfolioBrief(full);
+    const compactText = JSON.stringify(compact, null, 2);
+    const fullText = JSON.stringify(full);
+    const repoLine = full.projects[0]?.lines.find((line) => line.edge === "repo");
+
+    expect(full.projects).toHaveLength(7);
+    expect(full.projects.some((project) => project.slug.value === "hidden")).toBe(false);
+    expect(repoLine?.reports_in_period).toHaveLength(7);
+    expect(compact.projects).toHaveLength(7);
+    expect(compact.projects[0]?.edges.find((edge) => edge.edge === "repo")?.sections.risks).toHaveLength(
+      600,
+    );
+    expect(compactText.length).toBeLessThan(15_000);
+    expect(fullText.length).toBeGreaterThan(compactText.length * 10);
+    expect(compactText.includes("OLDER-REPORT-BODY-")).toBe(false);
+    expect(compactText.includes("EMBEDDED-JSON-")).toBe(false);
+    expect(fullText.includes("EMBEDDED-JSON-")).toBe(true);
+    expect(fullText.includes("OLDER-REPORT-BODY-")).toBe(true);
   });
 });

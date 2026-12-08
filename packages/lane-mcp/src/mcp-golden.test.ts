@@ -27,6 +27,9 @@ describe("MCP tool golden (tickets flag off)", () => {
     expect(
       tools.find((tool) => tool.name === "orbita_start_here")?.description,
     ).toMatch(/first in every session/i);
+    expect(
+      tools.find((tool) => tool.name === "portfolio_brief")?.description,
+    ).toMatch(/detail=compact is the default/);
     for (const tool of tools) {
       const schema = tool.inputSchema as { type?: string };
       expect(schema.type).toBe("object");

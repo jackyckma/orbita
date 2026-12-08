@@ -79,7 +79,16 @@ export { parseHubReportFromNoteBody } from "./parse-report.js";
 
 export {
   buildPortfolioBrief,
+  compactPortfolioBrief,
+  COMPACT_SECTION_CHAR_LIMIT,
+  COMPACT_SECTION_IDS,
   type BuildPortfolioBriefInput,
+  type CompactEdgeBrief,
+  type CompactPortfolioBrief,
+  type CompactProjectBrief,
+  type CompactSectionId,
+  type CompactShaChain,
+  type CompactStalenessFinding,
   type PortfolioBrief,
   type PortfolioReportNote,
   type Provenance,
