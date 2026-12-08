@@ -9,6 +9,7 @@ const databaseUrl = process.env.DATABASE_URL ?? "";
 describe.skipIf(!runE2e).sequential("executor registry (tier A)", () => {
   // The app dist is only built in the e2e job, so load it lazily (like runMigrations below).
   let sql: ReturnType<typeof postgres>;
+  let createStore: (url: string) => typeof store;
   let store: Awaited<
     ReturnType<
       (typeof import("../../apps/orbita-api/dist/executor-store.js"))["createPostgresExecutorStore"]
@@ -19,8 +20,9 @@ describe.skipIf(!runE2e).sequential("executor registry (tier A)", () => {
     const { createPostgresExecutorStore } = await import(
       "../../apps/orbita-api/dist/executor-store.js"
     );
+    createStore = createPostgresExecutorStore;
     sql = postgres(databaseUrl, { max: 1 });
-    store = createPostgresExecutorStore(databaseUrl);
+    store = createStore(databaseUrl);
   });
   const logger = createLogger("test");
   const clientId = "personal-jacky";
@@ -69,7 +71,7 @@ describe.skipIf(!runE2e).sequential("executor registry (tier A)", () => {
   });
 
   it("keeps both fields when two updates run at the same time", async () => {
-    const other = createPostgresExecutorStore(databaseUrl);
+    const other = createStore(databaseUrl);
     const note = "concurrent note from e2e";
     try {
       const [statusResult, notesResult] = await Promise.all([
