@@ -1,14 +1,32 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
+import { readFileSync } from "node:fs";
+import { fileURLToPath } from "node:url";
+import path from "node:path";
 import {
-  classifyChangeRisk,
+  classifyChangeRisk as classifyChangeRiskCore,
   decideChecker,
+  interpretRiskPaths,
+  prPathsFromFilePages,
+  unresolvedThreadCount,
   isCiGreen,
   isLowRiskAutoMerge,
   REVIEW_UNATTEMPTED_GRACE_HOURS,
   shouldEscalateStaleReview,
   withoutSkippedPrs,
 } from "./dispatch-core.mjs";
+
+const riskDoc = JSON.parse(
+  readFileSync(
+    path.join(path.dirname(fileURLToPath(import.meta.url)), "../../docs/autopilot/risk-paths.json"),
+    "utf8",
+  ),
+);
+const extraPatterns = riskDoc.patterns;
+
+function classifyChangeRisk(change) {
+  return classifyChangeRiskCore({ ...change, extraPatterns });
+}
 
 const NOW = Date.parse("2026-12-07T06:01:22.506Z");
 
@@ -309,6 +327,73 @@ test("isCiGreen requires verify and e2e-tier-a success", () => {
   assert.equal(isLowRiskAutoMerge({ risk: null, ciGreen: true, unresolvedThreads: 0 }), false);
 });
 
+test("destructive SQL split across added lines is high risk", () => {
+  assert.equal(
+    classifyChangeRisk({
+      paths: ["apps/orbita-api/migrations/drop.sql"],
+      diff: "+++ b/apps/orbita-api/migrations/drop.sql\n+DROP\n+TABLE customer_data;",
+    }),
+    "high",
+  );
+  assert.equal(
+    classifyChangeRisk({
+      paths: ["apps/orbita-api/migrations/delete.sql"],
+      diff: "+++ b/apps/orbita-api/migrations/delete.sql\n+DELETE\n+FROM customer_data;",
+    }),
+    "high",
+  );
+});
+
+test("a PR with no backlog task is still reviewed", () => {
+  const result = decideChecker({
+    paused: false,
+    openPRs: [
+      {
+        number: 12,
+        branch: "cursor/docs-report",
+        title: "Weekly autopilot report",
+        risk: "low",
+        ciGreen: true,
+        unresolvedThreads: 0,
+      },
+    ],
+    tasks: [],
+    locks: {},
+    mainShaChanged: true,
+    dailyReportDue: true,
+    weeklyReportDue: false,
+    nowMs: NOW,
+  });
+  assert.equal(result.action, "REVIEW");
+  assert.equal(result.autoMerge, true);
+});
+
+test("file and thread pages stay unknown when truncated", () => {
+  assert.equal(prPathsFromFilePages([{ filename: "docs/a.md" }]), null);
+  assert.equal(
+    unresolvedThreadCount([{ nodes: [{ isResolved: true }], hasNextPage: true }]),
+    null,
+  );
+});
+
+test("orbita risk-paths.json is required and a broken file is not empty", () => {
+  const text = readFileSync(
+    path.join(path.dirname(fileURLToPath(import.meta.url)), "../../docs/autopilot/risk-paths.json"),
+    "utf8",
+  );
+  const parsed = interpretRiskPaths({ text, required: true });
+  assert.equal(parsed.ok, true);
+  assert.ok(parsed.patterns.some((p) => p.includes("orbita-api")));
+  assert.equal(interpretRiskPaths({ missing: true, required: true }).ok, false);
+  assert.equal(interpretRiskPaths({ text: "{", required: true }).ok, false);
+  assert.equal(interpretRiskPaths({ text: '{"patterns":"nope"}', required: true }).ok, false);
+  assert.equal(isLowRiskAutoMerge({ ciGreen: true, unresolvedThreads: 0 }), false);
+  assert.equal(
+    classifyChangeRiskCore({ paths: ["apps/orbita-api/src/index.ts"] }),
+    "low",
+  );
+});
+
 test("classifyChangeRisk: auth entry points and agent principals are high risk", () => {
   for (const p of [
     "apps/orbita-api/src/index.ts",
@@ -317,6 +402,10 @@ test("classifyChangeRisk: auth entry points and agent principals are high risk",
     "packages/lane-agent-principals/src/scopes.ts",
   ]) {
     assert.equal(classifyChangeRisk({ paths: [p] }), "high", p);
+    assert.equal(classifyChangeRiskCore({ paths: [p] }), "low", `${p} stays out of the framework list`);
   }
   assert.equal(classifyChangeRisk({ paths: ["docs/site/technical.md"] }), "low");
+  assert.ok(extraPatterns.some((p) => p.includes("orbita-api")));
+  assert.ok(extraPatterns.some((p) => p.includes("lane-admin")));
+  assert.ok(extraPatterns.some((p) => p.includes("lane-agent-principals")));
 });

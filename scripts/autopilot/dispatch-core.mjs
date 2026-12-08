@@ -153,7 +153,12 @@ export function findStaleLock(locks, tasksById, opts) {
  */
 export const REVIEW_UNATTEMPTED_GRACE_HOURS = 18;
 
-const HIGH_RISK_PATH = [
+/**
+ * Project-agnostic deny-list. A repo adds its own entry points via
+ * `extraPatterns` (loaded from `docs/autopilot/risk-paths.json` by the caller).
+ * Do not put application paths in this list.
+ */
+export const GENERIC_HIGH_RISK_PATH = [
   /(^|\/)\.env($|\.)/,
   /(^|\/)deploy\//,
   /(^|\/)lane-auth\//,
@@ -167,14 +172,75 @@ const HIGH_RISK_PATH = [
   /(^|\/)auth\.ts$/,
   /auth-fail/,
   /permission/i,
-  // Auth is mounted here even though the filenames do not say "auth".
-  /(^|\/)apps\/orbita-api\/src\/index\.ts$/,
-  /(^|\/)lane-admin\/src\/(?:routes|middleware|device-routes|session)\.ts$/,
-  // Agent identity and tool-level permissions (E-17).
-  /(^|\/)lane-agent-principals\/src\/(?!.*\.test\.)/,
 ];
 
 const DESTRUCTIVE_SQL = /\b(?:DROP\s+(?:TABLE|COLUMN|INDEX|SCHEMA|DATABASE)|TRUNCATE\s+|DELETE\s+FROM)\b/i;
+
+/**
+ * Parse `docs/autopilot/risk-paths.json`.
+ *
+ * A missing file is an empty extension unless `required` is set. That flag is
+ * for a project whose own deny-list lives only in the file. Invalid JSON, a
+ * non-object document, or `patterns` that is not an array of non-empty,
+ * compilable RegExp sources is not an empty list: `ok: false` means the
+ * caller must leave PR risk unset so auto-merge cannot widen.
+ *
+ * @param {{ missing?: boolean, text?: string, required?: boolean }} input
+ * @returns {{ ok: true, patterns: string[], requiredChecks: string[] } | { ok: false }}
+ */
+export function interpretRiskPaths({ missing = false, text = "", required = false } = {}) {
+  if (missing) {
+    return required ? { ok: false } : { ok: true, patterns: [], requiredChecks: [] };
+  }
+  let doc;
+  try {
+    doc = JSON.parse(String(text));
+  } catch {
+    return { ok: false };
+  }
+  if (doc == null || typeof doc !== "object" || Array.isArray(doc)) return { ok: false };
+  if (!Array.isArray(doc.patterns)) return { ok: false };
+  for (const item of doc.patterns) {
+    if (typeof item !== "string" || item.trim() === "") return { ok: false };
+    try {
+      RegExp(item);
+    } catch {
+      return { ok: false };
+    }
+  }
+  if (doc.required_checks != null && !Array.isArray(doc.required_checks)) return { ok: false };
+  const requiredChecks = [];
+  for (const name of doc.required_checks ?? []) {
+    if (typeof name !== "string" || name.trim() === "") return { ok: false };
+    requiredChecks.push(name);
+  }
+  return { ok: true, patterns: doc.patterns, requiredChecks };
+}
+
+/**
+ * Compile project-supplied RegExp sources. Throws on an invalid pattern so
+ * the caller can fail closed (treat the change as high risk).
+ * @param {Array<string|RegExp>|null|undefined} extraPatterns
+ * @returns {RegExp[]}
+ */
+export function compileExtraHighRiskPatterns(extraPatterns) {
+  if (extraPatterns == null) return [];
+  if (!Array.isArray(extraPatterns)) {
+    throw new TypeError("extraPatterns must be an array");
+  }
+  const compiled = [];
+  for (const item of extraPatterns) {
+    if (item instanceof RegExp) {
+      compiled.push(item);
+      continue;
+    }
+    if (typeof item !== "string") continue;
+    const source = item.trim();
+    if (!source) continue;
+    compiled.push(new RegExp(source));
+  }
+  return compiled;
+}
 
 /**
  * Founder rule (2026-12-08): not low risk = destructive DB migration or data
@@ -184,13 +250,20 @@ const DESTRUCTIVE_SQL = /\b(?:DROP\s+(?:TABLE|COLUMN|INDEX|SCHEMA|DATABASE)|TRUN
  * low risk. `diff` is only consulted for added lines of `*.sql` files so a
  * test that mentions DROP as a forbidden pattern does not flip the result.
  * A `*.sql` path with no diff is unassessed (`null`) — an empty patch is not
- * evidence that the migration is additive.
+ * evidence that the migration is additive. An invalid `extraPatterns` entry
+ * is high risk: a broken project deny-list must not widen auto-merge.
  *
- * @param {{ paths?: string[], diff?: string }} change
+ * @param {{ paths?: string[], diff?: string, extraPatterns?: Array<string|RegExp> }} change
  * @returns {"low"|"high"|null}
  */
-export function classifyChangeRisk({ paths = [], diff = "" } = {}) {
-  if (paths.some((p) => HIGH_RISK_PATH.some((re) => re.test(String(p))))) return "high";
+export function classifyChangeRisk({ paths = [], diff = "", extraPatterns = [] } = {}) {
+  let patterns;
+  try {
+    patterns = [...GENERIC_HIGH_RISK_PATH, ...compileExtraHighRiskPatterns(extraPatterns)];
+  } catch {
+    return "high";
+  }
+  if (paths.some((p) => patterns.some((re) => re.test(String(p))))) return "high";
   if (paths.some((p) => String(p).endsWith(".sql")) && !String(diff).trim()) return null;
   if (sqlDiffIsDestructive(diff)) return "high";
   return "low";
@@ -199,15 +272,64 @@ export function classifyChangeRisk({ paths = [], diff = "" } = {}) {
 function sqlDiffIsDestructive(diff) {
   if (!diff) return false;
   let inSql = false;
+  let added = [];
+  const flush = () => {
+    const hit = inSql && added.length > 0 && DESTRUCTIVE_SQL.test(added.join("\n"));
+    added = [];
+    return hit;
+  };
   for (const line of String(diff).split("\n")) {
     if (line.startsWith("+++ ")) {
+      if (flush()) return true;
       inSql = /\.sql(?:\s|$)/.test(line);
       continue;
     }
     if (!inSql || !line.startsWith("+") || line.startsWith("+++")) continue;
-    if (DESTRUCTIVE_SQL.test(line)) return true;
+    added.push(line.slice(1));
   }
-  return false;
+  return flush();
+}
+
+/**
+ * Flatten `gh api --paginate --slurp` pages of pull-file objects.
+ * Null means the payload is not a complete page list.
+ * @param {unknown} pages
+ * @returns {string[]|null}
+ */
+export function prPathsFromFilePages(pages) {
+  if (!Array.isArray(pages)) return null;
+  const paths = [];
+  for (const page of pages) {
+    if (!Array.isArray(page)) return null;
+    for (const file of page) {
+      if (!file || typeof file.filename !== "string" || file.filename === "") return null;
+      paths.push(file.filename);
+    }
+  }
+  return paths;
+}
+
+/**
+ * Count unresolved review threads across GraphQL pages.
+ * Every page before the last must have a next page, and the last must not.
+ * A truncated series is unknown (`null`), not zero.
+ * @param {Array<{ nodes?: unknown, hasNextPage?: boolean }>|null|undefined} pages
+ * @returns {number|null}
+ */
+export function unresolvedThreadCount(pages) {
+  if (!Array.isArray(pages) || pages.length === 0) return null;
+  let unresolved = 0;
+  for (let i = 0; i < pages.length; i++) {
+    const page = pages[i];
+    if (!page || !Array.isArray(page.nodes) || typeof page.hasNextPage !== "boolean") return null;
+    const last = i === pages.length - 1;
+    if (last ? page.hasNextPage : !page.hasNextPage) return null;
+    for (const node of page.nodes) {
+      if (!node || typeof node.isResolved !== "boolean") return null;
+      if (!node.isResolved) unresolved += 1;
+    }
+  }
+  return unresolved;
 }
 
 const BAD_CHECK_CONCLUSIONS = new Set([
@@ -218,16 +340,26 @@ const BAD_CHECK_CONCLUSIONS = new Set([
   "STALE",
 ]);
 
+/** Check names that must be SUCCESS when a project does not override them. */
+export const DEFAULT_REQUIRED_CHECKS = ["verify", "e2e-tier-a"];
+
 /**
- * CI is green only when both required jobs succeeded and nothing else failed
- * or is still running. Missing rollup is not green.
+ * CI is green only when every required job succeeded and nothing else failed
+ * or is still running. Missing rollup is not green. An empty override uses
+ * {@link DEFAULT_REQUIRED_CHECKS}.
  * @param {Array<{name?: string, status?: string, conclusion?: string|null}>|null|undefined} checks
+ * @param {string[]|null|undefined} [requiredChecks]
  */
-export function isCiGreen(checks) {
+export function isCiGreen(checks, requiredChecks = DEFAULT_REQUIRED_CHECKS) {
   if (!Array.isArray(checks) || checks.length === 0) return false;
-  const verify = checks.find((c) => c?.name === "verify");
-  const e2e = checks.find((c) => c?.name === "e2e-tier-a");
-  if (verify?.conclusion !== "SUCCESS" || e2e?.conclusion !== "SUCCESS") return false;
+  const named = Array.isArray(requiredChecks)
+    ? requiredChecks.filter((name) => typeof name === "string" && name.trim())
+    : [];
+  const required = named.length > 0 ? named : DEFAULT_REQUIRED_CHECKS;
+  for (const name of required) {
+    const job = checks.find((c) => c?.name === name);
+    if (job?.conclusion !== "SUCCESS") return false;
+  }
   for (const check of checks) {
     if (!check) continue;
     if (check.status && check.status !== "COMPLETED") return false;
@@ -237,7 +369,7 @@ export function isCiGreen(checks) {
 }
 
 /**
- * Low-risk + both CI jobs green + zero unresolved review threads (bots count).
+ * Low-risk + required CI jobs green + zero unresolved review threads (bots count).
  * Unknown risk, unknown CI, or unknown thread count is not eligible.
  * @param {{ risk?: string, ciGreen?: boolean, unresolvedThreads?: number|null }|null|undefined} pr
  */
@@ -374,7 +506,7 @@ export function decideMaker(state) {
  *   pauseBy?: string|null,
  *   openPRs:OpenPR[],
  *   tasks?: Task[],
- *   locks?: Record<string, { since?: string, pr?: number|string|null }>,
+ *   locks?: Record<string, { since?: string, pr?: number|string|null, reviewAttempts?: number, branch?: string|null }>,
  *   mainShaChanged:boolean,
  *   dailyReportDue:boolean,
  *   weeklyReportDue:boolean,
@@ -469,6 +601,8 @@ export function decideChecker(state) {
     // or a previous one) has nothing left for this lane to do automatically —
     // skip it so later PRs in the queue still get a turn, rather than the
     // FIFO order re-picking the same stuck PR forever.
+    // A PR with no backlog row (docs and report PRs have no T-xxxx) stays
+    // reviewable. Status limits apply only once a task is known.
     // needs_human is already escalated. in_progress belongs to Maker.
     // ready + a low-risk green PR is finished work whose status was bounced
     // by mistake (merge it). ready + anything else waits for Maker, so a
@@ -476,7 +610,8 @@ export function decideChecker(state) {
     const actionable = state.openPRs.filter((pr) => {
       const taskId = extractAutopilotTaskId(pr.title);
       const task = taskId ? tasksById.get(taskId) : null;
-      if (!task || task.status === "needs_human" || task.status === "in_progress") return false;
+      if (!task) return true;
+      if (task.status === "needs_human" || task.status === "in_progress") return false;
       if (task.status === "done" || task.status === "in_review") return true;
       return task.status === "ready" && isLowRiskAutoMerge(pr);
     });
@@ -507,7 +642,7 @@ export function decideChecker(state) {
         rebase: autoMerge && needsBranchUpdate(pr),
         reason: autoMerge
           ? needsBranchUpdate(pr)
-            ? "low-risk, CI-green, no unresolved threads — update the branch, then merge only after verify and e2e-tier-a are SUCCESS on the new head; do not escalate"
+            ? "low-risk, CI-green, no unresolved threads — update the branch, then merge only after the required checks are SUCCESS on the new head; do not escalate"
             : "low-risk, CI-green, no unresolved review threads — merge this head; do not escalate"
           : "open autopilot PR awaiting review",
       };
