@@ -17,8 +17,10 @@ export {
   createSession,
   deleteSession,
   getSessionForClient,
+  listClientSessions,
   listMessages,
   postMessage,
+  sumAssistantCostEurSince,
 } from "./services/sessions.js";
 export type { QuotaLimits } from "./quota.js";
 export {

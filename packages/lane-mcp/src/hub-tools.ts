@@ -1,0 +1,536 @@
+import type { CredentialsDb } from "@orbita/credentials";
+import type { MemoryDb, MemoryEnv } from "@orbita/memory";
+import {
+  createNoteLink,
+  getMemoryByKey,
+  getNoteById,
+  getNoteNeighbors,
+  listMemories,
+  listNoteLinksFrom,
+  listNotes,
+  searchNotesDetailed,
+  upsertMemory,
+  upsertNote,
+} from "@orbita/memory";
+import { portfolioBrief } from "./portfolio-brief.js";
+import {
+  executeGithubGetFile,
+  executeGithubListCommits,
+  executeGithubListPullRequests,
+} from "./github-read.js";
+import { executeTriggerAutomation } from "./trigger-automation.js";
+import {
+  HUB_START_HERE_KEY,
+  buildStartHereResult,
+  type StartHereToolBrief,
+} from "./start-here.js";
+
+export type HubToolDeps = {
+  clientId: string;
+  memoryDb: MemoryDb;
+  memoryEnv: MemoryEnv;
+  credentialsDb: CredentialsDb;
+  secretsKey: string;
+  /** Other tools listed by orbita_start_here. Defaults to the chat catalog. */
+  listTools?: () => StartHereToolBrief[];
+};
+
+export type HubToolResult = {
+  text: string;
+  isError: boolean;
+};
+
+export type HubChatToolSpec = {
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+};
+
+const UUID_RE =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+function ok(payload: unknown): HubToolResult {
+  return { text: JSON.stringify(payload, null, 2), isError: false };
+}
+
+function fail(text: string): HubToolResult {
+  return { text, isError: true };
+}
+
+function asRecord(value: unknown): Record<string, unknown> {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
+function reqString(args: Record<string, unknown>, key: string): string | HubToolResult {
+  const value = args[key];
+  if (typeof value !== "string" || value.length === 0) {
+    return fail(`${key} is required`);
+  }
+  return value;
+}
+
+function optString(args: Record<string, unknown>, key: string): string | undefined {
+  const value = args[key];
+  return typeof value === "string" && value.length > 0 ? value : undefined;
+}
+
+function reqUuid(args: Record<string, unknown>, key: string): string | HubToolResult {
+  const value = reqString(args, key);
+  if (typeof value !== "string") return value;
+  if (!UUID_RE.test(value)) return fail(`${key} must be a UUID`);
+  return value;
+}
+
+function isFail(value: string | HubToolResult): value is HubToolResult {
+  return typeof value !== "string";
+}
+
+export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
+  {
+    name: "orbita_start_here",
+    description:
+      "Call this tool first in every session, before any other Orbita tool. Returns the tenant memory hub/start-here, or a helpful default when that memory is missing, plus a short list of the other tools.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "portfolio_brief",
+    description:
+      "Structured portfolio hub brief: collected reports per project, staleness findings for overdue collector lines, and sha chains joining repo/deploy reports. Returns JSON only.",
+    parameters: {
+      type: "object",
+      properties: {
+        since: { type: "string", description: "ISO-8601 inclusive lower bound on report updated_at" },
+        until: { type: "string", description: "ISO-8601 exclusive upper bound (default: now UTC)" },
+        project: { type: "string", description: "Optional project slug filter (enabled registry projects only)" },
+      },
+      required: ["since"],
+    },
+  },
+  {
+    name: "memory_get",
+    description: "Read a flat memory entry by key.",
+    parameters: {
+      type: "object",
+      properties: { key: { type: "string" } },
+      required: ["key"],
+    },
+  },
+  {
+    name: "memory_list",
+    description: "List flat memory keys for the authenticated client.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "memory_put",
+    description: "Upsert a flat memory entry by key.",
+    parameters: {
+      type: "object",
+      properties: {
+        key: { type: "string" },
+        content: { type: "string" },
+      },
+      required: ["key", "content"],
+    },
+  },
+  {
+    name: "note_get",
+    description: "Read a note by UUID.",
+    parameters: {
+      type: "object",
+      properties: { id: { type: "string" } },
+      required: ["id"],
+    },
+  },
+  {
+    name: "note_list",
+    description: "List note ids and titles for the authenticated client.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "note_search",
+    description:
+      "Search notes. Uses embeddings when they are available, otherwise keyword match on title and body. The result includes retrieval (vector or keyword) and embedding status.",
+    parameters: {
+      type: "object",
+      properties: {
+        query: { type: "string" },
+        top_k: { type: "integer", minimum: 1, maximum: 20 },
+      },
+      required: ["query"],
+    },
+  },
+  {
+    name: "note_put",
+    description: "Create or update a note (pass id to update).",
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        title: { type: "string" },
+        body: { type: "string" },
+        frontmatter: { type: "object" },
+      },
+      required: ["body"],
+    },
+  },
+  {
+    name: "note_links",
+    description: "List outgoing edges from a note.",
+    parameters: {
+      type: "object",
+      properties: { id: { type: "string" } },
+      required: ["id"],
+    },
+  },
+  {
+    name: "note_neighbors",
+    description: "Graph traverse from a note id (BFS, depth-limited).",
+    parameters: {
+      type: "object",
+      properties: {
+        id: { type: "string" },
+        depth: { type: "integer", minimum: 1, maximum: 5 },
+        include_incoming: { type: "boolean" },
+      },
+      required: ["id"],
+    },
+  },
+  {
+    name: "note_link",
+    description: "Create a directed edge between two notes.",
+    parameters: {
+      type: "object",
+      properties: {
+        from_id: { type: "string" },
+        to_id: { type: "string" },
+        rel: { type: "string" },
+      },
+      required: ["from_id", "to_id", "rel"],
+    },
+  },
+  {
+    name: "github_get_file",
+    description:
+      "Read a file from a GitHub repo (base64-decoded). Uses the github_read credential.",
+    parameters: {
+      type: "object",
+      properties: {
+        repo: { type: "string", description: "owner/repo" },
+        path: { type: "string" },
+        ref: { type: "string", description: "Branch, tag, or sha (default: repo default branch)" },
+      },
+      required: ["repo", "path"],
+    },
+  },
+  {
+    name: "github_list_commits",
+    description: "List recent commits for a GitHub repo. Uses the github_read credential.",
+    parameters: {
+      type: "object",
+      properties: {
+        repo: { type: "string", description: "owner/repo" },
+        branch: { type: "string" },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+        since: { type: "string", description: "ISO-8601 date filter" },
+      },
+      required: ["repo"],
+    },
+  },
+  {
+    name: "github_list_pull_requests",
+    description: "List pull requests for a GitHub repo. Uses the github_read credential.",
+    parameters: {
+      type: "object",
+      properties: {
+        repo: { type: "string", description: "owner/repo" },
+        state: { type: "string", enum: ["open", "closed", "all"] },
+      },
+      required: ["repo"],
+    },
+  },
+  {
+    name: "trigger_automation",
+    description:
+      "On-demand nudge for orbita Maker or Checker Cursor Automations (webhook trigger). Writes an audit note.",
+    parameters: {
+      type: "object",
+      properties: {
+        lane: { type: "string", enum: ["maker", "checker"] },
+        reason: { type: "string" },
+      },
+      required: ["lane", "reason"],
+    },
+  },
+];
+
+export const HUB_CHAT_TOOL_NAMES = HUB_CHAT_TOOL_SPECS.map((spec) => spec.name);
+
+function chatToolBriefs(deps: HubToolDeps): StartHereToolBrief[] {
+  if (deps.listTools) return deps.listTools();
+  return HUB_CHAT_TOOL_SPECS.map((spec) => ({
+    name: spec.name,
+    description: spec.description,
+  }));
+}
+
+export function toMcpToolResult(result: HubToolResult): {
+  content: Array<{ type: "text"; text: string }>;
+  isError?: true;
+} {
+  if (result.isError) {
+    return {
+      content: [{ type: "text", text: result.text }],
+      isError: true,
+    };
+  }
+  return { content: [{ type: "text", text: result.text }] };
+}
+
+export async function executeHubTool(
+  name: string,
+  args: unknown,
+  deps: HubToolDeps,
+): Promise<HubToolResult> {
+  const input = asRecord(args);
+  const { clientId, memoryDb, memoryEnv, credentialsDb, secretsKey } = deps;
+  try {
+    switch (name) {
+      case "orbita_start_here": {
+        const memory = await getMemoryByKey(memoryDb, clientId, HUB_START_HERE_KEY);
+        return ok(buildStartHereResult({ memory, tools: chatToolBriefs(deps) }));
+      }
+      case "memory_list":
+        return ok({ memories: await listMemories(memoryDb, clientId) });
+      case "memory_get": {
+        const key = reqString(input, "key");
+        if (isFail(key)) return key;
+        const content = await getMemoryByKey(memoryDb, clientId, key);
+        if (content === null) return fail(`Memory not found: ${key}`);
+        return ok({ key, content });
+      }
+      case "memory_put": {
+        const key = reqString(input, "key");
+        if (isFail(key)) return key;
+        if (typeof input.content !== "string") return fail("content is required");
+        await upsertMemory(memoryDb, clientId, key, input.content, memoryEnv);
+        return ok({ key, updated: true });
+      }
+      case "note_list":
+        return ok({ notes: await listNotes(memoryDb, clientId) });
+      case "note_get": {
+        const id = reqUuid(input, "id");
+        if (isFail(id)) return id;
+        const note = await getNoteById(memoryDb, clientId, id);
+        if (!note) return fail(`Note not found: ${id}`);
+        return ok(note);
+      }
+      case "note_put": {
+        if (typeof input.body !== "string" || input.body.length === 0) {
+          return fail("body is required");
+        }
+        const id = optString(input, "id");
+        if (id && !UUID_RE.test(id)) return fail("id must be a UUID");
+        const title =
+          input.title === undefined || input.title === null
+            ? null
+            : typeof input.title === "string"
+              ? input.title
+              : null;
+        const frontmatter =
+          input.frontmatter &&
+          typeof input.frontmatter === "object" &&
+          !Array.isArray(input.frontmatter)
+            ? (input.frontmatter as Record<string, unknown>)
+            : {};
+        const note = await upsertNote(
+          memoryDb,
+          clientId,
+          { id, title, body: input.body, frontmatter },
+          memoryEnv,
+        );
+        return ok({ id: note.id, title: note.title, updated_at: note.updated_at });
+      }
+      case "note_link": {
+        const fromId = reqUuid(input, "from_id");
+        if (isFail(fromId)) return fromId;
+        const toId = reqUuid(input, "to_id");
+        if (isFail(toId)) return toId;
+        const rel = reqString(input, "rel");
+        if (isFail(rel)) return rel;
+        return ok(await createNoteLink(memoryDb, clientId, fromId, toId, rel));
+      }
+      case "note_search": {
+        const query = reqString(input, "query");
+        if (isFail(query)) return query;
+        let topK = memoryEnv.MEMORY_TOP_K ?? 8;
+        if (input.top_k !== undefined) {
+          const n = input.top_k;
+          if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 20) {
+            return fail("top_k must be an integer from 1 to 20");
+          }
+          topK = n;
+        }
+        return ok(
+          await searchNotesDetailed(memoryDb, clientId, query, memoryEnv, topK),
+        );
+      }
+      case "note_neighbors": {
+        const id = reqUuid(input, "id");
+        if (isFail(id)) return id;
+        let depth: number | undefined;
+        if (input.depth !== undefined) {
+          const n = input.depth;
+          if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 5) {
+            return fail("depth must be an integer from 1 to 5");
+          }
+          depth = n;
+        }
+        const includeIncoming =
+          typeof input.include_incoming === "boolean" ? input.include_incoming : undefined;
+        return ok({
+          neighbors: await getNoteNeighbors(memoryDb, clientId, id, {
+            depth,
+            includeIncoming,
+          }),
+        });
+      }
+      case "note_links": {
+        const id = reqUuid(input, "id");
+        if (isFail(id)) return id;
+        return ok({ links: await listNoteLinksFrom(memoryDb, clientId, id) });
+      }
+      case "portfolio_brief": {
+        const since = reqString(input, "since");
+        if (isFail(since)) return since;
+        const brief = await portfolioBrief(
+          { clientId, memoryDb },
+          { since, until: optString(input, "until"), project: optString(input, "project") },
+        );
+        return ok(brief);
+      }
+      case "trigger_automation": {
+        const lane = input.lane;
+        if (lane !== "maker" && lane !== "checker") {
+          return fail("lane must be maker or checker");
+        }
+        const reason = reqString(input, "reason");
+        if (isFail(reason)) return reason;
+        const result = await executeTriggerAutomation(
+          { clientId, credentialsDb, secretsKey, memoryDb, memoryEnv },
+          { lane, reason },
+        );
+        if (!result.ok) {
+          if (result.kind === "invalid_input") return fail(result.message);
+          if (result.kind === "credential_missing") {
+            return fail(`Missing credential: ${result.credential_name}. ${result.message}`);
+          }
+          return {
+            text: JSON.stringify(
+              {
+                outcome: result.outcome,
+                note_id: result.note_id,
+                credential_name: result.credential_name,
+                error: result.message,
+              },
+              null,
+              2,
+            ),
+            isError: true,
+          };
+        }
+        return ok({
+          outcome: result.outcome,
+          note_id: result.note_id,
+          credential_name: result.credential_name,
+          lane,
+          reason,
+        });
+      }
+      case "github_get_file": {
+        const repo = reqString(input, "repo");
+        if (isFail(repo)) return repo;
+        const path = reqString(input, "path");
+        if (isFail(path)) return path;
+        const result = await executeGithubGetFile(
+          { clientId, credentialsDb, secretsKey },
+          { repo, path, ref: optString(input, "ref") },
+        );
+        if (!result.ok) return fail(result.message);
+        return ok({
+          path: result.path,
+          ref: result.ref,
+          content: result.content,
+          sha: result.sha,
+        });
+      }
+      case "github_list_commits": {
+        const repo = reqString(input, "repo");
+        if (isFail(repo)) return repo;
+        let limit: number | undefined;
+        if (input.limit !== undefined) {
+          const n = input.limit;
+          if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 50) {
+            return fail("limit must be an integer from 1 to 50");
+          }
+          limit = n;
+        }
+        const result = await executeGithubListCommits(
+          { clientId, credentialsDb, secretsKey },
+          {
+            repo,
+            branch: optString(input, "branch"),
+            limit,
+            since: optString(input, "since"),
+          },
+        );
+        if (!result.ok) return fail(result.message);
+        return ok({ commits: result.commits });
+      }
+      case "github_list_pull_requests": {
+        const repo = reqString(input, "repo");
+        if (isFail(repo)) return repo;
+        const stateRaw = input.state;
+        let state: "open" | "closed" | "all" | undefined;
+        if (stateRaw === undefined) state = undefined;
+        else if (stateRaw === "open" || stateRaw === "closed" || stateRaw === "all") {
+          state = stateRaw;
+        } else {
+          return fail("state must be open, closed, or all");
+        }
+        const result = await executeGithubListPullRequests(
+          { clientId, credentialsDb, secretsKey },
+          { repo, state },
+        );
+        if (!result.ok) return fail(result.message);
+        return ok({ pull_requests: result.pull_requests });
+      }
+      default:
+        return fail(`Unknown tool: ${name}`);
+    }
+  } catch (error) {
+    const message = error instanceof Error ? error.message : "tool failed";
+    return fail(message);
+  }
+}
+
+/** Tool definitions whose execute() calls executeHubTool. */
+export function bindHubChatTools(deps: HubToolDeps): Array<{
+  name: string;
+  description: string;
+  parameters: Record<string, unknown>;
+  execute: (args: Record<string, unknown>) => Promise<unknown>;
+}> {
+  return HUB_CHAT_TOOL_SPECS.map((spec) => ({
+    name: spec.name,
+    description: spec.description,
+    parameters: spec.parameters,
+    execute: async (args) => {
+      const result = await executeHubTool(spec.name, args, deps);
+      if (result.isError) throw new Error(result.text);
+      return JSON.parse(result.text) as unknown;
+    },
+  }));
+}

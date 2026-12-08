@@ -2,32 +2,14 @@ import { McpServer } from "@modelcontextprotocol/sdk/server/mcp.js";
 import { WebStandardStreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js";
 import type { CredentialsDb } from "@orbita/credentials";
 import type { MemoryDb, MemoryEnv } from "@orbita/memory";
-import {
-  createNoteLink,
-  getMemoryByKey,
-  getNoteById,
-  getNoteNeighbors,
-  listMemories,
-  listNoteLinksFrom,
-  listNotes,
-  searchNotesDetailed,
-  upsertMemory,
-  upsertNote,
-} from "@orbita/memory";
 import { z } from "zod";
-import { portfolioBrief } from "./portfolio-brief.js";
-import {
-  executeGithubGetFile,
-  executeGithubListCommits,
-  executeGithubListPullRequests,
-} from "./github-read.js";
-import { executeTriggerAutomation } from "./trigger-automation.js";
 import { ORBITA_MCP_SERVER_INSTRUCTIONS } from "./mcp-instructions.js";
+import type { StartHereToolBrief } from "./start-here.js";
 import {
-  HUB_START_HERE_KEY,
-  buildStartHereResult,
-  type StartHereToolBrief,
-} from "./start-here.js";
+  executeHubTool,
+  toMcpToolResult,
+  type HubToolDeps,
+} from "./hub-tools.js";
 import { strictToolInputSchema } from "./strict-tool-schema.js";
 import { registerTicketMcpTools, type TicketMcpDeps } from "./tickets-mcp.js";
 import { buildTicketsWhoamiExtension } from "./whoami-tickets.js";
@@ -65,6 +47,16 @@ function registerOrbitaTools(
 ) {
   const { clientId, memoryDb, memoryEnv, credentialsDb, secretsKey } = deps;
   const ticketsOn = deps.ticketsEnabled === true && deps.tickets !== undefined;
+  const hubDeps: HubToolDeps = {
+    clientId,
+    memoryDb,
+    memoryEnv,
+    credentialsDb,
+    secretsKey,
+    listTools: otherTools,
+  };
+  const hub = (name: string, args?: unknown) =>
+    executeHubTool(name, args ?? {}, hubDeps).then(toMcpToolResult);
 
   server.registerTool(
     "orbita_start_here",
@@ -74,12 +66,7 @@ function registerOrbitaTools(
         "Call this tool first in every session, before any other Orbita tool. Returns the tenant memory hub/start-here, or a helpful default when that memory is missing, plus a short list of the other tools.",
       inputSchema: z.object({}),
     },
-    async () => {
-      const memory = await getMemoryByKey(memoryDb, clientId, HUB_START_HERE_KEY);
-      return textResult(
-        buildStartHereResult({ memory, tools: otherTools() }),
-      );
-    },
+    async () => hub("orbita_start_here"),
   );
 
   server.registerTool(
@@ -122,7 +109,7 @@ function registerOrbitaTools(
       description: "List flat memory keys for the authenticated client.",
       inputSchema: z.object({}),
     },
-    async () => textResult({ memories: await listMemories(memoryDb, clientId) }),
+    async () => hub("memory_list"),
   );
 
   server.registerTool(
@@ -132,16 +119,7 @@ function registerOrbitaTools(
       description: "Read a flat memory entry by key.",
       inputSchema: z.object({ key: z.string().min(1) }),
     },
-    async ({ key }) => {
-      const content = await getMemoryByKey(memoryDb, clientId, key);
-      if (content === null) {
-        return {
-          content: [{ type: "text" as const, text: `Memory not found: ${key}` }],
-          isError: true,
-        };
-      }
-      return textResult({ key, content });
-    },
+    async (args) => hub("memory_get", args),
   );
 
   server.registerTool(
@@ -154,10 +132,7 @@ function registerOrbitaTools(
         content: z.string(),
       }),
     },
-    async ({ key, content }) => {
-      await upsertMemory(memoryDb, clientId, key, content, memoryEnv);
-      return textResult({ key, updated: true });
-    },
+    async (args) => hub("memory_put", args),
   );
 
   server.registerTool(
@@ -167,7 +142,7 @@ function registerOrbitaTools(
       description: "List note ids and titles for the authenticated client.",
       inputSchema: z.object({}),
     },
-    async () => textResult({ notes: await listNotes(memoryDb, clientId) }),
+    async () => hub("note_list"),
   );
 
   server.registerTool(
@@ -177,16 +152,7 @@ function registerOrbitaTools(
       description: "Read a note by UUID.",
       inputSchema: z.object({ id: z.string().uuid() }),
     },
-    async ({ id }) => {
-      const note = await getNoteById(memoryDb, clientId, id);
-      if (!note) {
-        return {
-          content: [{ type: "text" as const, text: `Note not found: ${id}` }],
-          isError: true,
-        };
-      }
-      return textResult(note);
-    },
+    async (args) => hub("note_get", args),
   );
 
   server.registerTool(
@@ -201,19 +167,7 @@ function registerOrbitaTools(
         frontmatter: z.record(z.unknown()).optional(),
       }),
     },
-    async ({ id, title, body, frontmatter }) => {
-      const note = await upsertNote(
-        memoryDb,
-        clientId,
-        { id, title: title ?? null, body, frontmatter: frontmatter ?? {} },
-        memoryEnv,
-      );
-      return textResult({
-        id: note.id,
-        title: note.title,
-        updated_at: note.updated_at,
-      });
-    },
+    async (args) => hub("note_put", args),
   );
 
   server.registerTool(
@@ -227,10 +181,7 @@ function registerOrbitaTools(
         rel: z.string().min(1),
       }),
     },
-    async ({ from_id, to_id, rel }) => {
-      const link = await createNoteLink(memoryDb, clientId, from_id, to_id, rel);
-      return textResult(link);
-    },
+    async (args) => hub("note_link", args),
   );
 
   server.registerTool(
@@ -244,16 +195,7 @@ function registerOrbitaTools(
         top_k: z.number().int().min(1).max(20).optional(),
       }),
     },
-    async ({ query, top_k }) =>
-      textResult(
-        await searchNotesDetailed(
-          memoryDb,
-          clientId,
-          query,
-          memoryEnv,
-          top_k ?? memoryEnv.MEMORY_TOP_K ?? 8,
-        ),
-      ),
+    async (args) => hub("note_search", args),
   );
 
   server.registerTool(
@@ -267,13 +209,7 @@ function registerOrbitaTools(
         include_incoming: z.boolean().optional(),
       }),
     },
-    async ({ id, depth, include_incoming }) =>
-      textResult({
-        neighbors: await getNoteNeighbors(memoryDb, clientId, id, {
-          depth,
-          includeIncoming: include_incoming,
-        }),
-      }),
+    async (args) => hub("note_neighbors", args),
   );
 
   server.registerTool(
@@ -283,8 +219,7 @@ function registerOrbitaTools(
       description: "List outgoing edges from a note.",
       inputSchema: z.object({ id: z.string().uuid() }),
     },
-    async ({ id }) =>
-      textResult({ links: await listNoteLinksFrom(memoryDb, clientId, id) }),
+    async (args) => hub("note_links", args),
   );
 
   server.registerTool(
@@ -308,22 +243,7 @@ function registerOrbitaTools(
           .describe("Optional project slug filter (enabled registry projects only)"),
       }),
     },
-    async ({ since, until, project }) => {
-      try {
-        const brief = await portfolioBrief(
-          { clientId, memoryDb },
-          { since, until, project },
-        );
-        return textResult(brief);
-      } catch (error) {
-        const message =
-          error instanceof Error ? error.message : "portfolio_brief failed";
-        return {
-          content: [{ type: "text" as const, text: message }],
-          isError: true,
-        };
-      }
-    },
+    async (args) => hub("portfolio_brief", args),
   );
 
   server.registerTool(
@@ -337,64 +257,7 @@ function registerOrbitaTools(
         reason: z.string().min(1),
       }),
     },
-    async ({ lane, reason }) => {
-      const result = await executeTriggerAutomation(
-        {
-          clientId,
-          credentialsDb,
-          secretsKey,
-          memoryDb,
-          memoryEnv,
-        },
-        { lane, reason },
-      );
-
-      if (!result.ok) {
-        if (result.kind === "invalid_input") {
-          return {
-            content: [{ type: "text" as const, text: result.message }],
-            isError: true,
-          };
-        }
-        if (result.kind === "credential_missing") {
-          return {
-            content: [
-              {
-                type: "text" as const,
-                text: `Missing credential: ${result.credential_name}. ${result.message}`,
-              },
-            ],
-            isError: true,
-          };
-        }
-        return {
-          content: [
-            {
-              type: "text" as const,
-              text: JSON.stringify(
-                {
-                  outcome: result.outcome,
-                  note_id: result.note_id,
-                  credential_name: result.credential_name,
-                  error: result.message,
-                },
-                null,
-                2,
-              ),
-            },
-          ],
-          isError: true,
-        };
-      }
-
-      return textResult({
-        outcome: result.outcome,
-        note_id: result.note_id,
-        credential_name: result.credential_name,
-        lane,
-        reason,
-      });
-    },
+    async (args) => hub("trigger_automation", args),
   );
 
   server.registerTool(
@@ -412,24 +275,7 @@ function registerOrbitaTools(
           .describe("Branch, tag, or sha (default: repo default branch)"),
       }),
     },
-    async ({ repo, path, ref }) => {
-      const result = await executeGithubGetFile(
-        { clientId, credentialsDb, secretsKey },
-        { repo, path, ref },
-      );
-      if (!result.ok) {
-        return {
-          content: [{ type: "text" as const, text: result.message }],
-          isError: true,
-        };
-      }
-      return textResult({
-        path: result.path,
-        ref: result.ref,
-        content: result.content,
-        sha: result.sha,
-      });
-    },
+    async (args) => hub("github_get_file", args),
   );
 
   server.registerTool(
@@ -445,19 +291,7 @@ function registerOrbitaTools(
         since: z.string().optional().describe("ISO-8601 date filter"),
       }),
     },
-    async ({ repo, branch, limit, since }) => {
-      const result = await executeGithubListCommits(
-        { clientId, credentialsDb, secretsKey },
-        { repo, branch, limit, since },
-      );
-      if (!result.ok) {
-        return {
-          content: [{ type: "text" as const, text: result.message }],
-          isError: true,
-        };
-      }
-      return textResult({ commits: result.commits });
-    },
+    async (args) => hub("github_list_commits", args),
   );
 
   server.registerTool(
@@ -471,19 +305,7 @@ function registerOrbitaTools(
         state: z.enum(["open", "closed", "all"]).optional(),
       }),
     },
-    async ({ repo, state }) => {
-      const result = await executeGithubListPullRequests(
-        { clientId, credentialsDb, secretsKey },
-        { repo, state },
-      );
-      if (!result.ok) {
-        return {
-          content: [{ type: "text" as const, text: result.message }],
-          isError: true,
-        };
-      }
-      return textResult({ pull_requests: result.pull_requests });
-    },
+    async (args) => hub("github_list_pull_requests", args),
   );
 
   if (ticketsOn) {
@@ -586,6 +408,16 @@ function requestForStatelessTransport(request: Request): Request {
   headers.delete("mcp-protocol-version");
   return new Request(request, { headers });
 }
+
+export {
+  bindHubChatTools,
+  executeHubTool,
+  HUB_CHAT_TOOL_NAMES,
+  HUB_CHAT_TOOL_SPECS,
+  toMcpToolResult,
+} from "./hub-tools.js";
+export type { HubChatToolSpec, HubToolDeps, HubToolResult } from "./hub-tools.js";
+export { HUB_START_HERE_KEY, buildStartHereResult } from "./start-here.js";
 
 export function createOrbitaMcpHandler(deps: OrbitaMcpDeps) {
   return async (request: Request): Promise<Response> => {

@@ -13,6 +13,7 @@ import {
   getAnthropicToolDefinitions,
   getToolDefinitions,
   listRegisteredTools,
+  type ToolDefinition,
   type ToolExecutionContext,
   type ToolTraceEvent,
 } from "@orbita/tools";
@@ -80,6 +81,8 @@ export type AgentTurnRunnerDeps = {
     topK?: number,
   ) => Promise<Array<{ id: string; title: string | null; body: string; updated_at: string }>>;
   onToolTrace?: ToolTraceCallback;
+  /** Same-named tools override the shared registry for this runner only. */
+  extraTools?: readonly ToolDefinition[];
 };
 
 function classifyError(provider: string, err: unknown): ProviderCallError {
@@ -128,13 +131,14 @@ async function callAnthropicWithTools(
   chatMessages: LlmChatMessage[],
   allowedTools: string[],
   toolCtx: ToolExecutionContext,
+  extraTools?: readonly ToolDefinition[],
 ): Promise<{ text: string; tool_calls_made: number }> {
   if (!env.ANTHROPIC_API_KEY) {
     throw new ProviderCallError("anthropic", "provider_error", "ANTHROPIC_API_KEY not set");
   }
   const client = new Anthropic({ apiKey: env.ANTHROPIC_API_KEY });
   const system = chatMessages.find((m) => m.role === "system")?.content ?? "";
-  const tools = getAnthropicToolDefinitions(allowedTools);
+  const tools = getAnthropicToolDefinitions(allowedTools, extraTools);
   const messages: Anthropic.MessageParam[] = chatMessages
     .filter((m) => m.role !== "system")
     .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
@@ -169,6 +173,7 @@ async function callAnthropicWithTools(
           JSON.stringify(toolUse.input),
           allowedTools,
           toolCtx,
+          extraTools,
         );
         toolCallsMade++;
         toolResults.push({
@@ -192,6 +197,7 @@ async function callMinimaxWithTools(
   chatMessages: LlmChatMessage[],
   allowedTools: string[],
   toolCtx: ToolExecutionContext,
+  extraTools?: readonly ToolDefinition[],
 ): Promise<{ text: string; tool_calls_made: number }> {
   if (!env.MINIMAX_API_KEY) {
     throw new ProviderCallError("minimax", "provider_error", "MINIMAX_API_KEY not set");
@@ -200,7 +206,7 @@ async function callMinimaxWithTools(
     apiKey: env.MINIMAX_API_KEY,
     baseURL: env.MINIMAX_BASE_URL,
   });
-  const tools = getToolDefinitions(allowedTools);
+  const tools = getToolDefinitions(allowedTools, extraTools);
   const messages: OpenAI.ChatCompletionMessageParam[] = chatMessages.map((m) => ({
     role: m.role,
     content: m.content,
@@ -236,6 +242,7 @@ async function callMinimaxWithTools(
           toolCall.function.arguments,
           allowedTools,
           toolCtx,
+          extraTools,
         );
         toolCallsMade++;
         messages.push({
@@ -273,16 +280,31 @@ async function dispatchWithTools(
   chatMessages: LlmChatMessage[],
   allowedTools: string[],
   toolCtx: ToolExecutionContext,
+  extraTools?: readonly ToolDefinition[],
 ): Promise<{ text: string; tool_calls_made: number }> {
   if (provider === "minimax") {
     if (allowedTools.length > 0) {
-      return callMinimaxWithTools(env, model, chatMessages, allowedTools, toolCtx);
+      return callMinimaxWithTools(
+        env,
+        model,
+        chatMessages,
+        allowedTools,
+        toolCtx,
+        extraTools,
+      );
     }
     return { text: await callMinimaxPlain(env, model, chatMessages), tool_calls_made: 0 };
   }
   if (provider === "anthropic") {
     if (allowedTools.length > 0) {
-      return callAnthropicWithTools(env, model, chatMessages, allowedTools, toolCtx);
+      return callAnthropicWithTools(
+        env,
+        model,
+        chatMessages,
+        allowedTools,
+        toolCtx,
+        extraTools,
+      );
     }
     return { text: await callAnthropicPlain(env, model, chatMessages), tool_calls_made: 0 };
   }
@@ -363,6 +385,7 @@ export function createAgentTurnRunner(
         chatMessages,
         allowedTools,
         toolCtx,
+        deps.extraTools,
       );
       assistantText = result.text;
       toolCallsMade = result.tool_calls_made;
@@ -377,6 +400,7 @@ export function createAgentTurnRunner(
         chatMessages,
         allowedTools,
         toolCtx,
+        deps.extraTools,
       );
       assistantText = result.text;
       toolCallsMade = result.tool_calls_made;

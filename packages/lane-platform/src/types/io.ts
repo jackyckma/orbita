@@ -18,6 +18,21 @@ export const MessageInputSchema = z.discriminatedUnion("type", [
 
 export type MessageInput = z.infer<typeof MessageInputSchema>;
 
+export const TurnUsageSchema = z.object({
+  input_tokens_estimate: z.number().int().nonnegative(),
+  output_tokens_estimate: z.number().int().nonnegative(),
+  cost_eur_estimate: z.number().nonnegative(),
+});
+
+export type TurnUsage = z.infer<typeof TurnUsageSchema>;
+
+export const ToolCallTraceSchema = z.object({
+  name: z.string(),
+  success: z.boolean(),
+});
+
+export type ToolCallTrace = z.infer<typeof ToolCallTraceSchema>;
+
 export const ExecutionMetaSchema = z.object({
   model_used: z.string(),
   provider: z.string(),
@@ -26,6 +41,9 @@ export const ExecutionMetaSchema = z.object({
   cache_break: z.boolean().optional(),
   token_count_estimate: z.number().int().nonnegative().optional(),
   tool_calls_made: z.number().int().nonnegative().optional(),
+  /** Per-turn estimate for the usage ledger (E-21). Not an invoice. */
+  usage: TurnUsageSchema.optional(),
+  tool_calls: z.array(ToolCallTraceSchema).optional(),
 });
 
 export type ExecutionMeta = z.infer<typeof ExecutionMetaSchema>;

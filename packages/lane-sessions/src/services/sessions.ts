@@ -1,5 +1,5 @@
-import { and, asc, eq, gt, inArray } from "drizzle-orm";
-import { bindProfileSnapshot } from "@orbita/profiles";
+import { and, asc, desc, eq, gte, gt, inArray } from "drizzle-orm";
+import { bindProfileSnapshot, type AgentProfileSnapshot } from "@orbita/profiles";
 import {
   badRequest,
   conflict,
@@ -32,8 +32,9 @@ export async function createSession(
   db: SessionsDb,
   clientId: string,
   agentProfileId: string,
+  snapshotOverride?: AgentProfileSnapshot,
 ) {
-  const profileSnapshot = bindProfileSnapshot(agentProfileId);
+  const profileSnapshot = snapshotOverride ?? bindProfileSnapshot(agentProfileId);
   const [row] = await db.db
     .insert(sessions)
     .values({
@@ -45,6 +46,54 @@ export async function createSession(
     .returning();
   if (!row) throw new Error("Failed to create session");
   return row;
+}
+
+export async function listClientSessions(
+  db: SessionsDb,
+  clientId: string,
+  filter?: { agentProfileId?: string; status?: "active" | "ended" },
+): Promise<SessionRow[]> {
+  const conditions = [eq(sessions.clientId, clientId)];
+  if (filter?.agentProfileId) {
+    conditions.push(eq(sessions.agentProfileId, filter.agentProfileId));
+  }
+  if (filter?.status) {
+    conditions.push(eq(sessions.status, filter.status));
+  }
+  return db.db
+    .select()
+    .from(sessions)
+    .where(and(...conditions))
+    .orderBy(desc(sessions.updatedAt));
+}
+
+/** Sum chat/assistant `execution_meta.usage.cost_eur_estimate` since `since`. */
+export async function sumAssistantCostEurSince(
+  db: SessionsDb,
+  clientId: string,
+  agentProfileId: string,
+  since: Date,
+): Promise<number> {
+  const rows = await db.db
+    .select({ executionMeta: messages.executionMeta })
+    .from(messages)
+    .innerJoin(sessions, eq(messages.sessionId, sessions.id))
+    .where(
+      and(
+        eq(sessions.clientId, clientId),
+        eq(sessions.agentProfileId, agentProfileId),
+        eq(messages.role, "assistant"),
+        gte(messages.createdAt, since),
+      ),
+    );
+  let total = 0;
+  for (const row of rows) {
+    const cost = row.executionMeta?.usage?.cost_eur_estimate;
+    if (typeof cost === "number" && Number.isFinite(cost) && cost > 0) {
+      total += cost;
+    }
+  }
+  return total;
 }
 
 export async function getSessionForClient(

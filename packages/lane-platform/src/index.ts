@@ -38,10 +38,14 @@ export {
   MessageOutputSchema,
   StructuredInputSchema,
   TextInputSchema,
+  ToolCallTraceSchema,
+  TurnUsageSchema,
   inputToPromptText,
 } from "./types/io.js";
 export type {
   ExecutionMeta,
   MessageInput,
   MessageOutput,
+  ToolCallTrace,
+  TurnUsage,
 } from "./types/io.js";

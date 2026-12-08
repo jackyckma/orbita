@@ -1,6 +1,6 @@
 # Current status
 
-**Last updated:** 2026-11-29
+**Last updated:** 2026-12-08
 
 **Navigation:** `docs/DEVELOPMENT_LANES.md` · `docs/development-plan.md` · `docs/at-editorial-poll.md` · `docs/autopilot/`
 
@@ -26,6 +26,7 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 |-----|------|
 | https://api.get-orbita.com | Production API (`0.0.1-w36`), Coolify on netcup (`orbita-api`). Zeabur is retired. |
 | https://api.get-orbita.com/v1/mcp | PA1 MCP (17 tools, `orbita_start_here`) + OAuth for Claude / Gemini / ChatGPT / Grok |
+| https://api.get-orbita.com/chat | Orbita Chat (founder browser; admin session; not deployed until this lands on main) |
 | https://get-orbita.com | Marketing + docs |
 
 ## Personal steward
@@ -34,6 +35,7 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 |-------|--------|
 | PA0 `personal-jacky` | ✅ `~/.orbita-personal.env` + Cursor skill |
 | PA1 MCP | ✅ 17 tools (`packages/lane-mcp`), call `orbita_start_here` first |
+| Orbita Chat `GET /chat` | code on this branch — phone browser, hub tools + `web_search`, monthly EUR cap |
 | PA1.5 Claude Custom Connector | ✅ OAuth + DCR (user connected) |
 | Notes export `GET /v1/notes/export` | ✅ w36 (see `memory-conventions.md`) |
 | D-001 notes seed | ✅ manual / Claude Desktop (not Autopilot-invented) |

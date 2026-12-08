@@ -24,6 +24,15 @@
 - Profiles: `default`, `research`, `coding` with skill markdown in `profiles/skills/`.
 - Anthropic failover runs the same tool loop as MiniMax when `allowed_tools` is non-empty.
 
+## Orbita Chat (`GET /chat`)
+
+- Founder browser UI on the API, gated by the existing admin session cookie (same token as `/admin`). No token in the URL.
+- Conversations are `sessions` rows with profile id `orbita-chat` for the hub client. Delete ends the session (existing `deleteSession`).
+- Tool calls go through `executeHubTool` in `@orbita/mcp` (the MCP handlers call it too), plus registry `web_search`.
+- Chat primary provider is Anthropic (`ORBITA_CHAT_PROVIDER=minimax` swaps). Failover stays in `execution_meta`.
+- Each turn stores `execution_meta.usage` (token and EUR estimates) and logs `chat turn usage`. `ORBITA_CHAT_MONTHLY_BUDGET_EUR` (default 20) refuses a turn before the model call. Rates are a static card until E-21.
+- `hub/start-here` is copied into the system prompt when the conversation is created. Default reply language is Traditional Chinese.
+
 ## W10 — Trajectory replay & ops
 
 - Replay: `buildTrajectoryReplay`, `GET .../trajectory/replay`

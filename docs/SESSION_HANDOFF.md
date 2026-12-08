@@ -4,6 +4,10 @@
 
 ## Latest change (2026-12-08)
 
+Orbita Chat: `GET /chat` on orbita-api (phone-first HTML, admin session cookie, hub client). Turns use the existing Anthropic tool loop with MiniMax failover. Tools call `executeHubTool` (same handlers as MCP) plus `web_search`. Conversations are `sessions` with profile `orbita-chat`. Each turn logs and stores a token/EUR estimate; `ORBITA_CHAT_MONTHLY_BUDGET_EUR` (default 20) refuses the turn before the model call. Runbook: `docs/personal-steward/multi-ai-access.md` section “Orbita Chat — works anywhere”. Not deployed.
+
+## Previous change (2026-12-08)
+
 `orbita_start_here` is the first MCP call. It returns memory `hub/start-here` (or a default) and the other tools. Server instructions say to call it first. `tools/list` schemas drop keywords Gemini rejects (`$schema`, `additionalProperties`, and the rest in `strict-tool-schema.ts`). OAuth also serves RFC 9728 metadata at `/.well-known/oauth-protected-resource/v1/mcp`, rejects a non-MCP `resource` indicator with `invalid_target`, and accepts an access-token `aud` array that includes the MCP resource. Founder runbook: `docs/personal-steward/multi-ai-access.md`. Direction index: `docs/vision/next-stage.md` (note `a73c856d-aecd-44a4-b741-c179d165735e`). Not deployed in this session.
 
 ## Previous change (2026-12-03)
@@ -26,7 +30,7 @@ Cron harness tick no longer wedges after one failed slot: `next_run_at` advances
 
 | Item | Value |
 |------|--------|
-| Branch | `main` |
+| Branch | `cursor/phase-0c-orbita-web-chat-works-anywhere-same-tools-as-mcp-4dd2` |
 | Prod API | https://api.get-orbita.com — **`0.0.1-w35`** |
 | Marketing site | https://get-orbita.com |
 | Autopilot | Maker/Checker twice daily — see `docs/autopilot/` |
@@ -56,4 +60,5 @@ node scripts/autopilot/queue-status.mjs
 |-------|------|
 | Autopilot | `docs/autopilot/` |
 | Personal steward | `docs/personal-steward/` |
+| Orbita Chat | `apps/orbita-api/src/chat/`, `packages/lane-mcp/src/hub-tools.ts` |
 | Lanes | `docs/DEVELOPMENT_LANES.md` |

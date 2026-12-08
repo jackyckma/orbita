@@ -1,0 +1,16 @@
+import { HUB_CHAT_TOOL_NAMES } from "@orbita/mcp";
+import { describe, expect, it } from "vitest";
+import { CHAT_ALLOWED_TOOLS, resolveChatModelPair } from "./profile.js";
+
+describe("Orbita Chat model and tools", () => {
+  it("gives the model the hub tools plus web_search", () => {
+    expect(CHAT_ALLOWED_TOOLS).toEqual([...HUB_CHAT_TOOL_NAMES, "web_search"]);
+  });
+
+  it("uses Anthropic first unless ORBITA_CHAT_PROVIDER=minimax", () => {
+    const env = { ANTHROPIC_MODEL: "claude-sonnet-4-6", MINIMAX_MODEL: "MiniMax-M3" };
+    expect(resolveChatModelPair(env, undefined).primary.provider).toBe("anthropic");
+    expect(resolveChatModelPair(env, "minimax").primary.provider).toBe("minimax");
+    expect(resolveChatModelPair(env, "minimax").fallback.provider).toBe("anthropic");
+  });
+});

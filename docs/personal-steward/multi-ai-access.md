@@ -16,6 +16,23 @@ Claude 是腦，Orbita 是狀態。人不在能開 Claude 的地方時，其他�
 
 每個 session 先呼叫 **`orbita_start_here`**。它讀 memory `hub/start-here`（personal-jacky 已寫在生產環境），並附上其他工具的短清單。沒有這筆 memory 時，工具回一段預設說明，不編造個人內容。
 
+## Orbita Chat — works anywhere
+
+Claude app 在香港開不了、Gemini 自訂 MCP 又限美國時，用瀏覽器直接開 Orbita：
+
+`https://api.get-orbita.com/chat`
+
+這是 orbita-api 上的一頁（手機優先），也是之後 UI（E-18）的起點。對話存在 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）。模型看得到的工具跟這個 MCP 的 hub 能力同一套（`orbita_start_here`、記憶、筆記、`portfolio_brief`、GitHub 唯讀、`trigger_automation`），另外加上既有的 `web_search`。預設繁體中文。主模型是 `ANTHROPIC_MODEL`，失敗才改 MiniMax；`ORBITA_CHAT_PROVIDER=minimax` 可以把順序對調。
+
+手機登入：
+
+1. 用手機瀏覽器打開上面的網址（Safari 或 Chrome 都可以）。
+2. 貼上跟 `/admin` 相同的 `ORBITA_ADMIN_TOKEN`，按登入。頁面把它 POST 到 `/v1/admin/session`，伺服器回 httpOnly cookie `orbita_admin_session`（12 小時、path `/`）。權杖不會進網址，也不要自己把它加在 query string。
+3. 同一支瀏覽器如果已經登入過 `https://api.get-orbita.com/admin`，cookie 涵蓋 `/chat`，不用再貼一次。
+4. 登出按頁面上的「登出」，或清掉該站的 cookie。
+
+估計月花費超過 `ORBITA_CHAT_MONTHLY_BUDGET_EUR`（預設 20）時，這一輪不會送給模型。
+
 ## Gemini（現在用這個）
 
 Google 公開的資格：個人 Google 帳號、18 歲以上、人在美國、介面英文、Gemini History 要開。工作／學校帳號不行。自訂 app 只能在電腦版 **gemini.google.com** 新增，連上之後手機版也能用。香港行程若畫面沒有 Custom apps，先在 Google 視為美國的網路完成第一次連線。
