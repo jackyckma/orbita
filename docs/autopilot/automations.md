@@ -34,7 +34,7 @@ You are the autopilot CHECKER (Reviewer + Watchdog + Reporter hats). You verify,
 
 1. git fetch --all -q && git checkout main -q && git pull --rebase -q
 2. Run: node scripts/autopilot/decide-next-action.mjs --lane checker
-3. Read docs/autopilot/playbook.md and perform EXACTLY the one action it returned (REVIEW / CLOSE_STALE / WATCHDOG / REPORT / IDLE), following the "CHECKER lane actions" section. Do nothing else. Then stop.
+3. Read docs/autopilot/playbook.md and perform EXACTLY the one action it returned (REVIEW / CLOSE_STALE / FORCE_NEEDS_HUMAN / WATCHDOG / REPORT / IDLE), following the "CHECKER lane actions" section. When REVIEW has autoMerge true, rebase if needed and merge; do not escalate a low-risk CI-green PR. Do nothing else. Then stop.
 ```
 
 ## Permissions
