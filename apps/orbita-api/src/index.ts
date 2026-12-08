@@ -454,7 +454,14 @@ app.route("/v1/auth", createDeviceAuthRoutes(
 
 const adminApp = new OpenAPIHono();
 adminApp.use("*", adminAuthMiddleware);
-adminApp.route("/", createAdminSessionRoutes(env.ORBITA_ADMIN_TOKEN, env.ORBITA_SECRETS_KEY));
+adminApp.route(
+  "/",
+  createAdminSessionRoutes(
+    env.ORBITA_ADMIN_TOKEN,
+    env.ORBITA_SECRETS_KEY,
+    authFailGuard,
+  ),
+);
 adminApp.route("/", createAdminSettingsRoutes(adminDb));
 adminApp.route("/", createAdminObservabilityRoutes(adminDb, {
   defaultRateLimitPerMinute: env.RATE_LIMIT_PER_MINUTE,

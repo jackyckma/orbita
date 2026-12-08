@@ -37,10 +37,7 @@ export {
 } from "./auth-fail/config.js";
 export type { AuthFailConfig } from "./auth-fail/config.js";
 export { extractClientIp } from "./auth-fail/client-ip.js";
-export {
-  bearerKeyPrefix,
-  createAuthFailGuard,
-} from "./auth-fail/guard.js";
+export { createAuthFailGuard } from "./auth-fail/guard.js";
 export type { AuthFailGuard, AuthFailureReason } from "./auth-fail/guard.js";
 export { InMemoryAuthFailStore } from "./auth-fail/store.js";
 export { createAuthFailPrecheckMiddleware } from "./middleware/auth-fail-precheck.js";
