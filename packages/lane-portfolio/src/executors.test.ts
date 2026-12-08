@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest";
 import {
   applyExecutorPatch,
+  commitExecutorPatch,
   getExecutor,
   listExecutors,
   seedExecutors,
@@ -106,6 +107,24 @@ describe("applyExecutorPatch", () => {
     expect(applied.executor.how_to_push).toBe("xai_api");
     expect(applied.before.pull_cadence).toEqual(current.pull_cadence);
     expect(applied.after.pull_cadence).toBeNull();
+  });
+
+  it("applies a second patch on top of the stored row, not the seed", () => {
+    const first = commitExecutorPatch("personal-jacky", [], "grok-bot", { status: "disabled" });
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    const second = commitExecutorPatch(
+      "personal-jacky",
+      [first.executor],
+      "grok-bot",
+      { notes: "still disabled" },
+    );
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.executor.status).toBe("disabled");
+    expect(second.executor.notes).toBe("still disabled");
+    expect(second.after).toEqual({ notes: "still disabled" });
+    expect(second.before.status).toBeUndefined();
   });
 
   it("refuses a push row without how_to_push", () => {

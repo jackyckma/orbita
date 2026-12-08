@@ -11,7 +11,7 @@ describe.skipIf(!runE2e).sequential("executor registry (tier A)", () => {
   const sql = postgres(databaseUrl, { max: 1 });
   const store = createPostgresExecutorStore(databaseUrl);
   const logger = createLogger("test");
-  const clientId = "e2e-executor-registry";
+  const clientId = "personal-jacky";
 
   afterAll(async () => {
     await sql`DELETE FROM executor_capability_revisions WHERE client_id = ${clientId}`;
@@ -36,23 +36,49 @@ describe.skipIf(!runE2e).sequential("executor registry (tier A)", () => {
     ]);
   });
 
-  it("appends hub history and serves the stored row over the seed", async () => {
-    const seed = seedExecutors("personal-jacky").find((row) => row.id === "grok-bot");
+  it("applies a later patch on the stored row and keeps the earlier field", async () => {
+    const seed = seedExecutors(clientId).find((row) => row.id === "grok-bot");
     expect(seed?.status).toBe("planned");
-    if (!seed) return;
-    const next = { ...seed, status: "active" as const };
-    const saved = await store.save(clientId, next, {
-      executor_id: next.id,
-      before: { status: "planned" },
-      after: { status: "active" },
-      actor: "hub",
-    });
-    expect(saved.actor).toBe("hub");
+    const first = await store.update(clientId, "grok-bot", { status: "active" });
+    expect(first.ok).toBe(true);
+    if (!first.ok) return;
+    expect(first.revision.before).toEqual({ status: "planned" });
+    expect(first.revision.after).toEqual({ status: "active" });
+    const second = await store.update(clientId, "grok-bot", { notes: "kept with status" });
+    expect(second.ok).toBe(true);
+    if (!second.ok) return;
+    expect(second.revision.after).toEqual({ notes: "kept with status" });
+    expect(second.revision.before.status).toBeUndefined();
     const listed = await store.listRecords(clientId);
-    expect(listed).toEqual([next]);
-    const history = await store.history(clientId, "grok-bot");
-    expect(history).toHaveLength(1);
-    expect(history[0]?.before).toEqual({ status: "planned" });
-    expect(history[0]?.after).toEqual({ status: "active" });
+    expect(listed.find((row) => row.id === "grok-bot")).toMatchObject({
+      status: "active",
+      notes: "kept with status",
+    });
+  });
+
+  it("keeps both fields when two updates run at the same time", async () => {
+    const other = createPostgresExecutorStore(databaseUrl);
+    const note = "concurrent note from e2e";
+    try {
+      const [statusResult, notesResult] = await Promise.all([
+        store.update(clientId, "cursor-cloud-agents", { status: "disabled" }),
+        other.update(clientId, "cursor-cloud-agents", { notes: note }),
+      ]);
+      expect(statusResult.ok).toBe(true);
+      expect(notesResult.ok).toBe(true);
+      const listed = await store.listRecords(clientId);
+      expect(listed.find((row) => row.id === "cursor-cloud-agents")).toMatchObject({
+        status: "disabled",
+        notes: note,
+      });
+      const history = await store.history(clientId, "cursor-cloud-agents");
+      expect(history).toHaveLength(2);
+      const statusRev = history.find((row) => "status" in row.after);
+      const notesRev = history.find((row) => "notes" in row.after);
+      expect(statusRev?.after).toEqual({ status: "disabled" });
+      expect(notesRev?.after).toEqual({ notes: note });
+    } finally {
+      await other.close();
+    }
   });
 });

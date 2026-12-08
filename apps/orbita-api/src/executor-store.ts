@@ -1,5 +1,6 @@
 import postgres from "postgres";
 import {
+  commitExecutorPatch,
   parseExecutorRecord,
   type ExecutorRecord,
   type ExecutorRevision,
@@ -64,15 +65,21 @@ export function createPostgresExecutorStore(databaseUrl: string): PostgresExecut
       `;
       return rows.map(revisionFromRow);
     },
-    async save(clientId, record, revision) {
-      if (revision.actor !== "hub") {
-        throw new Error("executor updates are hub-only");
-      }
-      if (revision.executor_id !== record.id) {
-        throw new Error("revision executor_id must match the record");
-      }
-      const at = revision.at ?? new Date().toISOString();
-      await sql.begin(async (tx) => {
+    async update(clientId, executorId, patch) {
+      // Lock covers the read. Patching a snapshot outside this transaction
+      // would let a later full-row write drop the other caller's fields.
+      return sql.begin(async (tx) => {
+        const lockKey = `${clientId}\n${executorId}`;
+        await tx`SELECT pg_advisory_xact_lock(hashtextextended(${lockKey}, 0))`;
+        const rows = await tx<RecordRow[]>`
+          SELECT record FROM executor_capabilities
+          WHERE client_id = ${clientId} AND executor_id = ${executorId}
+        `;
+        const stored = rows[0] ? [parseExecutorRecord(rows[0].record)] : [];
+        const applied = commitExecutorPatch(clientId, stored, executorId, patch);
+        if (!applied.ok) return applied;
+        const at = new Date().toISOString();
+        const record = applied.executor;
         await tx`
           INSERT INTO executor_capabilities (client_id, executor_id, record, updated_at)
           VALUES (${clientId}, ${record.id}, ${tx.json(record as unknown as postgres.JSONValue)}, ${at}::timestamptz)
@@ -85,20 +92,21 @@ export function createPostgresExecutorStore(databaseUrl: string): PostgresExecut
           VALUES (
             ${clientId},
             ${record.id},
-            ${tx.json(revision.before as postgres.JSONValue)},
-            ${tx.json(revision.after as postgres.JSONValue)},
+            ${tx.json(applied.before as postgres.JSONValue)},
+            ${tx.json(applied.after as postgres.JSONValue)},
             ${"hub"},
             ${at}::timestamptz
           )
         `;
+        const revision: ExecutorRevision = {
+          executor_id: record.id,
+          before: applied.before,
+          after: applied.after,
+          actor: "hub",
+          at,
+        };
+        return { ok: true as const, executor: record, revision };
       });
-      return {
-        executor_id: record.id,
-        before: revision.before,
-        after: revision.after,
-        actor: "hub" as const,
-        at,
-      };
     },
     async close() {
       await sql.end({ timeout: 5 });

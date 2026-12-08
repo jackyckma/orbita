@@ -28,7 +28,6 @@ import {
   type StartHereToolBrief,
 } from "./start-here.js";
 import {
-  applyExecutorPatch,
   EXECUTOR_CAPABILITIES,
   EXECUTOR_STATUSES,
   getExecutor,
@@ -658,17 +657,9 @@ async function updateExecutorForHub(
   if (!deps.executorStore) return fail("executor updates are not persisted on this server");
   const id = reqString(input, "id");
   if (isFail(id)) return id;
-  const current = getExecutor(deps.clientId, id, await deps.executorStore.listRecords(deps.clientId));
-  if (!current) return fail(`Executor not found: ${id}`);
-  const applied = applyExecutorPatch(current, input.patch);
-  if (!applied.ok) return fail(applied.message);
-  const revision = await deps.executorStore.save(deps.clientId, applied.executor, {
-    executor_id: id,
-    before: applied.before,
-    after: applied.after,
-    actor: "hub",
-  });
-  return ok({ executor: applied.executor, revision });
+  const updated = await deps.executorStore.update(deps.clientId, id, input.patch);
+  if (!updated.ok) return fail(updated.message);
+  return ok({ executor: updated.executor, revision: updated.revision });
 }
 
 /** Tool definitions whose execute() calls executeHubTool. */

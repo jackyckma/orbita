@@ -79,6 +79,7 @@ export { parseHubReportFromNoteBody } from "./parse-report.js";
 
 export {
   applyExecutorPatch,
+  commitExecutorPatch,
   getExecutor,
   listExecutors,
   mergeExecutors,
@@ -99,6 +100,7 @@ export type {
   ExecutorPatch,
   ExecutorRecord,
   ExecutorRevision,
+  ExecutorUpdateResult,
   ExecutorStatus,
   ExecutorStore,
   ExecutorTrust,

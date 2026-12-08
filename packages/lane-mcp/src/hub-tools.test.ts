@@ -2,7 +2,7 @@ import type { CredentialsDb } from "@orbita/credentials";
 import type { MemoryDb, MemoryEnv } from "@orbita/memory";
 import { describe, expect, it } from "vitest";
 import type { ExecutorRecord, ExecutorRevision, ExecutorStore } from "@orbita/portfolio";
-import { seedExecutors } from "@orbita/portfolio";
+import { commitExecutorPatch, seedExecutors } from "@orbita/portfolio";
 import {
   HUB_CHAT_TOOL_NAMES,
   HUB_CHAT_TOOL_SPECS,
@@ -142,17 +142,19 @@ describe("hub chat tool wiring", () => {
       async history(_clientId, executorId) {
         return revisions.filter((row) => row.executor_id === executorId);
       },
-      async save(_clientId, record, revision) {
-        records.set(record.id, record);
-        const saved: ExecutorRevision = {
-          executor_id: record.id,
-          before: revision.before,
-          after: revision.after,
+      async update(clientId, executorId, patch) {
+        const applied = commitExecutorPatch(clientId, [...records.values()], executorId, patch);
+        if (!applied.ok) return applied;
+        records.set(applied.executor.id, applied.executor);
+        const revision: ExecutorRevision = {
+          executor_id: applied.executor.id,
+          before: applied.before,
+          after: applied.after,
           actor: "hub",
           at: "2026-12-08T00:00:00.000Z",
         };
-        revisions.push(saved);
-        return saved;
+        revisions.push(revision);
+        return { ok: true, executor: applied.executor, revision };
       },
     };
     const hub = { ...deps(null), allowExecutorUpdate: true, executorStore: store };

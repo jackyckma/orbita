@@ -49,6 +49,15 @@ export type ExecutorRevision = {
   at: string;
 };
 
+export type ExecutorUpdateResult =
+  | {
+      ok: true;
+      executor: ExecutorRecord;
+      before: Record<string, unknown>;
+      after: Record<string, unknown>;
+    }
+  | { ok: false; message: string };
+
 export type ExecutorStore = {
   listRecords(clientId: string): Promise<ExecutorRecord[]>;
   history(
@@ -56,11 +65,18 @@ export type ExecutorStore = {
     executorId: string,
     limit?: number,
   ): Promise<ExecutorRevision[]>;
-  save(
+  /**
+   * Read the current row, apply the patch, and append history as one step.
+   * Callers must not patch a snapshot and write the whole record later.
+   */
+  update(
     clientId: string,
-    record: ExecutorRecord,
-    revision: Omit<ExecutorRevision, "at"> & { at?: string },
-  ): Promise<ExecutorRevision>;
+    executorId: string,
+    patch: unknown,
+  ): Promise<
+    | { ok: true; executor: ExecutorRecord; revision: ExecutorRevision }
+    | { ok: false; message: string }
+  >;
 };
 
 export type ExecutorPatch = Partial<{
@@ -392,4 +408,16 @@ export function applyExecutorPatch(
     return { ok: false, message: "patch does not change the executor" };
   }
   return { ok: true, executor: next, before, after };
+}
+
+/** Patch the merged row. The stored list must be the latest read, not an older snapshot. */
+export function commitExecutorPatch(
+  clientId: string,
+  stored: ExecutorRecord[],
+  executorId: string,
+  patch: unknown,
+): ExecutorUpdateResult {
+  const current = getExecutor(clientId, executorId, stored);
+  if (!current) return { ok: false, message: `Executor not found: ${executorId}` };
+  return applyExecutorPatch(current, patch);
 }
