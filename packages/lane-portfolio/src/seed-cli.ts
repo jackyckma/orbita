@@ -1,18 +1,16 @@
 /**
- * Idempotent project-charter seed for client personal-jacky.
- * Inserts missing rows and does not overwrite later edits.
+ * Idempotent personal-jacky charter seed.
+ * Relative imports so Node resolves this file's dependencies from this
+ * package. A script under the repo scripts/ directory cannot.
  *
- *   DATABASE_URL=... pnpm --filter @orbita/api exec tsx ../../scripts/seed-project-charters.ts
+ *   DATABASE_URL=... ./scripts/seed-project-charters.sh
  */
-import {
-  PERSONAL_JACKY_CLIENT_ID,
-  createPortfolioDb,
-  createPostgresCharterStore,
-  personalJackyCharterSeeds,
-  seedProjectCharters,
-} from "@orbita/portfolio";
+import { createPostgresCharterStore } from "./charter/postgres.js";
+import { PERSONAL_JACKY_CLIENT_ID, personalJackyCharterSeeds } from "./charter/seeds.js";
+import { seedProjectCharters } from "./charter/store.js";
+import { createPortfolioDb } from "./db/client.js";
 
-const databaseUrl = process.env.DATABASE_URL;
+const databaseUrl = process.env.DATABASE_URL?.trim();
 if (!databaseUrl) {
   console.error("DATABASE_URL is required");
   process.exit(1);

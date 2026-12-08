@@ -25,9 +25,28 @@ export type SeedChartersResult = {
 
 const HISTORY_LIMIT = 50;
 
+/** Serializes updates for one charter so two patches cannot clobber each other. */
+function withCharterLock<T>(
+  chains: Map<string, Promise<void>>,
+  key: string,
+  job: () => Promise<T>,
+): Promise<T> {
+  const previous = chains.get(key) ?? Promise.resolve();
+  const run = previous.then(job, job);
+  chains.set(
+    key,
+    run.then(
+      () => undefined,
+      () => undefined,
+    ),
+  );
+  return run;
+}
+
 export function createInMemoryCharterStore(): ProjectCharterStore {
   const charters: ProjectCharter[] = [];
   const events: CharterEvent[] = [];
+  const chains = new Map<string, Promise<void>>();
   return {
     async list(clientId) {
       return charters
@@ -61,13 +80,23 @@ export function createInMemoryCharterStore(): ProjectCharterStore {
       charters.push(structuredClone(charter));
       events.push(structuredClone(event));
     },
-    async saveWithEvent(charter, event) {
-      const index = charters.findIndex(
-        (row) => row.client_id === charter.client_id && row.slug === charter.slug,
-      );
-      if (index < 0) throw new Error(`Project charter not found: ${charter.slug}`);
-      charters[index] = structuredClone(charter);
-      events.push(structuredClone(event));
+    applyUpdate(clientId, slug, prepare) {
+      return withCharterLock(chains, `${clientId}\0${slug}`, async () => {
+        const index = charters.findIndex(
+          (row) => row.client_id === clientId && row.slug === slug,
+        );
+        if (index < 0) return { status: "missing" };
+        const current = structuredClone(charters[index]!);
+        const draft = prepare(current);
+        if (!draft) return { status: "unchanged", charter: current };
+        charters[index] = structuredClone(draft.charter);
+        events.push(structuredClone(draft.event));
+        return {
+          status: "changed",
+          charter: structuredClone(draft.charter),
+          event: structuredClone(draft.event),
+        };
+      });
     },
   };
 }
@@ -232,39 +261,38 @@ export async function updateProjectCharter(
   if (reason.length === 0 || reason.length > 2000) {
     return { ok: false, message: "reason is required (at most 2000 characters)" };
   }
-  const existing = await store.get(input.clientId, input.slug);
-  if (!existing) return { ok: false, message: `Project charter not found: ${input.slug}` };
-  const changes = diffPatch(existing, input.patch);
   const now = input.now ?? new Date();
-  if (Object.keys(changes).length === 0) {
-    return {
-      ok: true,
-      changed: false,
-      charter: { ...existing, effective_tier: effectiveTier(existing, now) },
-      event: null,
+  const applied = await store.applyUpdate(input.clientId, input.slug, (existing) => {
+    const changes = diffPatch(existing, input.patch);
+    if (Object.keys(changes).length === 0) return null;
+    const charter: ProjectCharter = {
+      ...existing,
+      ...input.patch,
+      updated_at: now.toISOString(),
+      updated_by: updatedBy,
     };
+    const event: CharterEvent = {
+      id: randomUUID(),
+      client_id: input.clientId,
+      slug: input.slug,
+      actor: updatedBy,
+      reason,
+      changes,
+      created_at: charter.updated_at,
+    };
+    return { charter, event };
+  });
+  if (applied.status === "missing") {
+    return { ok: false, message: `Project charter not found: ${input.slug}` };
   }
-  const charter: ProjectCharter = {
-    ...existing,
-    ...input.patch,
-    updated_at: now.toISOString(),
-    updated_by: updatedBy,
-  };
-  const event: CharterEvent = {
-    id: randomUUID(),
-    client_id: input.clientId,
-    slug: input.slug,
-    actor: updatedBy,
-    reason,
-    changes,
-    created_at: charter.updated_at,
-  };
-  await store.saveWithEvent(charter, event);
   return {
     ok: true,
-    changed: true,
-    charter: { ...charter, effective_tier: effectiveTier(charter, now) },
-    event,
+    changed: applied.status === "changed",
+    charter: {
+      ...applied.charter,
+      effective_tier: effectiveTier(applied.charter, now),
+    },
+    event: applied.status === "changed" ? applied.event : null,
   };
 }
 

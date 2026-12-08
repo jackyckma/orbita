@@ -61,12 +61,31 @@ export type CharterEvent = {
   created_at: string;
 };
 
+export type CharterUpdateDraft = {
+  charter: ProjectCharter;
+  event: CharterEvent;
+};
+
+export type ApplyCharterUpdateResult =
+  | { status: "missing" }
+  | { status: "unchanged"; charter: ProjectCharter }
+  | { status: "changed"; charter: ProjectCharter; event: CharterEvent };
+
 export type ProjectCharterStore = {
   list(clientId: string): Promise<ProjectCharter[]>;
   get(clientId: string, slug: string): Promise<ProjectCharter | null>;
   listEvents(clientId: string, slug: string, limit: number): Promise<CharterEvent[]>;
   insertWithEvent(charter: ProjectCharter, event: CharterEvent): Promise<void>;
-  saveWithEvent(charter: ProjectCharter, event: CharterEvent): Promise<void>;
+  /**
+   * Lock this charter, then build the next row from that locked snapshot.
+   * Return null to leave it unchanged. The patch must not be merged from a
+   * read that happened outside this call.
+   */
+  applyUpdate(
+    clientId: string,
+    slug: string,
+    prepare: (current: ProjectCharter) => CharterUpdateDraft | null,
+  ): Promise<ApplyCharterUpdateResult>;
 };
 
 export type CharterPatch = Partial<

@@ -1,3 +1,6 @@
+import { readFileSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { loadPortfolioRegistry } from "../registry.js";
 import { CHARTER_ALLOCATION } from "./allocation.js";
@@ -8,6 +11,7 @@ import {
   getProjectCharter,
   listProjectCharters,
   seedProjectCharters,
+  updateProjectCharter,
   updateProjectCharterFromRecord,
 } from "./store.js";
 import type { ProjectCharter } from "./types.js";
@@ -205,6 +209,55 @@ describe("personal-jacky charter seed", () => {
       raw: { slug: "missing", updated_by: "claude", reason: "add", name: "Missing" },
     });
     expect(missing.ok).toBe(false);
+  });
+
+  it("keeps both patches when two updates run together", async () => {
+    const store = createInMemoryCharterStore();
+    await seedProjectCharters(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      seeds: personalJackyCharterSeeds,
+      now: NOW,
+    });
+    const [paused, budget] = await Promise.all([
+      updateProjectCharter(store, {
+        clientId: PERSONAL_JACKY_CLIENT_ID,
+        slug: "orbita",
+        patch: { status: "paused" },
+        updatedBy: "claude",
+        reason: "pause",
+        now: NOW,
+      }),
+      updateProjectCharter(store, {
+        clientId: PERSONAL_JACKY_CLIENT_ID,
+        slug: "orbita",
+        patch: { budget_eur_month: 12 },
+        updatedBy: "gemini",
+        reason: "budget",
+        now: new Date(NOW.getTime() + 1),
+      }),
+    ]);
+    expect(paused.ok && paused.changed).toBe(true);
+    expect(budget.ok && budget.changed).toBe(true);
+    const got = await getProjectCharter(store, PERSONAL_JACKY_CLIENT_ID, "orbita", LATER);
+    expect(got.ok && got.charter.status).toBe("paused");
+    expect(got.ok && got.charter.budget_eur_month).toBe(12);
+    expect(got.ok && got.history.map((event) => event.reason)).toEqual([
+      "budget",
+      "pause",
+      "initial charter seed",
+    ]);
+  });
+
+  it("loads the seed cli from inside the portfolio package", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const cli = readFileSync(join(here, "../seed-cli.ts"), "utf8");
+    const shell = readFileSync(
+      join(here, "../../../../scripts/seed-project-charters.sh"),
+      "utf8",
+    );
+    expect(cli).not.toMatch(/from ["']@orbita\/portfolio["']/);
+    expect(shell).toContain("packages/lane-portfolio/src/seed-cli.ts");
+    expect(shell).not.toContain("scripts/seed-project-charters.ts");
   });
 
   it("lists compact rows with an active boost ahead of the base tier", async () => {

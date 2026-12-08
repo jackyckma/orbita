@@ -158,22 +158,29 @@ export function createPostgresCharterStore(db: PortfolioDb): ProjectCharterStore
         await tx.insert(projectCharterEvents).values(eventValues(event));
       });
     },
-    async saveWithEvent(charter, event) {
-      await db.db.transaction(async (tx) => {
-        const updated = await tx
+    async applyUpdate(clientId, slug, prepare) {
+      return db.db.transaction(async (tx) => {
+        const rows = await tx
+          .select()
+          .from(projectCharters)
+          .where(and(eq(projectCharters.clientId, clientId), eq(projectCharters.slug, slug)))
+          .for("update")
+          .limit(1);
+        const row = rows[0];
+        if (!row) return { status: "missing" as const };
+        const current = charterFromRow(row);
+        const draft = prepare(current);
+        if (!draft) return { status: "unchanged" as const, charter: current };
+        await tx
           .update(projectCharters)
-          .set(charterValues(charter))
-          .where(
-            and(
-              eq(projectCharters.clientId, charter.client_id),
-              eq(projectCharters.slug, charter.slug),
-            ),
-          )
-          .returning({ id: projectCharters.id });
-        if (updated.length === 0) {
-          throw new Error(`Project charter not found: ${charter.slug}`);
-        }
-        await tx.insert(projectCharterEvents).values(eventValues(event));
+          .set(charterValues(draft.charter))
+          .where(and(eq(projectCharters.clientId, clientId), eq(projectCharters.slug, slug)));
+        await tx.insert(projectCharterEvents).values(eventValues(draft.event));
+        return {
+          status: "changed" as const,
+          charter: draft.charter,
+          event: draft.event,
+        };
       });
     },
   };

@@ -4,7 +4,7 @@
 
 ## Latest change (2026-12-08)
 
-Project charters live in Postgres (`project_charters` + append-only `project_charter_events`), scoped by `client_id`. The JSON portfolio registry stays the collector list. MCP and Orbita Chat gain `project_list`, `project_get`, and `project_update` (hub tenant only; each real change records who and why). `portfolio_brief` compact and full include priority tier, autonomy, temp boost, effective tier, and charter status. personal-jacky is seeded on API boot and by `scripts/seed-project-charters.sh` (insert-if-missing; later edits are kept). Rules: `docs/personal-steward/project-charters.md`. Not deployed.
+Project charters live in Postgres (`project_charters` + append-only `project_charter_events`), scoped by `client_id`. The JSON portfolio registry stays the collector list. MCP and Orbita Chat gain `project_list`, `project_get`, and `project_update` (hub tenant only; each real change records who and why). `portfolio_brief` compact and full include priority tier, autonomy, temp boost, effective tier, and charter status. personal-jacky is seeded on API boot and by `scripts/seed-project-charters.sh` (insert-if-missing; later edits are kept). Charter updates lock the row, then merge the patch, so two concurrent edits both stick. The seed cli lives in `@orbita/portfolio` so Node can resolve its dependencies. Rules: `docs/personal-steward/project-charters.md`. Not deployed.
 
 ## Previous change (2026-12-08)
 

@@ -9,4 +9,6 @@ if [[ -z "${DATABASE_URL:-}" ]]; then
 fi
 cd "$ROOT"
 pnpm --filter @orbita/portfolio build
-pnpm --filter @orbita/api exec tsx ../../scripts/seed-project-charters.ts
+# Run the cli from inside lane-portfolio. A root scripts/*.ts file cannot
+# resolve @orbita/portfolio, because that dependency is not on the repo root.
+pnpm --filter @orbita/api exec tsx ../../packages/lane-portfolio/src/seed-cli.ts
