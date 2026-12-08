@@ -4,7 +4,7 @@
 
 ## Latest change (2026-12-08)
 
-Project charters live in Postgres (`project_charters` + append-only `project_charter_events`), scoped by `client_id`. The JSON portfolio registry stays the collector list. MCP and Orbita Chat gain `project_list`, `project_get`, and `project_update` (hub tenant only; each real change records who and why). `portfolio_brief` compact and full include priority tier, autonomy, temp boost, effective tier, and charter status. personal-jacky is seeded on API boot and by `scripts/seed-project-charters.sh` (insert-if-missing; later edits are kept). Charter updates lock the row, then merge the patch, so two concurrent edits both stick. The seed cli lives in `@orbita/portfolio` so Node can resolve its dependencies. Rules: `docs/personal-steward/project-charters.md`. Not deployed.
+Merged `main` project charters with the executor capability table. Charters stay in `packages/lane-portfolio/drizzle/0001_project_charters.sql` (docker init `010_`) and `init.sql`. Executor tables stay in `init.sql` only, after the charter DDL. MCP lists both `project_*` and `executor_list` / `executor_get` (22 tools with tickets off). `project_update` and `executor_update` record who/why or before/after. `orbita_start_here` tells callers to read project charters and to `ticket_list` then exit when empty. Production flags were not flipped.
 
 ## Previous change (2026-12-08)
 
@@ -40,8 +40,8 @@ Cron harness tick no longer wedges after one failed slot: `next_run_at` advances
 
 | Item | Value |
 |------|--------|
-| Branch | `cursor/phase-1-project-charters-in-orbita-goal-limits-autonomy-priority-budget-5bcd` |
-| Commit | tip of this branch (not deployed) |
+| Branch | `cursor/executor-readiness-grok-bot-cursor-executor-capability-registry-d2d3` |
+| Commit | branch tip after merging `main` project charters |
 | Prod API | https://api.get-orbita.com — **`0.0.1-w35`** |
 | Marketing site | https://get-orbita.com |
 | Autopilot | Maker/Checker twice daily — see `docs/autopilot/` |

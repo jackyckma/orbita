@@ -7,6 +7,8 @@ import {
   seedProjectCharters,
 } from "@orbita/portfolio";
 import { describe, expect, it } from "vitest";
+import type { ExecutorRecord, ExecutorRevision, ExecutorStore } from "@orbita/portfolio";
+import { commitExecutorPatch, seedExecutors } from "@orbita/portfolio";
 import {
   HUB_CHAT_TOOL_NAMES,
   HUB_CHAT_TOOL_SPECS,
@@ -67,6 +69,9 @@ const REQUIRED_TOOLS = [
   "github_list_commits",
   "github_list_pull_requests",
   "trigger_automation",
+  "executor_list",
+  "executor_get",
+  "executor_update",
 ];
 
 describe("hub chat tool wiring", () => {
@@ -119,6 +124,68 @@ describe("hub chat tool wiring", () => {
     );
     expect(result.isError).toBe(true);
     expect(result.text).toBe("detail must be compact or full");
+  });
+
+  it("lists the personal-jacky seed and refuses executor_update outside the hub", async () => {
+    const listed = await executeHubTool("executor_list", {}, deps(null));
+    expect(listed.isError).toBe(false);
+    const payload = JSON.parse(listed.text) as { executors: Array<{ id: string }> };
+    expect(payload.executors.map((row) => row.id)).toContain("grok-bot");
+
+    const denied = await executeHubTool(
+      "executor_update",
+      { id: "grok-bot", patch: { status: "active" } },
+      deps(null),
+    );
+    expect(denied.isError).toBe(true);
+    expect(denied.text).toBe("executor_update is hub-only");
+  });
+
+  it("appends a before/after revision from the hub", async () => {
+    const records = new Map<string, ExecutorRecord>();
+    const revisions: ExecutorRevision[] = [];
+    const store: ExecutorStore = {
+      async listRecords() {
+        return [...records.values()];
+      },
+      async history(_clientId, executorId) {
+        return revisions.filter((row) => row.executor_id === executorId);
+      },
+      async update(clientId, executorId, patch) {
+        const applied = commitExecutorPatch(clientId, [...records.values()], executorId, patch);
+        if (!applied.ok) return applied;
+        records.set(applied.executor.id, applied.executor);
+        const revision: ExecutorRevision = {
+          executor_id: applied.executor.id,
+          before: applied.before,
+          after: applied.after,
+          actor: "hub",
+          at: "2026-12-08T00:00:00.000Z",
+        };
+        revisions.push(revision);
+        return { ok: true, executor: applied.executor, revision };
+      },
+    };
+    const hub = { ...deps(null), allowExecutorUpdate: true, executorStore: store };
+    const updated = await executeHubTool(
+      "executor_update",
+      { id: "grok-bot", patch: { status: "active" } },
+      hub,
+    );
+    expect(updated.isError).toBe(false);
+    const body = JSON.parse(updated.text) as {
+      executor: { status: string };
+      revision: { before: { status: string }; after: { status: string } };
+    };
+    expect(body.executor.status).toBe("active");
+    expect(body.revision.before.status).toBe("planned");
+    expect(body.revision.after.status).toBe("active");
+    const got = await executeHubTool("executor_get", { id: "grok-bot" }, hub);
+    const read = JSON.parse(got.text) as { history: ExecutorRevision[] };
+    expect(read.history).toHaveLength(1);
+    expect(seedExecutors("personal-jacky").find((row) => row.id === "grok-bot")?.status).toBe(
+      "planned",
+    );
   });
 
   it("lists, reads, and updates charters for the hub tenant and records who and why", async () => {

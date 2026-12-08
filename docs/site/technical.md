@@ -88,7 +88,7 @@ Compare with live health version: `GET /v1/health`
 
 Streamable HTTP MCP for agents. Caller auth matches REST (`Authorization` + `x-orbita-client-id`).
 
-With tickets **disabled** (default), the server exposes **20 tools**: `orbita_start_here`, `orbita_whoami`, `memory_*`, `note_*`, `project_list`, `project_get`, `project_update`, `portfolio_brief`, `trigger_automation`, and read-only `github_*` helpers. When **`ORBITA_TICKETS_ENABLED=1`**, those tools remain and **additional `ticket_*` tools** are registered (see [Ticket executors](./ticket-executors.html)).
+With tickets **disabled** (default), the server exposes **22 tools**: `orbita_start_here`, `orbita_whoami`, `memory_*`, `note_*`, `project_list`, `project_get`, `project_update`, `portfolio_brief`, `trigger_automation`, read-only `github_*` helpers, `executor_list`, and `executor_get`. `executor_update` is Orbita Chat only. When **`ORBITA_TICKETS_ENABLED=1`**, those tools remain and **additional `ticket_*` tools** are registered (see [Ticket executors](./ticket-executors.html)).
 
 Executor safety rules and daily loop: [Ticket executors](./ticket-executors.html).
 
@@ -100,7 +100,9 @@ Every `/v1/mcp` request writes one info line, `mcp request`: HTTP method and sta
 
 The ticket system (mandate → epic → task hierarchy, leases, idempotency) ships **off by default**. When `ORBITA_TICKETS_ENABLED` is unset or not `1`, the API applies only `init.sql` — no `tickets` tables and no **`/v1/tickets`** routes.
 
-When the flag is `1` at **migration time**, startup also runs `apps/orbita-api/migrations/optional-tickets.sql` (mirrored from `packages/lane-tickets/drizzle/`). DDL is additive (`IF NOT EXISTS` only). Production enable is a founder decision ([D-005](https://github.com/jackyckma/orbita/blob/main/docs/autopilot/decisions.json)); verify with `bash scripts/e2e-tier-a.sh` (GitHub CI) before flipping Zeabur env.
+When the flag is `1` at **migration time**, startup also runs `apps/orbita-api/migrations/optional-tickets.sql` (mirrored from `packages/lane-tickets/drizzle/`). DDL is additive (`IF NOT EXISTS` only). Production enable is a founder decision ([D-005](https://github.com/jackyckma/orbita/blob/main/docs/autopilot/decisions.json)); verify with `bash scripts/e2e-tier-a.sh` (GitHub CI) before setting the flag on Coolify (`orbita-api`, `wtbjxr5k24nsiw624qqa7vl2`). Zeabur is retired.
+
+**Executor capability table:** `executor_capabilities` and `executor_capability_revisions` are in `init.sql` (not behind the tickets flag). `executor_list` / `executor_get` merge the personal-jacky git seed with stored rows. `executor_update` (hub only) writes a before/after revision, the same shape as a charter change.
 
 **Postgres repository (`PgTicketRepository`):** writes for a `client_id` are serialised with `pg_advisory_xact_lock(hashtextextended(client_id, 0))` inside a short transaction (transaction-scoped only — never session-level advisory locks). The implementation loads the tenant into memory, runs the same transition engine as the fake repository, and flushes only mutated rows. This whole-tenant pattern is intended for **one tenant per server** at modest scale (hundreds of tickets per tenant). A per-row SQL repository is the upgrade path if tenants grow large or hot.
 

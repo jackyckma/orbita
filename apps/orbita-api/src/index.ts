@@ -108,6 +108,7 @@ import { createChatRoutes } from "./chat/routes.js";
 import { createPostgresChatDeps } from "./chat/store.js";
 import { attachChatUsage, createChatTurnRunner } from "./chat/turn.js";
 import { createPortfolioZeaburCollector } from "./portfolio-zeabur-collector.js";
+import { createPostgresExecutorStore } from "./executor-store.js";
 
 const E2E_MOCK = process.env.ORBITA_E2E_MOCK === "1";
 
@@ -159,6 +160,7 @@ const harnessDb = createHarnessDb(env.DATABASE_URL);
 const oauthDb = createOAuthDb(env.DATABASE_URL);
 const credentialsDb = createCredentialsDb(env.DATABASE_URL);
 const adminDb = createAdminDb(env.DATABASE_URL);
+const executorStore = createPostgresExecutorStore(env.DATABASE_URL);
 
 await loadDeploymentHttpPolicy(adminDb);
 
@@ -268,6 +270,8 @@ const chatRunTurn = E2E_MOCK
           secretsKey: env.ORBITA_SECRETS_KEY!,
           hubClientId,
           charters: charterStore,
+          executorStore,
+          allowExecutorUpdate: true,
           listTools: () => [
             ...HUB_CHAT_TOOL_SPECS.map((spec) => ({
               name: spec.name,
@@ -361,6 +365,7 @@ app.all("/v1/mcp", mcpAuthMiddleware, requireMcpScope("sessions:use"), async (c)
     charters: charterStore,
     ticketsEnabled: mcpTicketsDeps.ticketsEnabled,
     tickets: mcpTicketsDeps.tickets,
+    executorStore,
   });
   const raw = c.req.raw;
   const logEnabled = isMcpAccessLogEnabled(env.ORBITA_MCP_ACCESS_LOG);

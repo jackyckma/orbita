@@ -1,6 +1,48 @@
 {
   "tools": [
     {
+      "name": "executor_get",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    },
+    {
+      "name": "executor_list",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "status": {
+            "type": "string",
+            "enum": [
+              "active",
+              "planned",
+              "disabled"
+            ]
+          },
+          "capability": {
+            "type": "string",
+            "enum": [
+              "code",
+              "docs",
+              "research",
+              "browse",
+              "content",
+              "ops"
+            ]
+          }
+        }
+      }
+    },
+    {
       "name": "github_get_file",
       "inputSchema": {
         "type": "object",

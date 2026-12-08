@@ -22,7 +22,13 @@ describe("MCP tool golden (tickets flag off)", () => {
     expect(listed).toEqual(
       baseline.tools,
     );
-    expect(tools).toHaveLength(20);
+    expect(tools).toHaveLength(22);
+    expect(tools.some((tool) => tool.name === "project_list")).toBe(true);
+    expect(tools.some((tool) => tool.name === "project_get")).toBe(true);
+    expect(tools.some((tool) => tool.name === "project_update")).toBe(true);
+    expect(tools.some((tool) => tool.name === "executor_list")).toBe(true);
+    expect(tools.some((tool) => tool.name === "executor_get")).toBe(true);
+    expect(tools.some((tool) => tool.name === "executor_update")).toBe(false);
     expect(tools.every((tool) => tool.description.trim().length > 0)).toBe(true);
     expect(
       tools.find((tool) => tool.name === "orbita_start_here")?.description,
@@ -46,6 +52,8 @@ describe("MCP tool golden (tickets flag off)", () => {
     expect(session.instructions).toBe(ORBITA_MCP_SERVER_INSTRUCTIONS);
     expect(session.instructions).toContain("call orbita_start_here first");
     expect(session.instructions).toContain("ticket_propose");
+    expect(session.instructions).toContain("ticket_list");
+    expect(session.instructions).toContain("exit immediately");
     expect(session.instructions).toContain("ticket-executors");
     await session.close();
   });

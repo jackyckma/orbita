@@ -29,6 +29,10 @@ free_port() {
 wait_api() {
   local ready=0
   for _ in $(seq 1 60); do
+    if ! kill -0 "$API_PID" 2>/dev/null; then
+      echo "API process exited before $E2E_API_URL was ready" >&2
+      exit 1
+    fi
     if curl -sf "$E2E_API_URL/v1/health" >/dev/null; then
       ready=1
       break

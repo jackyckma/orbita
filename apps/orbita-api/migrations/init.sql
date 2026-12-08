@@ -249,6 +249,7 @@ CREATE TABLE IF NOT EXISTS "oauth_refresh_tokens" (
 
 -- Project charters: source of truth for goal, autonomy, priority, and budget.
 -- The JSON portfolio registry stays the collector list.
+-- Mirrored from packages/lane-portfolio/drizzle/0001_project_charters.sql (docker-entrypoint 010_).
 CREATE TABLE IF NOT EXISTS "project_charters" (
   "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
   "client_id" text NOT NULL,
@@ -287,3 +288,24 @@ CREATE TABLE IF NOT EXISTS "project_charter_events" (
 );
 
 CREATE INDEX IF NOT EXISTS "project_charter_events_slug_idx" ON "project_charter_events" ("client_id", "slug", "created_at");
+
+CREATE TABLE IF NOT EXISTS "executor_capabilities" (
+  "client_id" text NOT NULL,
+  "executor_id" text NOT NULL,
+  "record" jsonb NOT NULL,
+  "updated_at" timestamp with time zone DEFAULT now() NOT NULL,
+  PRIMARY KEY ("client_id", "executor_id")
+);
+
+CREATE TABLE IF NOT EXISTS "executor_capability_revisions" (
+  "id" uuid PRIMARY KEY DEFAULT gen_random_uuid() NOT NULL,
+  "client_id" text NOT NULL,
+  "executor_id" text NOT NULL,
+  "before" jsonb NOT NULL,
+  "after" jsonb NOT NULL,
+  "actor" text NOT NULL,
+  "created_at" timestamp with time zone DEFAULT now() NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS "executor_capability_revisions_lookup_idx"
+  ON "executor_capability_revisions" ("client_id", "executor_id", "created_at" DESC);

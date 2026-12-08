@@ -41,7 +41,7 @@ Agent-native, API-first agent system. Foundation spec: `usr/ORBITA_DESIGN.md`.
 
 **Lane 12 — Harness:** `@orbita/harness` — ✅ shipped (`POST/GET/PATCH /v1/harnesses`, cron tick, `memory_inject`, portfolio collectors). Design history: `docs/harness-design.md`.
 
-**Lane 13 — MCP:** `@orbita/mcp` (`packages/lane-mcp`) — ✅ Streamable HTTP `GET/POST /v1/mcp` (20 tools, including `orbita_start_here` and project charters; see personal-steward connector docs).
+**Lane 13 — MCP:** `@orbita/mcp` (`packages/lane-mcp`) — ✅ Streamable HTTP `GET/POST /v1/mcp` (22 tools, including `orbita_start_here`, project charters, `executor_list`, and `executor_get`; see personal-steward connector docs).
 
 **Lane 14 — OAuth:** `@orbita/oauth` (`packages/lane-oauth`) — ✅ MCP OAuth + DCR for Claude Custom Connector (PA1.5, w35).
 

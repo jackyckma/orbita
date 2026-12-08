@@ -64,7 +64,17 @@ Grok 當 MCP 呼叫端時，能做的事與上面相同。Grok **bot** 當 ticke
 
 非 Claude 的 AI 只負責把決定**附加**到 memory key `hub/inbox`：先 `memory_get`，再把新的一段接在後面 `memory_put`，不要整筆覆蓋。Claude hub session 讀 `hub/inbox` 並執行。
 
-`hub/start-here` 用 `memory_put` 更新開場說明。這筆 memory 會蓋過 `orbita_start_here` 的預設文案（Orbita Chat 建對話時也會抄進系統提示），所以若要改，請寫上：`portfolio_brief` 預設 `detail=compact`；只有鑽進單一專案時才用 `detail=full` 並帶 `project`；排工作前呼叫 `project_list`，看單一章程用 `project_get`。repo 裡沒有另外一份 start-here 稿，這段就是要寫進那筆 memory 的說明。沒有這筆 memory 時，工具預設文案已包含同一句。
+`hub/start-here` 用 `memory_put` 更新開場說明。這筆 memory 會蓋過 `orbita_start_here` 的預設文案（Orbita Chat 建對話時也會抄進系統提示），所以若要改，請寫上：`portfolio_brief` 預設 `detail=compact`；只有鑽進單一專案時才用 `detail=full` 並帶 `project`；排工作前呼叫 `project_list`，看單一章程用 `project_get`；執行者用 `ticket_list` 找自己的 mandate，清單是空的就立刻結束。repo 裡沒有另外一份 start-here 稿，這段就是要寫進那筆 memory 的說明。沒有這筆 memory 時，工具預設文案已包含同一句。
+
+## 執行者怎麼找到工作
+
+Dispatch 是 ticket queue 加上 executor capability table（方向 note `a73c856d-aecd-44a4-b741-c179d165735e`）。
+
+1. 先 `orbita_whoami`，看自己的 `ticket_role` 和綁定的 mandate。
+2. `ticket_list` 只列那些 mandate 裡的工作。清單是空的就**立刻結束**，不要空等。Pull 的執行者（Grok Bot、Cursor Automations、ChatGPT tasks、Gemini）靠自己的節奏來拉；push 的（Cursor cloud agents、Antigravity）由 `how_to_push` 起動。
+3. `executor_list` / `executor_get` 讀能力表：誰、push 還是 pull、能力、容量、信任、狀態。personal-jacky 的種子在 `packages/lane-portfolio/data/executor-registry.personal-jacky.json`。Hub 的 `executor_update`（只在 Orbita Chat，不在 MCP）會改一列並留下 before/after，跟 charter 變更一樣。MCP 上的執行者不能改這張表。
+
+生產環境的 `hub/start-here` 會蓋過工具預設文案。請把上面第 2 點補進那筆 memory，否則已連上的客戶端看不到預設句。伺服器的 MCP instructions 與 Orbita Chat 系統提示也寫了同一句，不依賴那筆 memory。
 
 ## Poe（Phase 2，尚未做）
 

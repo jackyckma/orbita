@@ -56,7 +56,7 @@ If the mandate is not **`active`**, stop ticket mutations until a founder or int
 
 1. **`orbita_whoami`** — confirm role and mandate ids.
 2. **`ticket_get`** (mandate) — re-read charter and status.
-3. **`ticket_list`** — open epics (`proposed` / `approved` / `active`) and tasks in your subtree.
+3. **`ticket_list`** — open epics (`proposed` / `approved` / `active`) and tasks in your subtree. If the list is empty, **exit immediately**. Pull executors poll on their own cadence and do not wait. `executor_list` / `executor_get` describe who is push vs pull; they do not assign work.
 4. **Planned work** — under an **approved or active** epic:
    - **`ticket_create`** (task) when policy allows, or work existing tasks
    - **`ticket_claim`** → **`ticket_progress`** → **`ticket_complete`** (with `result_refs` when required)
@@ -73,7 +73,7 @@ When the charter defines **`exception_types`**, you may create **`task_class=exc
 
 ## MCP tools (when tickets enabled)
 
-**20 tools** (always registered): `orbita_start_here`, `orbita_whoami`, `memory_*`, `note_*`, `project_list`, `project_get`, `project_update`, `portfolio_brief`, `trigger_automation`, `github_*` (three read-only GitHub tools).
+**22 tools** (always registered): `orbita_start_here`, `orbita_whoami`, `memory_*`, `note_*`, `project_list`, `project_get`, `project_update`, `portfolio_brief`, `trigger_automation`, `github_*` (three read-only GitHub tools), `executor_list`, `executor_get`. `executor_update` is hub-only (Orbita Chat) and is not an MCP tool.
 
 **Additional `ticket_*` tools** (only when `ORBITA_TICKETS_ENABLED=1`): `ticket_create`, `ticket_list`, `ticket_get`, `ticket_approve`, `ticket_claim`, `ticket_extend`, `ticket_progress`, `ticket_complete`, `ticket_block`, `ticket_request_decision`, `ticket_comment`, `ticket_cancel`, `ticket_update_charter`, `ticket_review`, `ticket_resolve`, `ticket_propose`.
 
