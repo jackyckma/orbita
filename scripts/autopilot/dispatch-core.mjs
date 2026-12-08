@@ -143,6 +143,158 @@ export function findStaleLock(locks, tasksById, opts) {
 }
 
 /**
+ * Hours an in_review lock may age before the Checker has had a tick.
+ *
+ * Maker leases around 23:00 UTC and the next Checker commit lands around
+ * 06:00 UTC (~7h later). STALE_LOCK_HOURS defaults to 4, so the Checker's
+ * first look always used to look "stale" and returned FORCE_NEEDS_HUMAN
+ * ("REVIEW has been failing") without REVIEW ever running. 18h covers that
+ * gap plus a missed tick; multi-day locks still escalate.
+ */
+export const REVIEW_UNATTEMPTED_GRACE_HOURS = 18;
+
+const HIGH_RISK_PATH = [
+  /(^|\/)\.env($|\.)/,
+  /(^|\/)deploy\//,
+  /(^|\/)lane-auth\//,
+  /(^|\/)lane-oauth\//,
+  /(^|\/)lane-credentials\//,
+  /credential/i,
+  /secret/i,
+  /\bsmtp\b/i,
+  /billing/i,
+  /stripe/i,
+  /(^|\/)auth\.ts$/,
+  /auth-fail/,
+  /permission/i,
+  // Auth is mounted here even though the filenames do not say "auth".
+  /(^|\/)apps\/orbita-api\/src\/index\.ts$/,
+  /(^|\/)lane-admin\/src\/(?:routes|middleware|device-routes|session)\.ts$/,
+  // Agent identity and tool-level permissions (E-17).
+  /(^|\/)lane-agent-principals\/src\/(?!.*\.test\.)/,
+];
+
+const DESTRUCTIVE_SQL = /\b(?:DROP\s+(?:TABLE|COLUMN|INDEX|SCHEMA|DATABASE)|TRUNCATE\s+|DELETE\s+FROM)\b/i;
+
+/**
+ * Founder rule (2026-12-08): not low risk = destructive DB migration or data
+ * deletion, auth/permission/credential/secret handling, money or outbound
+ * messages in the founder's name, production config/env, deleting
+ * repos/resources. Docs, tests, internal code, and additive migrations are
+ * low risk. `diff` is only consulted for added lines of `*.sql` files so a
+ * test that mentions DROP as a forbidden pattern does not flip the result.
+ * A `*.sql` path with no diff is unassessed (`null`) — an empty patch is not
+ * evidence that the migration is additive.
+ *
+ * @param {{ paths?: string[], diff?: string }} change
+ * @returns {"low"|"high"|null}
+ */
+export function classifyChangeRisk({ paths = [], diff = "" } = {}) {
+  if (paths.some((p) => HIGH_RISK_PATH.some((re) => re.test(String(p))))) return "high";
+  if (paths.some((p) => String(p).endsWith(".sql")) && !String(diff).trim()) return null;
+  if (sqlDiffIsDestructive(diff)) return "high";
+  return "low";
+}
+
+function sqlDiffIsDestructive(diff) {
+  if (!diff) return false;
+  let inSql = false;
+  for (const line of String(diff).split("\n")) {
+    if (line.startsWith("+++ ")) {
+      inSql = /\.sql(?:\s|$)/.test(line);
+      continue;
+    }
+    if (!inSql || !line.startsWith("+") || line.startsWith("+++")) continue;
+    if (DESTRUCTIVE_SQL.test(line)) return true;
+  }
+  return false;
+}
+
+const BAD_CHECK_CONCLUSIONS = new Set([
+  "FAILURE",
+  "CANCELLED",
+  "TIMED_OUT",
+  "STARTUP_FAILURE",
+  "STALE",
+]);
+
+/**
+ * CI is green only when both required jobs succeeded and nothing else failed
+ * or is still running. Missing rollup is not green.
+ * @param {Array<{name?: string, status?: string, conclusion?: string|null}>|null|undefined} checks
+ */
+export function isCiGreen(checks) {
+  if (!Array.isArray(checks) || checks.length === 0) return false;
+  const verify = checks.find((c) => c?.name === "verify");
+  const e2e = checks.find((c) => c?.name === "e2e-tier-a");
+  if (verify?.conclusion !== "SUCCESS" || e2e?.conclusion !== "SUCCESS") return false;
+  for (const check of checks) {
+    if (!check) continue;
+    if (check.status && check.status !== "COMPLETED") return false;
+    if (check.conclusion && BAD_CHECK_CONCLUSIONS.has(check.conclusion)) return false;
+  }
+  return true;
+}
+
+/**
+ * Low-risk + both CI jobs green + zero unresolved review threads (bots count).
+ * Unknown risk, unknown CI, or unknown thread count is not eligible.
+ * @param {{ risk?: string, ciGreen?: boolean, unresolvedThreads?: number|null }|null|undefined} pr
+ */
+export function isLowRiskAutoMerge(pr) {
+  if (!pr) return false;
+  if (pr.risk !== "low") return false;
+  if (pr.ciGreen !== true) return false;
+  if (pr.unresolvedThreads == null || pr.unresolvedThreads !== 0) return false;
+  return true;
+}
+
+/** Conflicting or not-yet-computed mergeability. A merge commit may still take BEHIND. */
+export function needsBranchUpdate(pr) {
+  if (!pr) return false;
+  if (pr.mergeable === "CONFLICTING") return true;
+  const state = pr.mergeStateStatus;
+  return state === "DIRTY" || state === "UNKNOWN" || state === "CONFLICTING";
+}
+
+/**
+ * Whether a stale in_review lock should become FORCE_NEEDS_HUMAN.
+ * Low-risk CI-green PRs never escalate (the Checker rebases and merges).
+ * Known high-risk escalates. Unassessed locks get one grace window so the
+ * first Checker tick can REVIEW. Genuinely broken work escalates once a
+ * review attempt was recorded, or once the grace window has passed.
+ *
+ * @param {{ ageHours: number, staleHours?: number, reviewAttempts?: number, pr?: { risk?: string, ciGreen?: boolean, unresolvedThreads?: number|null }|null }} args
+ */
+export function shouldEscalateStaleReview({ ageHours, staleHours = 4, reviewAttempts = 0, pr = null }) {
+  if (!(ageHours >= staleHours)) return false;
+  if (isLowRiskAutoMerge(pr)) return false;
+  if (pr?.risk === "high") return true;
+  const attempts = reviewAttempts ?? 0;
+  const broken = pr?.ciGreen === false || (pr?.unresolvedThreads ?? 0) > 0;
+  if (broken && attempts >= 1) return true;
+  if (attempts < 1 && ageHours < REVIEW_UNATTEMPTED_GRACE_HOURS) return false;
+  if (attempts >= 1) return true;
+  return ageHours >= REVIEW_UNATTEMPTED_GRACE_HOURS;
+}
+
+/** Drop PRs the Checker cannot close (gh 403) so CLOSE_STALE does not stall the lane. */
+export function withoutSkippedPrs(prs, skipIds) {
+  const skip = new Set((skipIds ?? []).map((n) => Number(n)).filter((n) => Number.isInteger(n)));
+  return (prs ?? []).filter((pr) => !skip.has(Number(pr.number)));
+}
+
+function findOpenPrForTask(openPRs, taskId, prNumber) {
+  const list = Array.isArray(openPRs) ? openPRs : [];
+  if (prNumber != null) {
+    const byNumber = list.find((p) => parsePrNumber(p.number) === prNumber);
+    if (byNumber) return byNumber;
+  }
+  if (!taskId) return null;
+  return list.find((p) => extractAutopilotTaskId(p.title) === taskId) ?? null;
+}
+
+/**
  * Decide the single Maker action for this tick.
  * @param {{
  *   paused:boolean,
@@ -245,21 +397,49 @@ export function decideChecker(state) {
   const tasksById = new Map((state.tasks ?? []).map((t) => [t.id, t]));
   const staleOpts = { nowMs: state.nowMs ?? Date.now(), staleHours: state.staleLockHours };
 
-  // Checked first, ahead of picking a PR to review: if the head-of-queue PR's
-  // REVIEW keeps failing before it can bounce itself, everything behind it in
-  // the FIFO queue is blocked too — a silent head-of-line stall. Escalate and
-  // let the PR-picking logic below skip it from here on (never merge on
-  // failure, so the PR itself is left open, untouched, for manual inspection).
-  const staleReview = findStaleLock(state.locks ?? {}, tasksById, { ...staleOpts, statusMatch: "in_review" });
+  // Checked first, ahead of picking a PR to review. A lock older than
+  // staleHours is NOT proof that REVIEW failed: `since` is the Maker lease,
+  // and the Checker often does not tick until ~7h later. Escalate only for
+  // high-risk work, a recorded review that still did not finish, or a lock
+  // that outlived REVIEW_UNATTEMPTED_GRACE_HOURS. Low-risk CI-green PRs fall
+  // through to REVIEW (rebase + merge) instead.
+  const locks = state.locks ?? {};
+  const staleReview = findStaleLock(locks, tasksById, { ...staleOpts, statusMatch: "in_review" });
   if (staleReview) {
-    return {
-      lane,
-      action: "FORCE_NEEDS_HUMAN",
-      taskId: staleReview.taskId,
-      pr: staleReview.pr,
-      ageHours: staleReview.ageHours,
-      reason: `lock held ${staleReview.ageHours.toFixed(1)}h with task still in_review — REVIEW has been failing before it can bounce itself. Escalating; PR stays open and unmerged for manual inspection.`,
-    };
+    const stalePr = findOpenPrForTask(state.openPRs, staleReview.taskId, staleReview.pr);
+    const reviewAttempts = locks[staleReview.taskId]?.reviewAttempts ?? 0;
+    if (
+      shouldEscalateStaleReview({
+        ageHours: staleReview.ageHours,
+        staleHours: staleOpts.staleHours ?? 4,
+        reviewAttempts,
+        pr: stalePr,
+      })
+    ) {
+      return {
+        lane,
+        action: "FORCE_NEEDS_HUMAN",
+        taskId: staleReview.taskId,
+        pr: staleReview.pr,
+        ageHours: staleReview.ageHours,
+        reason: `lock held ${staleReview.ageHours.toFixed(1)}h with task still in_review — not a low-risk CI-green PR, and REVIEW did not clear it. Escalating; PR stays open and unmerged for manual inspection.`,
+      };
+    }
+    // gh pr list failed or the PR is outside the cursor/ filter, but the lease
+    // still names it. Review that PR instead of falling through to watchdog.
+    if (!stalePr && staleReview.pr != null) {
+      const branch = locks[staleReview.taskId]?.branch ?? null;
+      return {
+        lane,
+        action: "REVIEW",
+        pr: staleReview.pr,
+        branch,
+        taskId: staleReview.taskId,
+        autoMerge: false,
+        rebase: false,
+        reason: `lock held ${staleReview.ageHours.toFixed(1)}h with task still in_review, but REVIEW has not been attempted yet — review before escalating`,
+      };
+    }
   }
 
   // Checker also catches a MAKER-side stall (lock still in_progress), not
@@ -289,10 +469,16 @@ export function decideChecker(state) {
     // or a previous one) has nothing left for this lane to do automatically —
     // skip it so later PRs in the queue still get a turn, rather than the
     // FIFO order re-picking the same stuck PR forever.
+    // needs_human is already escalated. in_progress belongs to Maker.
+    // ready + a low-risk green PR is finished work whose status was bounced
+    // by mistake (merge it). ready + anything else waits for Maker, so a
+    // bounced high-risk PR is not immediately escalated again.
     const actionable = state.openPRs.filter((pr) => {
       const taskId = extractAutopilotTaskId(pr.title);
       const task = taskId ? tasksById.get(taskId) : null;
-      return task?.status !== "needs_human";
+      if (!task || task.status === "needs_human" || task.status === "in_progress") return false;
+      if (task.status === "done" || task.status === "in_review") return true;
+      return task.status === "ready" && isLowRiskAutoMerge(pr);
     });
 
     // Drain duplicates/superseded PRs before spending a tick on verify-all (L-008).
@@ -311,12 +497,19 @@ export function decideChecker(state) {
 
     const pr = actionable[0]; // oldest first (caller sorts)
     if (pr) {
+      const autoMerge = isLowRiskAutoMerge(pr);
       return {
         lane,
         action: "REVIEW",
         pr: pr.number,
         branch: pr.branch,
-        reason: "open autopilot PR awaiting review",
+        autoMerge,
+        rebase: autoMerge && needsBranchUpdate(pr),
+        reason: autoMerge
+          ? needsBranchUpdate(pr)
+            ? "low-risk, CI-green, no unresolved threads — update the branch, then merge only after verify and e2e-tier-a are SUCCESS on the new head; do not escalate"
+            : "low-risk, CI-green, no unresolved review threads — merge this head; do not escalate"
+          : "open autopilot PR awaiting review",
       };
     }
     // Every open PR's task is already needs_human — nothing actionable here;

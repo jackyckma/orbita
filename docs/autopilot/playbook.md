@@ -17,15 +17,16 @@ Execute only the returned JSON `action`. If `IDLE`, stop.
 
 Prefer dependency-free verify commands documented in `docs/AGENT_ENV.md`.
 
-**`FORCE_NEEDS_HUMAN` is not a failure state to avoid — it is the loop working
-correctly.** A lock older than `STALE_LOCK_HOURS` (default 4) with its task
-still sitting in the state that lock represents means every run that touched it
-crashed before reaching its own bounce-to-`ready` or bounce-to-`needs_human`
-step — the normal retry/escalation bookkeeping never got a chance to fire. The
-dispatcher catches this from `locks.json.since` alone, so it fires regardless of
-*why* those runs crashed. Execute it exactly as instructed below and stop; do
-not investigate the crash as part of this tick, and do not treat receiving this
-action as something to route around.
+**`FORCE_NEEDS_HUMAN` means this tick only does the bookkeeping below.** It does
+**not** mean "the PR looked old, so skip review." `locks.json.since` is the
+Maker lease time. The Checker often first sees that lease ~7h later, which is
+already past `STALE_LOCK_HOURS` (default 4). That age is not a failed REVIEW.
+The dispatcher returns `REVIEW` for an unreviewed lock inside the grace window,
+and for every low-risk CI-green PR with no unresolved threads. It returns
+`FORCE_NEEDS_HUMAN` for high-risk work, for a review attempt that already
+failed to clear the lock, and for locks that sat unreviewed past the grace
+window (18h). Execute the action you were given; do not upgrade `REVIEW` into
+an escalation.
 
 ---
 
@@ -105,37 +106,91 @@ Stop.
 > Exclude branches containing `learner` from auto-merge (founder-gated process PRs).
 > Only review open PRs whose **title includes a task id** (`T-xxxx`) — Maker must put
 > the task id in the PR title. Unrelated `cursor/*` drafts are ignored.
+> The dispatcher reviews `in_review` tasks, closes PRs whose task is already `done`,
+> and also merges a `ready` task when its PR is already low-risk and CI-green.
+> Any other `ready` PR stays with Maker (so bouncing a high-risk PR back to `ready`
+> is not immediately escalated again).
+
+### Low risk
+
+A change is **not** low risk when the diff does any of these:
+
+- destructive DB migration or data deletion (`DROP`, `TRUNCATE`, `DELETE FROM`, dropping a column)
+- auth, permission, credential, or secret handling
+- spending money, or sending an external message in the founder's name
+- production config or env changes (host env, deploy secrets)
+- deleting repos or cloud resources
+
+Everything else is low risk: docs, tests, internal code, and additive
+migrations (`CREATE … IF NOT EXISTS` / `ADD COLUMN IF NOT EXISTS` only).
+The dispatcher sets `risk` from paths plus added lines of `*.sql` files.
+A path that misses the list is **not** proof of low risk: before any merge,
+read the diff against the deny-list above. Auth mounted from
+`apps/orbita-api/src/index.ts` or `packages/lane-admin` counts. If the file
+list or a `*.sql` diff failed to load, `risk` is unset — do not auto-merge.
+If `autoMerge` is false only because that data was missing, and you have now
+read the diff, CI on **this** head is green, and unresolved threads are 0,
+you may merge. A deny-list hit means `needs_human` even when `autoMerge` is true.
 
 ### `FORCE_NEEDS_HUMAN` (payload: `taskId`, `pr`, `ageHours`, `reason`)
 
-On **main**:
+Use this only when the dispatcher returned it (high risk, broken work that
+already failed review, or an unreviewed lock past the grace window). On **main**:
 
 1. `backlog.json`: task → `status: needs_human`. Append to `feedback`: one
-   entry noting the lock age and that REVIEW kept failing to complete before it
-   could bounce the task itself.
+   entry with the lock age and the dispatcher `reason` (do not claim REVIEW
+   failed when the reason says the PR was high risk or past the grace window).
 2. `locks.json`: remove the `<taskId>` entry entirely.
 3. Commit + push to `main`. **Leave the pull request itself untouched** — do
-   not close it, do not merge it. It stays open on GitHub for a human to
-   inspect; the dispatcher will not offer it for `REVIEW` again once its task
-   is `needs_human`, so later PRs in the queue get their turn instead of
-   waiting behind this one.
+   not close it, do not merge it. It stays open for a human. Once the task is
+   `needs_human`, later PRs get a turn.
 
 ### `CLOSE_STALE` (`pr`, `branch`, `taskId?`)
 
 If task is `done` on main or `locks.json` points at another PR for the same
 `T-xxxx`: close this PR as superseded. Do not change backlog for the winner.
+If `gh pr close` returns 403, add the PR number to `docs/autopilot/pr-skip.json`
+(`skip` array), commit that file to main, and stop. Do not retry the same
+close on later ticks — the dispatcher drops skipped numbers before REVIEW.
 
-### `REVIEW` (`pr`, `branch`)
+### `REVIEW` (`pr`, `branch`, `autoMerge?`, `rebase?`)
 
 You did not author this PR.
 
 1. Superseded? → `CLOSE_STALE`.
-2. Checkout PR head; `node scripts/autopilot/verify-all.mjs`. FAIL → comment,
-   bounce task to `ready` or `needs_human`, never merge.
-3. Scope: diff matches task description; new UX behind flag.
-4. Sensitive paths (auth/API/DB) → security review if available; block on high-confidence findings.
-5. Green → `gh pr ready` then `gh pr merge --merge --delete-branch`.
-   On main: task `done`, clear lock, push. Close duplicate `T-xxxx` PRs.
+2. On **main**, set `locks[<taskId>].reviewAttempts` to `(reviewAttempts ?? 0) + 1`
+   and push. If that push fails, continue this review anyway.
+3. **Auto-merge** when `autoMerge` is true, or when all of these hold: the diff
+   is low risk (list above), GitHub checks `verify` and `e2e-tier-a` are
+   SUCCESS, and unresolved review threads are 0 (Codex bot threads count).
+   Then:
+   - Do **not** run local `verify-all` when CI for the head you are about to
+     merge is already green. A `gh pr comment` 403 must not stop the merge.
+   - If `rebase` is true, or `mergeable` is `CONFLICTING`, or
+     `mergeStateStatus` is `DIRTY` or `UNKNOWN`: `gh pr view <n> --json mergeable,mergeStateStatus`
+     once. If it is still conflicting, check out the PR branch,
+     `git fetch origin main && git rebase origin/main`, resolve mechanical
+     conflicts, and `git push --force-with-lease` (**the PR branch only**).
+     If you cannot resolve without changing behavior, on main clear the lock,
+     set the task `ready`, increment `retries`, and stop. Do **not**
+     `FORCE_NEEDS_HUMAN` a low-risk PR.
+   - After any push that changes the PR head, the previous green CI does **not**
+     count. `gh pr checks <n>` (or `gh pr view <n> --json statusCheckRollup,headRefOid`)
+     and merge only when `verify` and `e2e-tier-a` are SUCCESS on **that** head.
+     If they are still running, stop this tick without merging and without
+     escalating — the next tick reads the new result. If they fail, bounce
+     (step 5). Do not use `gh pr merge` on a head whose checks you have not
+     seen, and do not pass `--auto` as a substitute for reading those two jobs.
+   - `gh pr ready` if it is a draft, then `gh pr merge --merge --delete-branch`.
+   - On main: task `done`, clear the lock, push. Close duplicate `T-xxxx` PRs.
+4. **Not low risk** (the deny-list above), even if CI is green: do not merge.
+   On main set `needs_human`, append one feedback line naming the deny-list
+   item, clear the lock, push. Leave the PR open.
+5. Otherwise check out the PR head and run `node scripts/autopilot/verify-all.mjs`.
+   FAIL, or CI not green, or unresolved threads: comment only if `gh` allows
+   (a 403 does not abort), then bounce. Retries left → `ready` and increment
+   `retries`. Retries exhausted → `needs_human`. Never merge red CI.
+   Clear the lock and push main either way.
 
 ### `WATCHDOG`
 

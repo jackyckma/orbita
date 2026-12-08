@@ -23,7 +23,7 @@ import { readFile, readdir, access } from "node:fs/promises";
 import { execSync } from "node:child_process";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { decideMaker, decideChecker } from "./dispatch-core.mjs";
+import { classifyChangeRisk, decideMaker, decideChecker, isCiGreen, withoutSkippedPrs } from "./dispatch-core.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..", "..");
 const ap = (p) => path.join(root, "docs", "autopilot", p);
@@ -54,10 +54,70 @@ async function exists(p) {
 }
 function sh(cmd) {
   try {
-    return execSync(cmd, { cwd: root, encoding: "utf8" }).trim();
+    return execSync(cmd, {
+      cwd: root,
+      encoding: "utf8",
+      env: { ...process.env, GH_PAGER: "cat", PAGER: "cat" },
+    }).trim();
   } catch {
     return "";
   }
+}
+
+/**
+ * Attach risk and unresolved-thread count. Failures leave the field unset so
+ * the dispatcher treats the PR as unassessed (review it) rather than broken.
+ * @param {Array<{number:number}>} prs
+ */
+function enrichOpenPRs(prs) {
+  if (!prs.length) return prs;
+  const slug = sh("gh repo view --json nameWithOwner --jq .nameWithOwner");
+  const slash = slug.indexOf("/");
+  if (slash <= 0) return prs;
+  const owner = slug.slice(0, slash);
+  const repo = slug.slice(slash + 1);
+  const query =
+    'query($o:String!,$r:String!,$n:Int!){repository(owner:$o,name:$r){pullRequest(number:$n){reviewThreads(first:100){nodes{isResolved}}}}}';
+  return prs.map((pr) => {
+    const next = { ...pr };
+    const filesRaw = sh(
+      `gh api "repos/${owner}/${repo}/pulls/${pr.number}/files?per_page=100"`,
+    );
+    let paths = [];
+    if (filesRaw) {
+      try {
+        const files = JSON.parse(filesRaw);
+        if (Array.isArray(files)) paths = files.map((f) => f.filename).filter(Boolean);
+      } catch {
+        paths = [];
+      }
+    }
+    let diff = "";
+    const needsSqlDiff = paths.some((p) => p.endsWith(".sql"));
+    if (needsSqlDiff) diff = sh(`gh pr diff ${pr.number}`);
+    // Missing file list, or a SQL PR whose diff did not come back: leave risk
+    // unset so auto-merge cannot treat a destructive migration as low.
+    if (paths.length > 0 && !(needsSqlDiff && !diff.trim())) {
+      const risk = classifyChangeRisk({ paths, diff });
+      if (risk) next.risk = risk;
+    }
+
+    const threadsRaw = sh(
+      `gh api graphql -f query='${query}' -f o='${owner}' -f r='${repo}' -F n=${pr.number}`,
+    );
+    if (threadsRaw) {
+      try {
+        const nodes =
+          JSON.parse(threadsRaw)?.data?.repository?.pullRequest?.reviewThreads?.nodes ?? null;
+        if (Array.isArray(nodes)) {
+          next.unresolvedThreads = nodes.filter((n) => n && n.isResolved === false).length;
+        }
+      } catch {
+        // leave unset
+      }
+    }
+    return next;
+  });
 }
 
 const pause = await loadJson(ap("pause-state.json"), { paused: false });
@@ -117,7 +177,7 @@ if (laneArg === "maker") {
   // Learner proposals change the loop's own governance and must be founder-gated,
   // so branches containing "learner" are excluded from the review/merge queue.
   const raw = sh(
-    `gh pr list --state open --json number,title,headRefName,isDraft,createdAt --jq '[.[] | select((.headRefName | test("^cursor/")) and (.title | test("T-[0-9]{4}")) and (.headRefName | test("learner") | not))] | sort_by(.createdAt)'`,
+    `gh pr list --state open --json number,title,headRefName,isDraft,createdAt,mergeable,mergeStateStatus,statusCheckRollup --jq '[.[] | select((.headRefName | test("^cursor/")) and (.title | test("T-[0-9]{4}")) and (.headRefName | test("learner") | not))] | sort_by(.createdAt)'`,
   );
   if (raw) {
     try {
@@ -126,23 +186,24 @@ if (laneArg === "maker") {
         branch: p.headRefName,
         isDraft: p.isDraft,
         title: p.title,
+        mergeable: p.mergeable ?? null,
+        mergeStateStatus: p.mergeStateStatus ?? null,
+        ciGreen: Array.isArray(p.statusCheckRollup) ? isCiGreen(p.statusCheckRollup) : undefined,
       }));
     } catch {
       openPRs = [];
     }
   }
+  const skipDoc = await loadJson(ap("pr-skip.json"), { skip: [] });
+  openPRs = withoutSkippedPrs(openPRs, skipDoc.skip);
+  openPRs = enrichOpenPRs(openPRs);
   // NOTE: if `gh pr list` itself fails (auth expiry, rate limit, network — any
   // reason), sh() swallows the error and `raw` is "", so `openPRs` stays [].
-  // That is deliberately NOT treated as an error here: a transient list
-  // failure just means this tick looks like "nothing to review" and falls
-  // through to WATCHDOG/REPORT/IDLE below, same as a genuinely empty queue.
-  // The stale-lock check below is what catches the case where this keeps
-  // happening tick after tick — real open PRs whose lock age crosses
-  // staleLockHours get escalated regardless of why REVIEW never got to them,
-  // without needing a separate failure counter for this one specific command.
-  // (This is the most likely explanation for the "Succeeded but touched
-  // nothing" Checker runs seen in the Cursor Automations run history around
-  // 2026-08-15/16 — investigate `gh auth status` in the sandbox if it recurs.)
+  // A transient list failure is not by itself an escalation. An in_review lock
+  // that has never been reviewed still returns REVIEW (the lease names the PR)
+  // until REVIEW_UNATTEMPTED_GRACE_HOURS. Only a lock that outlives that grace,
+  // or a known high-risk / broken PR, becomes FORCE_NEEDS_HUMAN. Investigate
+  // `gh auth status` if Checker ticks keep reporting an empty queue.
 
   const backlog = await loadJson(ap("backlog.json"), { tasks: [] });
   const locksDoc = await loadJson(ap("locks.json"), { locks: {} });
