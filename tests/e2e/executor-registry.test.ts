@@ -1,15 +1,27 @@
 import postgres from "postgres";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, beforeAll, describe, expect, it } from "vitest";
 import { createLogger } from "../../packages/lane-platform/dist/index.js";
-import { createPostgresExecutorStore } from "../../apps/orbita-api/dist/executor-store.js";
 import { seedExecutors } from "../../packages/lane-portfolio/dist/index.js";
 
 const runE2e = process.env.E2E_TIER_A === "1" && process.env.DATABASE_URL;
 const databaseUrl = process.env.DATABASE_URL ?? "";
 
 describe.skipIf(!runE2e).sequential("executor registry (tier A)", () => {
-  const sql = postgres(databaseUrl, { max: 1 });
-  const store = createPostgresExecutorStore(databaseUrl);
+  // The app dist is only built in the e2e job, so load it lazily (like runMigrations below).
+  let sql: ReturnType<typeof postgres>;
+  let store: Awaited<
+    ReturnType<
+      (typeof import("../../apps/orbita-api/dist/executor-store.js"))["createPostgresExecutorStore"]
+    >
+  >;
+
+  beforeAll(async () => {
+    const { createPostgresExecutorStore } = await import(
+      "../../apps/orbita-api/dist/executor-store.js"
+    );
+    sql = postgres(databaseUrl, { max: 1 });
+    store = createPostgresExecutorStore(databaseUrl);
+  });
   const logger = createLogger("test");
   const clientId = "personal-jacky";
 
