@@ -6,6 +6,7 @@ export const DEFAULT_START_HERE = [
   "Until then: Orbita is this tenant's external memory and notes. Read with memory_get and note_search before answering about past work.",
   "Non-Claude apps append decisions to memory key hub/inbox (read it, then append; do not replace the whole entry). A Claude hub session reads hub/inbox and executes those decisions.",
   "portfolio_brief defaults to detail=compact (latest in-period report per edge, trimmed sections, staleness, and a sha-chain summary). Pass detail=full only when drilling into a single project; full includes every report body and can be hundreds of thousands of characters.",
+  "Call project_list for each project's priority tier, autonomy, status, and any temporary boost, and project_get before acting on one project. project_update is only for the hub tenant and must say who (updated_by) and why (reason); each change is kept in the charter history.",
   "Do not invent personal history.",
 ].join(" ");
 

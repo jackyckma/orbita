@@ -22,6 +22,7 @@ services:
       - ./packages/lane-trajectory/drizzle/0001_trajectory.sql:/docker-entrypoint-initdb.d/007_trajectory.sql:ro
       - ./packages/lane-scheduler/drizzle/0001_scheduler.sql:/docker-entrypoint-initdb.d/008_scheduler.sql:ro
       - ./packages/lane-scheduler/drizzle/0002_cron.sql:/docker-entrypoint-initdb.d/009_scheduler_cron.sql:ro
+      - ./packages/lane-portfolio/drizzle/0001_project_charters.sql:/docker-entrypoint-initdb.d/010_project_charters.sql:ro
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U orbita -d orbita"]
       interval: 5s

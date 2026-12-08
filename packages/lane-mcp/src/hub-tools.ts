@@ -1,5 +1,12 @@
 import type { CredentialsDb } from "@orbita/credentials";
 import type { MemoryDb, MemoryEnv } from "@orbita/memory";
+import { resolveHubClientId } from "@orbita/platform";
+import {
+  getProjectCharter,
+  listProjectCharters,
+  updateProjectCharterFromRecord,
+  type ProjectCharterStore,
+} from "@orbita/portfolio";
 import {
   createNoteLink,
   getMemoryByKey,
@@ -36,6 +43,11 @@ export type HubToolDeps = {
   secretsKey: string;
   /** Other tools listed by orbita_start_here. Defaults to the chat catalog. */
   listTools?: () => StartHereToolBrief[];
+  /** Hub tenant. project_update is refused for every other client_id. */
+  hubClientId?: string;
+  charters?: ProjectCharterStore;
+  /** Clock for effective_tier. Defaults to now. */
+  now?: Date;
 };
 
 export type HubToolResult = {
@@ -97,6 +109,65 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
     description:
       "Call this tool first in every session, before any other Orbita tool. Returns the tenant memory hub/start-here, or a helpful default when that memory is missing, plus a short list of the other tools.",
     parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "project_list",
+    description:
+      "List this client's project charters. Compact rows: slug, name, priority_tier, autonomy_level, status, temp_boost, and effective_tier. Also returns allocation rules (tier shares, needs-you cap, stop-for-founder categories). Call this before ranking work.",
+    parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "project_get",
+    description:
+      "Read one project charter by slug, including goal, constraints, budget, repos, domains, notes, temp_boost, effective_tier, and the change history (who, why, and what changed).",
+    parameters: {
+      type: "object",
+      properties: { slug: { type: "string" } },
+      required: ["slug"],
+    },
+  },
+  {
+    name: "project_update",
+    description:
+      "Update one project charter. Allowed only for the hub tenant. Requires slug, updated_by (who), and reason (why). Every actual change is appended to the charter history. Pass null for budget_eur_month or temp_boost to clear it. Unknown slugs are not created.",
+    parameters: {
+      type: "object",
+      properties: {
+        slug: { type: "string" },
+        updated_by: { type: "string", description: "Who is making the change, such as claude, gemini, or orbita-chat" },
+        reason: { type: "string", description: "Why this change is being made" },
+        name: { type: "string" },
+        kind: { type: "string", enum: ["product", "infra", "assistant", "experiment", "content"] },
+        goal: { type: "string" },
+        constraints: { type: "string" },
+        autonomy_level: { type: "string", enum: ["highest", "high", "normal", "align"] },
+        priority_tier: { type: "integer", minimum: 1, maximum: 5 },
+        budget_eur_month: {
+          description: "Monthly budget in EUR. Null clears it.",
+          anyOf: [{ type: "number", minimum: 0 }, { type: "null" }],
+        },
+        repos: { type: "array", items: { type: "string" }, description: "owner/name" },
+        domains: { type: "array", items: { type: "string" }, description: "Hostnames" },
+        status: { type: "string", enum: ["active", "paused"] },
+        temp_boost: {
+          description: "Tier override until a date, or null to clear.",
+          anyOf: [
+            {
+              type: "object",
+              properties: {
+                tier: { type: "integer", minimum: 1, maximum: 5 },
+                until: { type: "string", description: "YYYY-MM-DD inclusive UTC" },
+                reason: { type: "string" },
+              },
+              required: ["tier", "until", "reason"],
+            },
+            { type: "null" },
+          ],
+        },
+        notes: { type: "string" },
+      },
+      required: ["slug", "updated_by", "reason"],
+    },
   },
   {
     name: "portfolio_brief",
@@ -410,6 +481,32 @@ export async function executeHubTool(
         if (isFail(id)) return id;
         return ok({ links: await listNoteLinksFrom(memoryDb, clientId, id) });
       }
+      case "project_list": {
+        if (!deps.charters) return fail("project charters are not configured");
+        return ok(await listProjectCharters(deps.charters, clientId, deps.now));
+      }
+      case "project_get": {
+        if (!deps.charters) return fail("project charters are not configured");
+        const slug = reqString(input, "slug");
+        if (isFail(slug)) return slug;
+        const result = await getProjectCharter(deps.charters, clientId, slug, deps.now);
+        if (!result.ok) return fail(result.message);
+        return ok({ ...result.charter, history: result.history });
+      }
+      case "project_update": {
+        if (!deps.charters) return fail("project charters are not configured");
+        const hubId = deps.hubClientId ?? resolveHubClientId(process.env);
+        if (clientId !== hubId) {
+          return fail("project_update is only allowed for the hub tenant");
+        }
+        const result = await updateProjectCharterFromRecord(deps.charters, {
+          clientId,
+          raw: input,
+          now: deps.now,
+        });
+        if (!result.ok) return fail(result.message);
+        return ok({ changed: result.changed, charter: result.charter, event: result.event });
+      }
       case "portfolio_brief": {
         const since = reqString(input, "since");
         if (isFail(since)) return since;
@@ -423,7 +520,7 @@ export async function executeHubTool(
           return fail("detail must be compact or full");
         }
         const brief = await portfolioBrief(
-          { clientId, memoryDb },
+          { clientId, memoryDb, charters: deps.charters },
           {
             since,
             until: optString(input, "until"),

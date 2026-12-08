@@ -1,3 +1,6 @@
+import { charterForRegistryProject } from "./charter/match.js";
+import type { ProjectCharter, TempBoost } from "./charter/types.js";
+import { effectiveTier } from "./charter/validate.js";
 import { extractTaskIds } from "./normalize.js";
 import { projectExpectsDeployLine } from "./registry.js";
 import type {
@@ -66,6 +69,14 @@ export type LineSnapshot = {
   }>;
 };
 
+export type CharterBriefFields = {
+  priority_tier: WithProvenance<number | null>;
+  autonomy_level: WithProvenance<string | null>;
+  temp_boost: WithProvenance<TempBoost | null>;
+  effective_tier: WithProvenance<number | null>;
+  charter_status: WithProvenance<string | null>;
+};
+
 export type ProjectBrief = {
   slug: WithProvenance<string>;
   display_name: WithProvenance<string>;
@@ -73,7 +84,7 @@ export type ProjectBrief = {
   lines: LineSnapshot[];
   staleness: StaleLineFinding[];
   sha_chains: ShaChainEntry[];
-};
+} & CharterBriefFields;
 
 export type PortfolioBrief = {
   schema_version: "1.0";
@@ -89,6 +100,8 @@ export type BuildPortfolioBriefInput = {
   projectFilter?: string;
   referenceTime?: string;
   generatedAt?: string;
+  /** Charter rows for this client. Missing rows leave charter fields null. */
+  charters?: ProjectCharter[];
 };
 
 function fmString(
@@ -115,6 +128,37 @@ function noteInPeriod(note: PortfolioReportNote, period: ReportPeriod): boolean 
     return false;
   }
   return updatedMs >= sinceMs && updatedMs < untilMs;
+}
+
+function measured<T>(value: T): WithProvenance<T> {
+  return { value, provenance: "measured" };
+}
+
+function charterFields(
+  project: PortfolioProject,
+  charters: ProjectCharter[],
+  referenceTime: string,
+): CharterBriefFields {
+  const charter = charterForRegistryProject(project, charters);
+  if (!charter) {
+    return {
+      priority_tier: measured(null),
+      autonomy_level: measured(null),
+      temp_boost: measured(null),
+      effective_tier: measured(null),
+      charter_status: measured(null),
+    };
+  }
+  return {
+    priority_tier: measured(charter.priority_tier),
+    autonomy_level: measured(charter.autonomy_level),
+    temp_boost: measured(charter.temp_boost),
+    effective_tier: {
+      value: effectiveTier(charter, new Date(referenceTime)),
+      provenance: "derived",
+    },
+    charter_status: measured(charter.status),
+  };
 }
 
 function expectedEdges(project: PortfolioProject): ReportEdge[] {
@@ -402,6 +446,7 @@ export function buildPortfolioBrief(
 ): PortfolioBrief {
   const referenceTime = input.referenceTime ?? input.period.until;
   const generatedAt = input.generatedAt ?? new Date().toISOString();
+  const charters = input.charters ?? [];
 
   const projects = input.registry.projects.filter((project) => {
     if (!project.enabled) return false;
@@ -464,6 +509,7 @@ export function buildPortfolioBrief(
       slug: { value: project.slug, provenance: "measured" },
       display_name: { value: project.display_name, provenance: "measured" },
       enabled: { value: project.enabled, provenance: "measured" },
+      ...charterFields(project, charters, referenceTime),
       lines,
       staleness,
       sha_chains: buildShaChains(project.slug, repoNotes, deployNotes),
@@ -520,6 +566,11 @@ export type CompactShaChain = {
 
 export type CompactProjectBrief = {
   slug: string;
+  priority_tier: number | null;
+  autonomy_level: string | null;
+  temp_boost: TempBoost | null;
+  effective_tier: number | null;
+  charter_status: string | null;
   edges: CompactEdgeBrief[];
   staleness: CompactStalenessFinding[];
   sha_chains: CompactShaChain[];
@@ -602,6 +653,11 @@ export function compactPortfolioBrief(brief: PortfolioBrief): CompactPortfolioBr
     period: brief.period.value,
     projects: brief.projects.map((project) => ({
       slug: project.slug.value,
+      priority_tier: project.priority_tier.value,
+      autonomy_level: project.autonomy_level.value,
+      temp_boost: project.temp_boost.value,
+      effective_tier: project.effective_tier.value,
+      charter_status: project.charter_status.value,
       edges: project.lines.map((line) => {
         const latest = latestReportInPeriod(line.reports_in_period);
         const parsed = latest?.report.value ?? null;

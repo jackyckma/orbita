@@ -24,6 +24,13 @@
 - Profiles: `default`, `research`, `coding` with skill markdown in `profiles/skills/`.
 - Anthropic failover runs the same tool loop as MiniMax when `allowed_tools` is non-empty.
 
+## Project charters (Phase 1)
+
+- Postgres `project_charters` and append-only `project_charter_events`, scoped by `client_id`. The JSON registry remains the collector list.
+- `project_update` is hub-tenant only. A change is logged with `updated_by` and `reason`. The seed inserts missing personal-jacky rows and does not clobber later edits.
+- `effective_tier` uses `temp_boost` while `until` (UTC date, inclusive) is today or later. Briefs carry tier, autonomy, boost, effective tier, and charter status so needs-you can be ranked (max 3; tier 4–5 batched weekly).
+- Money, external/legal, irreversible, credentials, and sensitive personal data leaving Orbita stay stop-for-founder rules in the tool `allocation` payload. This slice does not add a second enforcement engine.
+
 ## Orbita Chat (`GET /chat`)
 
 - Founder browser UI on the API, gated by the existing admin session cookie (same token as `/admin`). No token in the URL.

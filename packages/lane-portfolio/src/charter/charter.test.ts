@@ -1,0 +1,249 @@
+import { describe, expect, it } from "vitest";
+import { loadPortfolioRegistry } from "../registry.js";
+import { CHARTER_ALLOCATION } from "./allocation.js";
+import { charterForRegistryProject } from "./match.js";
+import { PERSONAL_JACKY_CLIENT_ID, personalJackyCharterSeeds } from "./seeds.js";
+import {
+  createInMemoryCharterStore,
+  getProjectCharter,
+  listProjectCharters,
+  seedProjectCharters,
+  updateProjectCharterFromRecord,
+} from "./store.js";
+import type { ProjectCharter } from "./types.js";
+import { effectiveTier } from "./validate.js";
+
+const NOW = new Date("2026-12-08T12:00:00.000Z");
+const LATER = new Date("2027-01-02T00:00:00.000Z");
+
+function asCharter(slug: string): ProjectCharter {
+  const seed = personalJackyCharterSeeds.find((item) => item.slug === slug);
+  if (!seed) throw new Error(slug);
+  return {
+    ...seed,
+    id: slug,
+    client_id: PERSONAL_JACKY_CLIENT_ID,
+    updated_at: NOW.toISOString(),
+    updated_by: "seed",
+  };
+}
+
+describe("personal-jacky charter seed", () => {
+  it("encodes the agreed projects and leaves prismstudio.cc as a note", () => {
+    const bySlug = Object.fromEntries(
+      personalJackyCharterSeeds.map((seed) => [seed.slug, seed]),
+    );
+    expect(bySlug.orbita).toMatchObject({
+      kind: "infra",
+      autonomy_level: "high",
+      priority_tier: 1,
+      status: "active",
+      repos: ["jackyckma/orbita"],
+    });
+    expect(bySlug.orbita?.notes).toContain(
+      "agent infrastructure: agent email, agent password/credential manager, separate brand accounts",
+    );
+    expect(bySlug["jackyma-info"]).toMatchObject({
+      kind: "product",
+      autonomy_level: "high",
+      priority_tier: 2,
+      repos: ["jackyckma/AutoOrbit"],
+    });
+    expect(bySlug["jackyma-info"]?.notes).toContain("login-link");
+    expect(bySlug["jackyma-info"]?.notes).toContain("rc4");
+    expect(bySlug["jackyma-info"]?.notes).toContain("chat with the book");
+    expect(bySlug["jackyma-info"]?.notes).toContain("you are talking to an AI");
+    expect(bySlug["jackyma-info"]?.notes).toContain("save or delete");
+    expect(bySlug["life-assistant"]).toMatchObject({
+      kind: "assistant",
+      autonomy_level: "normal",
+      priority_tier: 3,
+      temp_boost: { tier: 2, until: "2026-12-31", reason: "Hong Kong trip" },
+    });
+    expect(bySlug["ai-business"]).toMatchObject({
+      kind: "product",
+      autonomy_level: "normal",
+      priority_tier: 4,
+      repos: ["jackyckma/ai-business"],
+      domains: ["ai-business.live"],
+    });
+    expect(bySlug["ai-transformation-io"]).toMatchObject({
+      kind: "content",
+      autonomy_level: "high",
+      priority_tier: 4,
+      repos: ["jackyckma/ai-transformation-io"],
+    });
+    expect(bySlug["agent-mind-en"]).toMatchObject({
+      kind: "product",
+      autonomy_level: "normal",
+      priority_tier: 4,
+      repos: ["jackyckma/agent_system_book"],
+    });
+    expect(bySlug["ai-money-experiments"]).toMatchObject({
+      kind: "experiment",
+      autonomy_level: "highest",
+      priority_tier: 4,
+      domains: [],
+    });
+    expect(bySlug["ai-money-experiments"]?.constraints).toMatch(/separate brand/i);
+    expect(bySlug["ai-money-experiments"]?.constraints).toContain("€50");
+    expect(bySlug["ai-money-experiments"]?.constraints).toContain("template");
+    expect(bySlug["ai-money-experiments"]?.notes).toContain("prismstudio.cc");
+    expect(bySlug["ai-money-experiments"]?.notes).toContain("not a project");
+    expect(bySlug["ai-transformation-org"]).toMatchObject({
+      kind: "content",
+      autonomy_level: "high",
+      priority_tier: 5,
+      domains: ["ai-transformation.org"],
+    });
+    expect(bySlug["teaching-videos"]).toMatchObject({
+      kind: "content",
+      autonomy_level: "align",
+      priority_tier: 5,
+    });
+    expect(bySlug.heterodox).toMatchObject({
+      kind: "content",
+      autonomy_level: "align",
+      priority_tier: 5,
+    });
+    expect(bySlug.heterodox?.goal).toContain("After the Last Theorem");
+    expect(bySlug.vios?.status).toBe("active");
+    expect(bySlug.powerhouse?.status).toBe("paused");
+    expect(bySlug.kongstory?.status).toBe("paused");
+    expect(bySlug["tango-atelier"]?.status).toBe("paused");
+    expect(personalJackyCharterSeeds.some((seed) => seed.slug.includes("prism"))).toBe(false);
+
+    const shares = Object.values(CHARTER_ALLOCATION.shares_percent_by_tier);
+    expect(shares.reduce((sum, share) => sum + share, 0)).toBe(100);
+    expect(CHARTER_ALLOCATION.needs_you).toMatch(/3/);
+    expect(CHARTER_ALLOCATION.stop_for_founder.join(" ")).toMatch(/credentials/);
+  });
+
+  it("is idempotent and does not overwrite a later edit", async () => {
+    const store = createInMemoryCharterStore();
+    const first = await seedProjectCharters(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      seeds: personalJackyCharterSeeds,
+      now: NOW,
+    });
+    expect(first.inserted).toHaveLength(personalJackyCharterSeeds.length);
+    expect(first.unchanged).toEqual([]);
+    const seeded = await getProjectCharter(store, PERSONAL_JACKY_CLIENT_ID, "orbita", NOW);
+    expect(seeded.ok).toBe(true);
+    if (!seeded.ok) return;
+    expect(seeded.history).toHaveLength(1);
+    expect(seeded.history[0]?.actor).toBe("seed");
+    expect(seeded.history[0]?.reason).toBe("initial charter seed");
+    expect(seeded.history[0]?.changes.priority_tier).toEqual({ from: null, to: 1 });
+
+    const second = await seedProjectCharters(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      seeds: personalJackyCharterSeeds,
+      now: LATER,
+    });
+    expect(second.inserted).toEqual([]);
+    expect(second.unchanged).toHaveLength(personalJackyCharterSeeds.length);
+    const stillSeed = await getProjectCharter(store, PERSONAL_JACKY_CLIENT_ID, "orbita", NOW);
+    expect(stillSeed.ok && stillSeed.history).toHaveLength(1);
+    expect(stillSeed.ok && stillSeed.charter.updated_at).toBe(NOW.toISOString());
+
+    const edited = await updateProjectCharterFromRecord(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      now: LATER,
+      raw: {
+        slug: "orbita",
+        updated_by: "claude",
+        reason: "tier review after the Hong Kong trip",
+        priority_tier: 2,
+      },
+    });
+    expect(edited.ok && edited.changed).toBe(true);
+    if (!edited.ok) return;
+    expect(edited.event?.actor).toBe("claude");
+    expect(edited.event?.reason).toBe("tier review after the Hong Kong trip");
+    expect(edited.event?.changes.priority_tier).toEqual({ from: 1, to: 2 });
+    expect(edited.event?.changes.name).toBeUndefined();
+
+    const third = await seedProjectCharters(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      seeds: personalJackyCharterSeeds,
+      now: LATER,
+    });
+    expect(third.left_edited).toEqual(["orbita"]);
+    expect(third.inserted).toEqual([]);
+    const kept = await getProjectCharter(store, PERSONAL_JACKY_CLIENT_ID, "orbita", LATER);
+    expect(kept.ok && kept.charter.priority_tier).toBe(2);
+    expect(kept.ok && kept.charter.updated_by).toBe("claude");
+    expect(kept.ok && kept.history).toHaveLength(2);
+    expect(kept.ok && kept.history[0]?.actor).toBe("claude");
+  });
+
+  it("records who and why, and ignores a no-op update", async () => {
+    const store = createInMemoryCharterStore();
+    await seedProjectCharters(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      seeds: personalJackyCharterSeeds,
+      now: NOW,
+    });
+    const noop = await updateProjectCharterFromRecord(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      now: LATER,
+      raw: {
+        slug: "heterodox",
+        updated_by: "gemini",
+        reason: "same goal",
+        goal: personalJackyCharterSeeds.find((seed) => seed.slug === "heterodox")?.goal,
+      },
+    });
+    expect(noop.ok && noop.changed).toBe(false);
+    expect(noop.ok && noop.event).toBeNull();
+    const row = await getProjectCharter(store, PERSONAL_JACKY_CLIENT_ID, "heterodox", NOW);
+    expect(row.ok && row.history).toHaveLength(1);
+
+    const missing = await updateProjectCharterFromRecord(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      raw: { slug: "missing", updated_by: "claude", reason: "add", name: "Missing" },
+    });
+    expect(missing.ok).toBe(false);
+  });
+
+  it("lists compact rows with an active boost ahead of the base tier", async () => {
+    const store = createInMemoryCharterStore();
+    await seedProjectCharters(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      seeds: personalJackyCharterSeeds,
+      now: NOW,
+    });
+    const listed = await listProjectCharters(store, PERSONAL_JACKY_CLIENT_ID, NOW);
+    const life = listed.projects.find((project) => project.slug === "life-assistant");
+    expect(life).toMatchObject({
+      priority_tier: 3,
+      effective_tier: 2,
+      autonomy_level: "normal",
+      status: "active",
+    });
+    expect(listed.projects.map((project) => project.effective_tier)).toEqual(
+      [...listed.projects.map((project) => project.effective_tier)].sort((a, b) => a - b),
+    );
+    const other = await listProjectCharters(store, "someone-else", NOW);
+    expect(other.projects).toEqual([]);
+
+    const expired = effectiveTier(asCharter("life-assistant"), LATER);
+    expect(expired).toBe(3);
+  });
+
+  it("matches registry rows by slug or a single github repo", () => {
+    const charters = personalJackyCharterSeeds.map((seed) => asCharter(seed.slug));
+    const registry = loadPortfolioRegistry();
+    const ai = registry.projects.find((project) => project.slug === "ai-transformation");
+    expect(ai).toBeDefined();
+    expect(charterForRegistryProject(ai!, charters)?.slug).toBe("ai-transformation-io");
+    const orbita = registry.projects.find((project) => project.slug === "orbita");
+    expect(charterForRegistryProject(orbita!, charters)?.slug).toBe("orbita");
+    const ambiguous = charterForRegistryProject(
+      { ...orbita!, slug: "other", github: "jackyckma/orbita" },
+      [asCharter("orbita"), { ...asCharter("vios"), repos: ["jackyckma/orbita"] }],
+    );
+    expect(ambiguous).toBeNull();
+  });
+});

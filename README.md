@@ -29,7 +29,7 @@ TypeScript · Node 22 · Hono · Zod · Drizzle · Postgres/pgvector · pnpm mon
 
 ## MCP (`/v1/mcp`)
 
-Streamable HTTP MCP for agents (PA1). **17 tools** when tickets are off (see `packages/lane-mcp/src/index.ts`): `orbita_start_here`; `orbita_whoami`; `memory_*`; `note_*` (including `note_search`); `portfolio_brief`; `trigger_automation`; `github_get_file`, `github_list_commits`, `github_list_pull_requests`. With **`ORBITA_TICKETS_ENABLED=1`**, those tools stay and **`ticket_*`** tools are added ([executor docs](https://get-orbita.com/docs/ticket-executors)). OAuth for Claude, Gemini, ChatGPT, and Grok: `@orbita/oauth` (PA1.5). Setup: [`docs/personal-steward/connectors-claude.md`](docs/personal-steward/connectors-claude.md), [`docs/personal-steward/multi-ai-access.md`](docs/personal-steward/multi-ai-access.md).
+Streamable HTTP MCP for agents (PA1). **20 tools** when tickets are off (see `packages/lane-mcp/src/index.ts`): `orbita_start_here`; `orbita_whoami`; `memory_*`; `note_*` (including `note_search`); `project_list`, `project_get`, `project_update`; `portfolio_brief`; `trigger_automation`; `github_get_file`, `github_list_commits`, `github_list_pull_requests`. With **`ORBITA_TICKETS_ENABLED=1`**, those tools stay and **`ticket_*`** tools are added ([executor docs](https://get-orbita.com/docs/ticket-executors)). OAuth for Claude, Gemini, ChatGPT, and Grok: `@orbita/oauth` (PA1.5). Setup: [`docs/personal-steward/connectors-claude.md`](docs/personal-steward/connectors-claude.md), [`docs/personal-steward/multi-ai-access.md`](docs/personal-steward/multi-ai-access.md). Project charters: [`docs/personal-steward/project-charters.md`](docs/personal-steward/project-charters.md).
 
 ## Docs
 

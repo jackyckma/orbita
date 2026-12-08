@@ -15,6 +15,8 @@ describe("Orbita Chat model and tools", () => {
     const prompt = buildChatSystemPrompt("已儲存的開場");
     expect(prompt).toContain("detail=compact");
     expect(prompt).toContain("detail=full");
+    expect(prompt).toContain("project_list");
+    expect(prompt).toContain("project_get");
     expect(prompt).toContain("已儲存的開場");
   });
 

@@ -4,6 +4,10 @@
 
 ## Latest change (2026-12-08)
 
+Project charters live in Postgres (`project_charters` + append-only `project_charter_events`), scoped by `client_id`. The JSON portfolio registry stays the collector list. MCP and Orbita Chat gain `project_list`, `project_get`, and `project_update` (hub tenant only; each real change records who and why). `portfolio_brief` compact and full include priority tier, autonomy, temp boost, effective tier, and charter status. personal-jacky is seeded on API boot and by `scripts/seed-project-charters.sh` (insert-if-missing; later edits are kept). Rules: `docs/personal-steward/project-charters.md`. Not deployed.
+
+## Previous change (2026-12-08)
+
 `portfolio_brief` defaults to `detail=compact`: per enabled project, only the latest in-period report on each edge (status, updated_at, 7-char source_sha, shipped / needs_founder / risks / ask trimmed to 600 characters), plus staleness and a sha-chain summary. `detail=full` is the previous output. `project` filters both modes. Tool text, `orbita_start_here` default, Orbita Chat system prompt, and `docs/personal-steward/multi-ai-access.md` tell models to use compact unless drilling into one project. Not deployed.
 
 ## Previous change (2026-12-08)
@@ -36,8 +40,8 @@ Cron harness tick no longer wedges after one failed slot: `next_run_at` advances
 
 | Item | Value |
 |------|--------|
-| Branch | `cursor/portfolio-brief-compact-mode-for-chat-clients-f251` |
-| Commit | `504b2576f7bed2d324dac20ef2a8e4ac7f830596` |
+| Branch | `cursor/phase-1-project-charters-in-orbita-goal-limits-autonomy-priority-budget-5bcd` |
+| Commit | tip of this branch (not deployed) |
 | Prod API | https://api.get-orbita.com — **`0.0.1-w35`** |
 | Marketing site | https://get-orbita.com |
 | Autopilot | Maker/Checker twice daily — see `docs/autopilot/` |

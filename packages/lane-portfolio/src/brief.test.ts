@@ -1,7 +1,17 @@
 import { describe, expect, it } from "vitest";
 import { buildPortfolioBrief, compactPortfolioBrief } from "./brief.js";
 import type { PortfolioReportNote } from "./brief.js";
+import { personalJackyCharterSeeds } from "./charter/seeds.js";
+import type { ProjectCharter } from "./charter/types.js";
 import type { PortfolioProject, PortfolioRegistry } from "./types.js";
+
+const NO_CHARTER = {
+  priority_tier: null,
+  autonomy_level: null,
+  temp_boost: null,
+  effective_tier: null,
+  charter_status: null,
+};
 
 const registry: PortfolioRegistry = {
   projects: [
@@ -322,6 +332,7 @@ describe("compactPortfolioBrief", () => {
       projects: [
         {
           slug: "healthy",
+          ...NO_CHARTER,
           edges: [
             {
               edge: "repo",
@@ -405,6 +416,7 @@ describe("compactPortfolioBrief", () => {
     expect(compact.projects).toEqual([
       {
         slug: "stale-project",
+        ...NO_CHARTER,
         edges: [
           {
             edge: "repo",
@@ -565,5 +577,75 @@ describe("compactPortfolioBrief", () => {
     expect(compactText.includes("EMBEDDED-JSON-")).toBe(false);
     expect(fullText.includes("EMBEDDED-JSON-")).toBe(true);
     expect(fullText.includes("OLDER-REPORT-BODY-")).toBe(true);
+  });
+
+  it("joins charter tier, autonomy, and boost onto compact and full briefs", () => {
+    const charter = (seed: (typeof personalJackyCharterSeeds)[number]): ProjectCharter => ({
+      ...seed,
+      id: seed.slug,
+      client_id: "personal-jacky",
+      updated_at: generatedAt,
+      updated_by: "seed",
+    });
+    const projects: PortfolioProject[] = [
+      {
+        slug: "orbita",
+        display_name: "Orbita",
+        github: "jackyckma/orbita",
+        github_default_branch: "main",
+        zeabur_project_name: null,
+        runtime_report_url: null,
+        expected_cadence_hours: 24,
+        enabled: true,
+      },
+      {
+        slug: "ai-transformation",
+        display_name: "ai-transformation",
+        github: "jackyckma/ai-transformation-io",
+        github_default_branch: "main",
+        zeabur_project_name: null,
+        runtime_report_url: null,
+        expected_cadence_hours: 24,
+        enabled: true,
+      },
+      {
+        slug: "life-assistant",
+        display_name: "Life assistant",
+        github: "jackyckma/life-assistant",
+        github_default_branch: "main",
+        zeabur_project_name: null,
+        runtime_report_url: null,
+        expected_cadence_hours: 24,
+        enabled: true,
+      },
+    ];
+    const full = buildPortfolioBrief({
+      registry: { projects },
+      notes: [],
+      period,
+      referenceTime,
+      generatedAt,
+      charters: personalJackyCharterSeeds.map(charter),
+    });
+    const bySlug = Object.fromEntries(full.projects.map((project) => [project.slug.value, project]));
+    expect(bySlug.orbita?.priority_tier.value).toBe(1);
+    expect(bySlug.orbita?.autonomy_level.value).toBe("high");
+    expect(bySlug.orbita?.effective_tier.value).toBe(1);
+    expect(bySlug["ai-transformation"]?.priority_tier.value).toBe(4);
+    expect(bySlug["ai-transformation"]?.autonomy_level.value).toBe("high");
+    expect(bySlug["life-assistant"]?.temp_boost.value).toEqual({
+      tier: 2,
+      until: "2026-12-31",
+      reason: "Hong Kong trip",
+    });
+    expect(bySlug["life-assistant"]?.effective_tier.value).toBe(2);
+    expect(bySlug["life-assistant"]?.effective_tier.provenance).toBe("derived");
+
+    const compact = compactPortfolioBrief(full);
+    const life = compact.projects.find((project) => project.slug === "life-assistant");
+    expect(life?.priority_tier).toBe(3);
+    expect(life?.effective_tier).toBe(2);
+    expect(life?.autonomy_level).toBe("normal");
+    expect(life?.charter_status).toBe("active");
   });
 });
