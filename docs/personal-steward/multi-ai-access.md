@@ -76,9 +76,20 @@ Dispatch 是 ticket queue 加上 executor capability table（方向 note `a73c85
 
 生產環境的 `hub/start-here` 會蓋過工具預設文案。請把上面第 2 點補進那筆 memory，否則已連上的客戶端看不到預設句。伺服器的 MCP instructions 與 Orbita Chat 系統提示也寫了同一句，不依賴那筆 memory。
 
-## Poe（Phase 2，尚未做）
+## Poe
 
-Poe 沒有 MCP client，不能用上面的 URL。計畫是 Orbita 自己掛一個 Poe server bot：用 fastapi_poe 風格的協議呼叫 Poe 模型，並把 Orbita 工具交給那個 bot。這是 Phase 2，現在沒有 endpoint。
+Poe 的聊天沒有 MCP client，不能用上面的 URL。Orbita 自己掛一個 Poe **server bot**（Poe 協議，`POST /v1/poe`）。它不另做一套工具迴圈：一句使用者的話會進 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）的 Orbita Chat，用同一套工具、系統提示、繁體中文，以及 `ORBITA_CHAT_MONTHLY_BUDGET_EUR` 月預算。Poe 的 `conversation_id` 對到一筆 Chat 對話。
+
+這個路徑**不**走 admin cookie、API key 或 OAuth。每一個請求用 bot access key（`Authorization: Bearer`）做固定時間比較。`ORBITA_POE_ALLOWED_USER_IDS` 沒設、是空的、或不包含該 Poe user id 時，bot 只回一段拒絕，不執行任何動作。兩組環境變數缺一都是關閉（fail closed）。`ORBITA_POE_BOT_ENABLED` 不是 `1` 時，這個 URL 是 404。
+
+在香港用 Poe app 接上：
+
+1. 打開 [poe.com/create_bot](https://poe.com/create_bot)，建立 **server bot**。Server URL 填 `https://api.get-orbita.com/v1/poe`。設成 **private**，不要公開到商店。
+2. 建立時 Poe 會給一組 access key。把它放進 Coolify 應用 `orbita-api` 的環境變數 `ORBITA_POE_ACCESS_KEY`。不要貼到聊天、issue 或 git。
+3. `ORBITA_POE_ALLOWED_USER_IDS` 先留空。設 `ORBITA_POE_BOT_ENABLED=1`，重新部署。這時所有人都會被拒，這是預期的。
+4. 用自己的 Poe app 對這個 bot 發一句話。拒絕訊息裡有你的 Poe user id（形如 `u-...`）。API 日誌同時有一行 `poe user refused`，欄位 `poe_user_id` 是同一個值。
+5. 把那個 id 設到 `ORBITA_POE_ALLOWED_USER_IDS`（多個人用逗號分隔），再部署一次。
+6. 之後在 Poe 裡說話就會走 Orbita Chat。月預算用完時，這一輪不會送給模型。
 
 ## OAuth 發現（給連線失敗時對）
 

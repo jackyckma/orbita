@@ -1,8 +1,12 @@
 # Session handoff
 
-**Last updated:** 2026-12-08
+**Last updated:** 2026-12-09
 
-## Latest change (2026-12-08)
+## Latest change (2026-12-09)
+
+Poe server bot: `POST /v1/poe` is a thin front-end to Orbita Chat (same turn, tools, system prompt, monthly EUR cap). Flag `ORBITA_POE_BOT_ENABLED` defaults off (404, and the path does not enter caller auth). Access key and user allow-list fail closed. Founder runbook: `docs/personal-steward/multi-ai-access.md` section Poe. Not deployed. Do not put `ORBITA_POE_ACCESS_KEY` in chat or git. Enabling the flag and setting the key on Coolify needs founder review.
+
+## Previous change (2026-12-08)
 
 Merged `main` project charters with the executor capability table. Charters stay in `packages/lane-portfolio/drizzle/0001_project_charters.sql` (docker init `010_`) and `init.sql`. Executor tables stay in `init.sql` only, after the charter DDL. MCP lists both `project_*` and `executor_list` / `executor_get` (22 tools with tickets off). `project_update` and `executor_update` record who/why or before/after. `orbita_start_here` tells callers to read project charters and to `ticket_list` then exit when empty. Production flags were not flipped.
 
@@ -40,8 +44,8 @@ Cron harness tick no longer wedges after one failed slot: `next_run_at` advances
 
 | Item | Value |
 |------|--------|
-| Branch | `cursor/executor-readiness-grok-bot-cursor-executor-capability-registry-d2d3` |
-| Commit | branch tip after merging `main` project charters |
+| Branch | `cursor/orbita-poe-server-bot-as-a-thin-front-end-to-orbita-chat-a7a2` |
+| Commit | Poe server bot front-end, flag off |
 | Prod API | https://api.get-orbita.com — **`0.0.1-w35`** |
 | Marketing site | https://get-orbita.com |
 | Autopilot | Maker/Checker twice daily — see `docs/autopilot/` |

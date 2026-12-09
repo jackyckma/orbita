@@ -2,6 +2,14 @@
 
 **Maintained by:** ai-agents
 
+## Poe server bot (`POST /v1/poe`)
+
+- Flag `ORBITA_POE_BOT_ENABLED=1` mounts the handler. Otherwise the URL is 404 and does not enter admin, API-key, or OAuth auth.
+- Every request needs `Authorization: Bearer` matching `ORBITA_POE_ACCESS_KEY` (SHA-256 then `timingSafeEqual`). A missing key rejects everyone. The key in the JSON body is ignored.
+- `ORBITA_POE_ALLOWED_USER_IDS` is a comma-separated allow-list. Missing or empty refuses every user with a Traditional Chinese reply and logs `poe user refused` / `poe_user_id`. Nothing is executed.
+- `query` maps `conversation_id` to one hub-tenant Orbita Chat session (`poe_chat_links`, created from `init.sql` on boot) and sends only the latest user message through the existing chat `postMessage` path (same profile, tools, budget). The reply is Poe SSE: `meta`, `text` or `error`, `done`. A repeated `message_id` replays the stored reply.
+- `settings` returns a Traditional Chinese introduction. `report_feedback`, `report_reaction`, and `report_error` return `{}`.
+
 ## E-17 tier 1 — OAuth key identity, principals, scopes
 
 - Consent stores the presented API key id on the authorization code and refresh token (`api_key_id`, nullable). The access token carries `api_key_id` only when that value is present. Missing claim keeps the `"oauth"` placeholder, including refreshes of older rows.
