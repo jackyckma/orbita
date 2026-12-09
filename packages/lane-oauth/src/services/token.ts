@@ -1,5 +1,7 @@
+import { randomUUID } from "node:crypto";
 import { and, eq, gt, isNull } from "drizzle-orm";
 import { badRequest, unauthorized } from "@orbita/platform";
+import { oauthTokenIdentityApiKeyId } from "./token-identity.js";
 import type { OAuthRuntimeConfig } from "../config.js";
 import type { OAuthDb } from "../db/client.js";
 import { oauthRefreshTokens } from "../db/schema.js";
@@ -104,6 +106,12 @@ async function issueTokens(
   },
 ): Promise<TokenResponse> {
   const ttlSeconds = 3600;
+  const refreshRowId = randomUUID();
+  const identityApiKeyId = oauthTokenIdentityApiKeyId(
+    input.apiKeyId,
+    refreshRowId,
+  );
+
   const accessToken = signAccessToken(
     {
       iss: config.issuer,
@@ -111,7 +119,7 @@ async function issueTokens(
       sub: input.orbitaClientId,
       scope: input.scope,
       client_id: input.oauthClientId,
-      ...(input.apiKeyId ? { api_key_id: input.apiKeyId } : {}),
+      api_key_id: identityApiKeyId,
       ttlSeconds,
     },
     config.signingSecret,
@@ -119,11 +127,12 @@ async function issueTokens(
 
   const refreshToken = randomToken(32);
   await oauthDb.db.insert(oauthRefreshTokens).values({
+    id: refreshRowId,
     tokenHash: hashToken(refreshToken),
     oauthClientId: input.oauthClientId,
     orbitaClientId: input.orbitaClientId,
     scope: input.scope,
-    apiKeyId: input.apiKeyId ?? null,
+    apiKeyId: identityApiKeyId,
     expiresAt: new Date(Date.now() + REFRESH_TTL_MS),
   });
 

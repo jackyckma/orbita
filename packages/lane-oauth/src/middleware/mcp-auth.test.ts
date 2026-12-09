@@ -68,7 +68,7 @@ describe("createMcpAuthMiddleware", () => {
     expect(body.error.code).toBe("key_suspended");
   });
 
-  it("keeps tokens without api_key_id on the oauth placeholder", async () => {
+  it("keeps legacy tokens without api_key_id on the oauth placeholder", async () => {
     const spy = vi.spyOn(authModule, "resolveApiKeyById");
     const token = signAccessToken(
       {
@@ -87,6 +87,32 @@ describe("createMcpAuthMiddleware", () => {
     expect(await res.json()).toEqual({
       id: "oauth",
       key_prefix: "oauth",
+      label: null,
+    });
+    expect(spy).not.toHaveBeenCalled();
+  });
+
+  it("uses the per-grant api key id without resolving api_keys", async () => {
+    const spy = vi.spyOn(authModule, "resolveApiKeyById");
+    const grantId = "oauth-grant:11111111-1111-4111-8111-111111111111";
+    const token = signAccessToken(
+      {
+        iss: oauthConfig.issuer,
+        aud: oauthConfig.mcpResource,
+        sub: "client-a",
+        scope: "sessions:use",
+        client_id: "oauth-app",
+        api_key_id: grantId,
+      },
+      oauthConfig.signingSecret,
+    );
+    const res = await mcpApp().request("http://localhost/mcp", {
+      headers: { Authorization: `Bearer ${token}` },
+    });
+    expect(res.status).toBe(200);
+    expect(await res.json()).toEqual({
+      id: grantId,
+      key_prefix: "oauth-grant",
       label: null,
     });
     expect(spy).not.toHaveBeenCalled();
