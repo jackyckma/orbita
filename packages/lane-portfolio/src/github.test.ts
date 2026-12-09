@@ -3,6 +3,7 @@ import { collectPortfolioGitReports } from "./collect.js";
 import {
   fetchProjectAutopilotFromGithub,
   PR_LISTING_FORBIDDEN_RISK,
+  PR_LISTING_REQUEST_FAILED_RISK,
 } from "./github.js";
 import { normalizeRepoReport } from "./normalize.js";
 import type { PortfolioProject } from "./types.js";
@@ -105,7 +106,7 @@ function mockFetch(scene: Scene, seen: URL[]): typeof fetch {
     if (path.includes("/git/ref/")) {
       return Response.json({ object: { sha: "deadbeefcafebabe" } });
     }
-    if (path === `/repos/${REPO}`) {
+    if (/^\/repos\/[^/]+\/[^/]+$/.test(path)) {
       return Response.json({
         private: scene.privateRepo === true,
         default_branch: "main",
@@ -253,6 +254,58 @@ describe("collectPortfolioGitReports pull listing", () => {
     });
     expect(notes[0]?.body).toContain(PR_LISTING_FORBIDDEN_RISK);
     expect(notes[0]?.body).toContain("abc1234");
+    expect(JSON.stringify(notes)).not.toContain(TOKEN);
+  });
+
+  it("writes this project's commits and continues when pull listing throws", async () => {
+    const seen: URL[] = [];
+    const inner = mockFetch(
+      { files: "present", commits: "list", pulls: "open", privateRepo: true },
+      seen,
+    );
+    const fetchImpl: typeof fetch = async (input, init) => {
+      const url = new URL(requestHref(input));
+      if (url.pathname === `/repos/${REPO}/pulls`) {
+        throw new Error(`The operation was aborted due to timeout ${TOKEN}`);
+      }
+      return inner(input, init);
+    };
+    const notes: Array<{ body: string; frontmatter?: Record<string, unknown> }> = [];
+    const collected = await collectPortfolioGitReports({
+      period,
+      token: TOKEN,
+      projects: [
+        project,
+        {
+          ...project,
+          slug: "jackyma-info",
+          display_name: "jackyma.info",
+          github: "jackyckma/AutoOrbit",
+        },
+      ],
+      generatedAt: "2026-12-09T06:05:00.000Z",
+      fetchImpl,
+      putNote: async (input) => {
+        notes.push({ body: input.body, frontmatter: input.frontmatter });
+        return { id: input.id ?? "note" };
+      },
+    });
+
+    expect(collected.failures).toEqual([]);
+    expect(collected.reports.map((report) => report.project)).toEqual([
+      "agent-mind-en",
+      "jackyma-info",
+    ]);
+    expect(collected.reports[0]?.status).toBe("degraded");
+    expect(collected.reports[0]?.sections.find((section) => section.id === "risks")?.body).toBe(
+      PR_LISTING_REQUEST_FAILED_RISK,
+    );
+    expect(collected.reports[0]?.sections.find((section) => section.id === "shipped")?.body).toContain(
+      "abc1234",
+    );
+    expect(collected.reports[1]?.status).toBe("ok");
+    expect(notes).toHaveLength(2);
+    expect(JSON.stringify(collected.reports)).not.toContain(TOKEN);
     expect(JSON.stringify(notes)).not.toContain(TOKEN);
   });
 });

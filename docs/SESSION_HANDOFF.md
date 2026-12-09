@@ -4,7 +4,7 @@
 
 ## Latest change (2026-12-09)
 
-`6e7787c` on `cursor/orbita-portfolio-coverage-for-autoorbit-agent-system-book-4b13`. Portfolio registry now enables `jackyma-info` (`jackyckma/AutoOrbit`) and `agent-mind-en` (`jackyckma/agent_system_book`). The 06:00 UTC repo collector lists open pull requests in `shipped`. HTTP 403 on PR listing does not fail the report: commits stay, status is `degraded`, and risks include `PR listing forbidden — github_read token lacks Pull requests:read`. No credential or prod env change. Not deployed. After merge, the next 06:00 UTC collect should make `portfolio_brief` show `jackyma-info` (tier 2).
+`6e7787c` on `cursor/orbita-portfolio-coverage-for-autoorbit-agent-system-book-4b13`, plus the review follow-up on the same branch. Portfolio registry now enables `jackyma-info` (`jackyckma/AutoOrbit`) and `agent-mind-en` (`jackyckma/agent_system_book`). The 06:00 UTC repo collector lists open pull requests in `shipped`. HTTP 403, and a thrown pull-list request (timeout or dropped connection), do not fail the report: commits stay, status is `degraded`, and collection continues with the next project. Sha chains take task ids from commit lines only, so an open pull request is not attributed to the default-branch sha. No credential or prod env change. Not deployed. After merge, the next 06:00 UTC collect should make `portfolio_brief` show `jackyma-info` (tier 2).
 
 ## Previous change (2026-12-08)
 

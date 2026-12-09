@@ -8,6 +8,7 @@ import type {
   GithubOpenPullRequest,
   PortfolioProject,
 } from "./types.js";
+import { isLikelyPrivateRepo } from "./registry.js";
 
 /**
  * Fine-grained github_read often has Contents:read without Pull requests:read.
@@ -15,7 +16,10 @@ import type {
  */
 export const PR_LISTING_FORBIDDEN_RISK =
   "PR listing forbidden — github_read token lacks Pull requests:read";
-import { isLikelyPrivateRepo } from "./registry.js";
+
+/** Timeout, disconnect, or a thrown read on GET /pulls. The report still records commits. */
+export const PR_LISTING_REQUEST_FAILED_RISK =
+  "PR listing unavailable — request failed";
 
 export type GithubFetchResult =
   | {
@@ -293,36 +297,42 @@ async function fetchOpenPullRequests(
   const url =
     `https://api.github.com/repos/${owner}/${repo}/pulls` +
     `?state=open&per_page=50&sort=updated&direction=desc`;
-  const res = await ghJson<
-    Array<{
-      number?: number;
-      title?: string;
-      draft?: boolean;
-      updated_at?: string;
-      head?: { ref?: string };
-    }>
-  >(url, token, fetchImpl, userAgent);
+  try {
+    const res = await ghJson<
+      Array<{
+        number?: number;
+        title?: string;
+        draft?: boolean;
+        updated_at?: string;
+        head?: { ref?: string };
+      }>
+    >(url, token, fetchImpl, userAgent);
 
-  if (res.status === 403) {
-    return { pullRequests: [], prListingRisk: PR_LISTING_FORBIDDEN_RISK };
-  }
-  if (res.status !== 200 || !Array.isArray(res.body)) {
-    return {
-      pullRequests: [],
-      prListingRisk: `PR listing unavailable — GitHub HTTP ${res.status}`,
-    };
-  }
+    if (res.status === 403) {
+      return { pullRequests: [], prListingRisk: PR_LISTING_FORBIDDEN_RISK };
+    }
+    if (res.status !== 200 || !Array.isArray(res.body)) {
+      return {
+        pullRequests: [],
+        prListingRisk: `PR listing unavailable — GitHub HTTP ${res.status}`,
+      };
+    }
 
-  const pullRequests: GithubOpenPullRequest[] = [];
-  for (const pr of res.body) {
-    if (typeof pr.number !== "number" || !pr.title) continue;
-    pullRequests.push({
-      number: pr.number,
-      title: pr.title,
-      branch: pr.head?.ref ?? "",
-      draft: pr.draft === true,
-      updatedAt: pr.updated_at ?? null,
-    });
+    const pullRequests: GithubOpenPullRequest[] = [];
+    for (const pr of res.body) {
+      if (typeof pr.number !== "number" || !pr.title) continue;
+      pullRequests.push({
+        number: pr.number,
+        title: pr.title,
+        branch: pr.head?.ref ?? "",
+        draft: pr.draft === true,
+        updatedAt: pr.updated_at ?? null,
+      });
+    }
+    return { pullRequests, prListingRisk: null };
+  } catch {
+    // Pull listing is optional. A timeout or dropped connection must not
+    // discard commits already read, or skip every later project.
+    return { pullRequests: [], prListingRisk: PR_LISTING_REQUEST_FAILED_RISK };
   }
-  return { pullRequests, prListingRisk: null };
 }

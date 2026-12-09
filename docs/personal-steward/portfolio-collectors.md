@@ -55,7 +55,7 @@ HTTP 403 on that call does not fail the report. Commits are still recorded, `sta
 
 `PR listing forbidden — github_read token lacks Pull requests:read`
 
-The fine-grained `github_read` token can read commits without Pull requests:read. Do not rotate or widen that token from this collector. Any other non-200 on the pull list also degrades (`PR listing unavailable — GitHub HTTP <status>`) instead of failing the run.
+The fine-grained `github_read` token can read commits without Pull requests:read. Do not rotate or widen that token from this collector. Any other non-200 on the pull list also degrades (`PR listing unavailable — GitHub HTTP <status>`). A timeout or dropped connection degrades the same way (`PR listing unavailable — request failed`) and the collector continues with the next project. Open pull-request titles stay in `shipped` for the brief. The sha chain reads task ids only from commit lines, so an unmerged pull request is not treated as shipped on the default-branch sha.
 
 ### Registry rows (2026-12-09)
 
