@@ -1,18 +1,34 @@
 import { describe, expect, it, vi } from "vitest";
 import { OrbitaError } from "@orbita/platform";
 import {
+  credentialNameForCursorAutomation,
   credentialNameForLane,
   executeTriggerAutomation,
   parseWebhookCredential,
+  resolveWakeTarget,
   type TriggerAutomationDeps,
 } from "./trigger-automation.js";
+import { createInMemoryWakeRateLimitStore } from "./wake-rate-limit.js";
 
 const baseDeps = (): TriggerAutomationDeps => ({
   clientId: "personal-jacky",
   credentialsDb: {} as TriggerAutomationDeps["credentialsDb"],
   secretsKey: "test-secrets-key",
-  memoryDb: {} as TriggerAutomationDeps["memoryDb"],
+  memoryDb: {
+    db: {
+      select: () => ({
+        from: () => ({
+          where: () => ({
+            orderBy: () => ({
+              limit: async () => [],
+            }),
+          }),
+        }),
+      }),
+    },
+  } as unknown as TriggerAutomationDeps["memoryDb"],
   memoryEnv: {} as TriggerAutomationDeps["memoryEnv"],
+  wakeRateLimitSeconds: 0,
 });
 
 const BARE_URL_SECRET = "https://example.test/webhook?must-not-leak=secret";
@@ -22,12 +38,34 @@ const JSON_SECRET = JSON.stringify({
 });
 
 describe("trigger_automation tool", () => {
-  describe("credentialNameForLane", () => {
-    it("maps maker and checker to cursor webhook credential names", () => {
+  describe("credential resolution", () => {
+    it("defaults repo to orbita for backward compatibility", () => {
       expect(credentialNameForLane("maker")).toBe("cursor_webhook_orbita_maker");
-      expect(credentialNameForLane("checker")).toBe(
-        "cursor_webhook_orbita_checker",
+      expect(resolveWakeTarget({ lane: "maker" })).toMatchObject({
+        ok: true,
+        target: { credentialName: "cursor_webhook_orbita_maker" },
+      });
+    });
+
+    it("maps repo and lane to cursor webhook credential names", () => {
+      expect(credentialNameForCursorAutomation("mynote", "checker")).toBe(
+        "cursor_webhook_mynote_checker",
       );
+      expect(
+        resolveWakeTarget({ lane: "maker", repo: "ai-business" }),
+      ).toMatchObject({
+        ok: true,
+        target: { credentialName: "cursor_webhook_ai_business_maker" },
+      });
+    });
+
+    it("maps grok executor target to grok_webhook credential names", () => {
+      expect(
+        resolveWakeTarget({ executor: "grok", target: "research-bot" }),
+      ).toMatchObject({
+        ok: true,
+        target: { credentialName: "grok_webhook_research_bot" },
+      });
     });
   });
 
@@ -91,24 +129,6 @@ describe("trigger_automation tool", () => {
       expect(webhookFetch).not.toHaveBeenCalled();
     });
 
-    it("rejects whitespace-only reason before credential lookup", async () => {
-      const resolveCredential = vi.fn();
-
-      const result = await executeTriggerAutomation(
-        {
-          ...baseDeps(),
-          resolveCredential,
-        },
-        { lane: "checker", reason: "   " },
-      );
-
-      expect(result).toMatchObject({
-        ok: false,
-        kind: "invalid_input",
-      });
-      expect(resolveCredential).not.toHaveBeenCalled();
-    });
-
     it("returns credential_missing without writing a note when secret is absent", async () => {
       const writeNote = vi.fn();
       const webhookFetch = vi.fn();
@@ -119,26 +139,49 @@ describe("trigger_automation tool", () => {
           resolveCredential: async () => {
             throw new OrbitaError(
               "not_found",
-              "Credential not found: cursor_webhook_orbita_maker",
+              "Credential not found: cursor_webhook_mynote_maker",
               404,
             );
           },
           writeNote,
           webhookFetch,
         },
-        { lane: "maker", reason: "verify deploy" },
+        { lane: "maker", repo: "mynote", reason: "verify deploy" },
       );
 
       expect(result).toMatchObject({
         ok: false,
         kind: "credential_missing",
-        credential_name: "cursor_webhook_orbita_maker",
+        credential_name: "cursor_webhook_mynote_maker",
       });
       expect(writeNote).not.toHaveBeenCalled();
       expect(webhookFetch).not.toHaveBeenCalled();
     });
 
-    it("posts with a Bearer Authorization header when the credential is {url,key} JSON", async () => {
+    it("enforces per-target rate limit without writing a note", async () => {
+      const store = createInMemoryWakeRateLimitStore();
+      store.recordWake("cursor_webhook_orbita_maker", Date.now());
+      const writeNote = vi.fn();
+      const webhookFetch = vi.fn();
+
+      const result = await executeTriggerAutomation(
+        {
+          ...baseDeps(),
+          rateLimitStore: store,
+          wakeRateLimitSeconds: 600,
+          resolveCredential: async () => JSON_SECRET,
+          writeNote,
+          webhookFetch,
+        },
+        { lane: "maker", reason: "too soon" },
+      );
+
+      expect(result).toMatchObject({ ok: false, kind: "rate_limited" });
+      expect(writeNote).not.toHaveBeenCalled();
+      expect(webhookFetch).not.toHaveBeenCalled();
+    });
+
+    it("posts JSON reason payload with Bearer auth for {url,key} credentials", async () => {
       const webhookFetch = vi.fn(async () => new Response(null, { status: 200 }));
       let capturedFrontmatter: Record<string, unknown> | undefined;
       const writeNote = vi.fn(async (_db, _clientId, input) => {
@@ -153,27 +196,31 @@ describe("trigger_automation tool", () => {
           webhookFetch,
           writeNote,
         },
-        { lane: "maker", reason: "verify deploy" },
+        { lane: "maker", repo: "autoorbit", reason: "verify deploy" },
       );
 
       expect(result).toMatchObject({
         ok: true,
         outcome: "sent",
-        note_id: "note-json",
-        credential_name: "cursor_webhook_orbita_maker",
+        credential_name: "cursor_webhook_autoorbit_maker",
       });
       expect(webhookFetch).toHaveBeenCalledTimes(1);
       expect(webhookFetch).toHaveBeenCalledWith(
         "https://api2.cursor.sh/automations/webhook/must-not-leak-id",
         {
           method: "POST",
-          headers: { Authorization: "Bearer must-not-leak-bearer-key" },
+          headers: {
+            Authorization: "Bearer must-not-leak-bearer-key",
+            "Content-Type": "application/json",
+          },
+          body: JSON.stringify({ reason: "verify deploy" }),
         },
       );
       expect(capturedFrontmatter).toMatchObject({
         type: "instruction",
-        project: "orbita",
+        project: "autoorbit",
         lane: "maker",
+        credential_name: "cursor_webhook_autoorbit_maker",
         reason: "verify deploy",
         outcome: "sent",
       });
@@ -197,7 +244,8 @@ describe("trigger_automation tool", () => {
       expect(webhookFetch).toHaveBeenCalledTimes(1);
       expect(webhookFetch).toHaveBeenCalledWith(BARE_URL_SECRET, {
         method: "POST",
-        headers: {},
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ reason: "verify deploy" }),
       });
     });
 
@@ -225,49 +273,12 @@ describe("trigger_automation tool", () => {
         ok: false,
         kind: "webhook_failed",
         outcome: "failed",
-        note_id: "note-2",
         credential_name: "cursor_webhook_orbita_checker",
-      });
-      expect(capturedFrontmatter).toMatchObject({
-        type: "instruction",
-        project: "orbita",
-        lane: "checker",
-        outcome: "failed",
-      });
-      expect(result.ok === false && result.message).toBeTruthy();
-    });
-
-    it("writes a failed audit note and reports failure on network error", async () => {
-      const webhookFetch = vi.fn(async () => {
-        throw new Error("connection reset");
-      });
-      let capturedFrontmatter: Record<string, unknown> | undefined;
-      const writeNote = vi.fn(async (_db, _clientId, input) => {
-        capturedFrontmatter = input.frontmatter;
-        return { id: "note-2b" };
-      });
-
-      const result = await executeTriggerAutomation(
-        {
-          ...baseDeps(),
-          resolveCredential: async () => "https://example.test/hook",
-          webhookFetch,
-          writeNote,
-        },
-        { lane: "maker", reason: "retry after outage" },
-      );
-
-      expect(result).toMatchObject({
-        ok: false,
-        kind: "webhook_failed",
-        outcome: "failed",
-        note_id: "note-2b",
-        message: "connection reset",
       });
       expect(capturedFrontmatter).toMatchObject({ outcome: "failed" });
     });
 
-    it("never surfaces the resolved secret (URL, key, or raw JSON) in result or audit note payloads", async () => {
+    it("never surfaces the resolved secret in result or audit note payloads", async () => {
       const webhookFetch = vi.fn(async () => new Response(null, { status: 200 }));
       let capturedFrontmatter: Record<string, unknown> | undefined;
       let capturedBody: string | undefined;

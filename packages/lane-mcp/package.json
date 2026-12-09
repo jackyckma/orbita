@@ -17,6 +17,7 @@
     "@orbita/platform": "workspace:*",
     "@orbita/portfolio": "workspace:*",
     "@orbita/tickets": "workspace:*",
+    "drizzle-orm": "^0.44.2",
     "zod": "^3.25.56"
   },
   "devDependencies": {

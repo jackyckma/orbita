@@ -29,6 +29,7 @@ import {
   executeGithubListPullRequests,
 } from "./github-read.js";
 import { executeTriggerAutomation } from "./trigger-automation.js";
+import { executeWakeTargets } from "./wake-targets.js";
 import {
   HUB_START_HERE_KEY,
   buildStartHereResult,
@@ -350,15 +351,38 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
   {
     name: "trigger_automation",
     description:
-      "On-demand nudge for orbita Maker or Checker Cursor Automations (webhook trigger). Writes an audit note.",
+      "On-demand webhook wake for Cursor repo Maker/Checker automations (default repo orbita) or Grok bots. Writes an audit note.",
     parameters: {
       type: "object",
       properties: {
-        lane: { type: "string", enum: ["maker", "checker"] },
+        lane: {
+          type: "string",
+          enum: ["maker", "checker"],
+          description: "Required for cursor automations",
+        },
+        repo: {
+          type: "string",
+          description: "Repo slug for cursor automations (default orbita)",
+        },
+        executor: {
+          type: "string",
+          enum: ["cursor", "grok"],
+          description: "Default cursor; use grok for Grok bot webhooks",
+        },
+        target: {
+          type: "string",
+          description: "Grok bot target slug when executor is grok",
+        },
         reason: { type: "string" },
       },
-      required: ["lane", "reason"],
+      required: ["reason"],
     },
+  },
+  {
+    name: "wake_targets",
+    description:
+      "List configured webhook wake credentials (names and last triggered time only; never URLs or secrets).",
+    parameters: { type: "object", properties: {} },
   },
   {
     name: "executor_list",
@@ -618,20 +642,44 @@ export async function executeHubTool(
         return ok(brief);
       }
       case "trigger_automation": {
-        const lane = input.lane;
-        if (lane !== "maker" && lane !== "checker") {
-          return fail("lane must be maker or checker");
-        }
         const reason = reqString(input, "reason");
         if (isFail(reason)) return reason;
+        const executorRaw = input.executor;
+        const executor =
+          executorRaw === undefined
+            ? undefined
+            : executorRaw === "cursor" || executorRaw === "grok"
+              ? executorRaw
+              : null;
+        if (executor === null) {
+          return fail("executor must be cursor or grok");
+        }
+        let lane: "maker" | "checker" | undefined;
+        if (input.lane !== undefined) {
+          if (input.lane !== "maker" && input.lane !== "checker") {
+            return fail("lane must be maker or checker");
+          }
+          lane = input.lane;
+        }
         const result = await executeTriggerAutomation(
           { clientId, credentialsDb, secretsKey, memoryDb, memoryEnv },
-          { lane, reason },
+          {
+            executor,
+            repo: optString(input, "repo"),
+            lane,
+            target: optString(input, "target"),
+            reason,
+          },
         );
         if (!result.ok) {
           if (result.kind === "invalid_input") return fail(result.message);
           if (result.kind === "credential_missing") {
             return fail(`Missing credential: ${result.credential_name}. ${result.message}`);
+          }
+          if (result.kind === "rate_limited") {
+            return fail(
+              `${result.message} (retry after ${result.retry_after_seconds}s)`,
+            );
           }
           return {
             text: JSON.stringify(
@@ -652,8 +700,19 @@ export async function executeHubTool(
           note_id: result.note_id,
           credential_name: result.credential_name,
           lane,
+          repo: optString(input, "repo") ?? "orbita",
+          executor: executor ?? "cursor",
+          target: optString(input, "target"),
           reason,
         });
+      }
+      case "wake_targets": {
+        const result = await executeWakeTargets({
+          clientId,
+          credentialsDb,
+          memoryDb,
+        });
+        return ok(result);
       }
       case "github_get_file": {
         const repo = reqString(input, "repo");

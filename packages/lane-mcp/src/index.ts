@@ -351,15 +351,43 @@ function registerOrbitaTools(
   server.registerTool(
     "trigger_automation",
     {
-      title: "Trigger Cursor automation",
+      title: "Trigger automation wake",
       description:
-        "On-demand nudge for orbita Maker or Checker Cursor Automations (webhook trigger). Writes an audit note.",
+        "On-demand webhook wake for Cursor repo Maker/Checker automations (default repo orbita) or Grok bots. Writes an audit note.",
       inputSchema: z.object({
-        lane: z.enum(["maker", "checker"]),
+        lane: z
+          .enum(["maker", "checker"])
+          .optional()
+          .describe("Required for cursor automations"),
+        repo: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Repo slug for cursor automations (default orbita)"),
+        executor: z
+          .enum(["cursor", "grok"])
+          .optional()
+          .describe("Default cursor; use grok for Grok bot webhooks"),
+        target: z
+          .string()
+          .min(1)
+          .optional()
+          .describe("Grok bot target slug when executor is grok"),
         reason: z.string().min(1),
       }),
     },
     async (args) => hub("trigger_automation", args),
+  );
+
+  server.registerTool(
+    "wake_targets",
+    {
+      title: "List wake targets",
+      description:
+        "List configured webhook wake credentials (names and last triggered time only; never URLs or secrets).",
+      inputSchema: z.object({}),
+    },
+    async (args) => hub("wake_targets", args),
   );
 
   server.registerTool(
