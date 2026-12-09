@@ -1,7 +1,7 @@
 import { z } from "zod";
 
 export const ModelRefSchema = z.object({
-  provider: z.enum(["minimax", "anthropic", "openai", "openrouter", "poe"]),
+  provider: z.enum(["minimax", "anthropic", "openai", "openrouter"]),
   model: z.string(),
 });
 
@@ -20,6 +20,4 @@ export type AgentProfile = z.infer<typeof AgentProfileSchema>;
 export type AgentProfileSnapshot = AgentProfile & {
   skill_contents: Record<string, string>;
   bound_at: string;
-  /** Extra providers tried after fallback_model (Orbita Chat Poe chain). */
-  failover_chain?: z.infer<typeof ModelRefSchema>[];
 };

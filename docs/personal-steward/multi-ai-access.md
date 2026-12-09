@@ -24,7 +24,7 @@ Claude app 在香港開不了、Gemini 自訂 MCP 又限美國時，用瀏覽器
 
 `https://api.get-orbita.com/chat`
 
-這是 orbita-api 上的一頁（手機優先），也是之後 UI（E-18）的起點。對話存在 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）。模型看得到的工具跟這個 MCP 的 hub 能力同一套（`orbita_start_here`、記憶、筆記、`project_list` / `project_get` / `project_update`、`portfolio_brief`、GitHub 唯讀、`trigger_automation`），另外加上既有的 `web_search`。系統提示會要求 `portfolio_brief` 用 compact，只有鑽進單一專案才傳 `detail=full`，並先用 `project_list` 看 tier 與自主權。預設繁體中文。預設主模型是 `ANTHROPIC_MODEL`，失敗才改 MiniMax；`ORBITA_CHAT_PROVIDER=minimax` 可以把順序對調；`ORBITA_CHAT_PROVIDER=poe` 時改走 Poe 的 OpenAI 相容 API（點數扣在 Poe 訂閱），失敗順序為 Poe → Anthropic → MiniMax。`ORBITA_CHAT_MONTHLY_BUDGET_EUR` 仍用 token 估計計入 Poe 用量。
+這是 orbita-api 上的一頁（手機優先），也是之後 UI（E-18）的起點。對話存在 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）。模型看得到的工具跟這個 MCP 的 hub 能力同一套（`orbita_start_here`、記憶、筆記、`project_list` / `project_get` / `project_update`、`portfolio_brief`、GitHub 唯讀、`trigger_automation`），另外加上既有的 `web_search`。系統提示會要求 `portfolio_brief` 用 compact，只有鑽進單一專案才傳 `detail=full`，並先用 `project_list` 看 tier 與自主權。預設繁體中文。主模型是 `ANTHROPIC_MODEL`，失敗才改 MiniMax；`ORBITA_CHAT_PROVIDER=minimax` 可以把順序對調。
 
 手機登入：
 
@@ -78,16 +78,7 @@ Dispatch 是 ticket queue 加上 executor capability table（方向 note `a73c85
 
 ## Poe
 
-Poe 的聊天 app **沒有 MCP client**，不能用上面的 MCP URL。Poe 也已不再提供舊的 **server bot**（自架 `POST` URL 那種）；現在要用 [Poe API](https://creator.poe.com/docs/api)（OpenAI Chat Completions 相容，`https://api.poe.com/v1`）。
-
-在香港若希望 **Orbita Chat**（`https://api.get-orbita.com/chat`）用 Poe 點數付模型費、而不是 Orbita 的 Anthropic 金鑰：
-
-1. 到 [poe.com/api/keys](https://poe.com/api/keys) → **Create key**。金鑰只放 Coolify 應用 `orbita-api` 的 `POE_API_KEY`，不要貼到聊天、issue 或 git。
-2. 設 `ORBITA_CHAT_PROVIDER=poe`。模型預設 `ORBITA_CHAT_POE_MODEL=Claude-Sonnet-5.5`（可改成其他 Poe API 支援的 model 名稱）。
-3. 重新部署 API。用手機瀏覽器登入 Orbita Chat（跟 `/admin` 同一個 `ORBITA_ADMIN_TOKEN`），發一句話。
-4. 到 Poe 的 **View activity** 確認這次有扣點數；同時 Orbita 的 `usage_ledger`（chat 來源）會記這輪的 token／EUR 估計，並受 `ORBITA_CHAT_MONTHLY_BUDGET_EUR` 約束。
-
-工具、系統提示與 hub tenant 跟預設 Orbita Chat 相同（含 `web_search`）。目前沒有為 Poe 額外過濾筆記；與預設走 Anthropic 時一樣，模型可見的內容範圍相同。Poe 失敗時會依序改試 Anthropic、MiniMax，並在 `execution_meta.failover_occurred` 標示。
+Poe 已不再支援自架 **server bot**，Orbita 也不接 Poe API。Founder 2026-12-09 決定不接 Poe（訂閱點數太少）。香港行程請用上面的 **Orbita Chat**（`https://api.get-orbita.com/chat`）。
 
 ## OAuth 發現（給連線失敗時對）
 

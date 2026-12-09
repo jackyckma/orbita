@@ -6,20 +6,7 @@ const USD_TO_EUR = 0.92;
 const PER_MTOK_USD = {
   anthropic: { input: 3, output: 15 },
   minimax: { input: 0.3, output: 1.2 },
-  poe: { input: 3, output: 15 },
 } as const;
-
-export function parsePoeMtokRates(source: NodeJS.ProcessEnv = process.env): {
-  input: number;
-  output: number;
-} {
-  const input = Number(source.ORBITA_CHAT_POE_INPUT_USD_PER_MTOK);
-  const output = Number(source.ORBITA_CHAT_POE_OUTPUT_USD_PER_MTOK);
-  return {
-    input: Number.isFinite(input) && input >= 0 ? input : PER_MTOK_USD.poe.input,
-    output: Number.isFinite(output) && output >= 0 ? output : PER_MTOK_USD.poe.output,
-  };
-}
 
 export const CHAT_OUTPUT_RESERVE_TOKENS = 1024;
 export const DEFAULT_CHAT_MONTHLY_BUDGET_EUR = 20;
@@ -43,26 +30,17 @@ export function estimateCostEur(
   provider: string,
   inputTokens: number,
   outputTokens: number,
-  env: NodeJS.ProcessEnv = process.env,
 ): number {
-  let rates: { input: number; output: number } = PER_MTOK_USD.anthropic;
-  if (provider === "minimax") rates = PER_MTOK_USD.minimax;
-  else if (provider === "poe") rates = parsePoeMtokRates(env);
+  const rates = provider === "minimax" ? PER_MTOK_USD.minimax : PER_MTOK_USD.anthropic;
   const usd =
     (Math.max(0, inputTokens) * rates.input + Math.max(0, outputTokens) * rates.output) /
     1_000_000;
   return round6(usd * USD_TO_EUR);
 }
 
-/** Pre-turn reserve uses the active primary provider's card (Poe when selected). */
-export function conservativeTurnCostEur(
-  inputTokens: number,
-  providerPref?: string,
-  env: NodeJS.ProcessEnv = process.env,
-): number {
-  const pref = providerPref?.trim().toLowerCase();
-  const provider = pref === "poe" ? "poe" : pref === "minimax" ? "minimax" : "anthropic";
-  return estimateCostEur(provider, inputTokens, CHAT_OUTPUT_RESERVE_TOKENS, env);
+/** Pre-turn check uses Anthropic rates so MiniMax failover cannot slip past the cap. */
+export function conservativeTurnCostEur(inputTokens: number): number {
+  return estimateCostEur("anthropic", inputTokens, CHAT_OUTPUT_RESERVE_TOKENS);
 }
 
 export function chatBudgetExceeded(

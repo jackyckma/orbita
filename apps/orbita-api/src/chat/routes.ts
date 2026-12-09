@@ -32,7 +32,7 @@ export type ChatDeps = {
   clientId: string;
   budgetEur: number;
   now: () => Date;
-  agentEnv: Pick<AgentEnv, "ANTHROPIC_MODEL" | "MINIMAX_MODEL" | "ORBITA_CHAT_POE_MODEL">;
+  agentEnv: Pick<AgentEnv, "ANTHROPIC_MODEL" | "MINIMAX_MODEL">;
   providerPref: string | undefined;
   readStartHere: (clientId: string) => Promise<string | null>;
   listConversations: (clientId: string) => Promise<ChatConversationSummary[]>;
@@ -128,7 +128,7 @@ export function createChatRoutes(deps: ChatDeps): Hono {
       parsed.data.text,
     );
     const spentEur = await deps.monthSpendEur(deps.clientId, monthStartUtc(deps.now()));
-    const turnEur = conservativeTurnCostEur(inputTokens, deps.providerPref);
+    const turnEur = conservativeTurnCostEur(inputTokens);
     if (chatBudgetExceeded(spentEur, turnEur, deps.budgetEur)) {
       throw quotaExceeded("Orbita Chat monthly budget would be exceeded", {
         budget_eur: deps.budgetEur,
