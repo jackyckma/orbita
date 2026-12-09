@@ -38,7 +38,7 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 | Project charters | Postgres `project_charters` (drizzle `0001`); `project_list` / `project_get` / `project_update` |
 | Executor capability table | seed for `personal-jacky` in `packages/lane-portfolio`; `executor_update` is hub-only and writes before/after history. Not a production flag. |
 | Orbita Chat `GET /chat` | code on this branch — phone browser, hub tools + `web_search`, monthly EUR cap |
-| Poe server bot `POST /v1/poe` | code on this branch — Poe-hosted model (`Claude-Sonnet-5.5`) plus hub tools; flag default off; not deployed |
+| Poe | removed (server bot + API); use Orbita Chat — see `docs/personal-steward/multi-ai-access.md#poe` |
 | PA1.5 Claude Custom Connector | ✅ OAuth + DCR (user connected) |
 | Notes export `GET /v1/notes/export` | ✅ w36 (see `memory-conventions.md`) |
 | D-001 notes seed | ✅ manual / Claude Desktop (not Autopilot-invented) |

@@ -78,20 +78,7 @@ Dispatch 是 ticket queue 加上 executor capability table（方向 note `a73c85
 
 ## Poe
 
-Poe 的聊天沒有 MCP client，不能用上面的 URL。Orbita 自己掛一個 Poe **server bot**（Poe 協議，`POST /v1/poe`）。腦是 Poe 上的模型，不是 Orbita 的 Anthropic / MiniMax 金鑰。預設呼叫 [Claude-Sonnet-5.5](https://poe.com/Claude-Sonnet-5.5)（官方 bot handle 就是 `Claude-Sonnet-5.5`）。要換模型，設 `ORBITA_POE_MODEL_BOT` 成另一個 Poe bot handle。模型呼叫的點數記在你的 Poe 訂閱上，不計入 `ORBITA_CHAT_MONTHLY_BUDGET_EUR`。第一次真正對話後，到 Poe 的用量畫面確認有扣點。
-
-Orbita 仍是狀態層。工具沿用 hub 那一套（`orbita_start_here`、記憶、筆記、`project_list` / `project_get` / `project_update`、`portfolio_brief` 預設 compact、GitHub 唯讀、`executor_list` / `executor_get`），在 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）裡執行。一輪最多 8 次工具呼叫，然後強制要一段文字回答。系統提示預設繁體中文，並帶入 `hub/start-here`，跟 Orbita Chat 一樣。`project` 為 `life/family`，或 `type` 為 `health` / `finance` 的筆記不會從這個 bot 出去。記憶目前沒有敏感標記。`ticket_*` 仍只在 MCP 上（需要 API key 身份）。
-
-這個路徑**不**走 admin cookie、API key 或 OAuth。每一個請求用 bot access key（`Authorization: Bearer`）做固定時間比較。`ORBITA_POE_ALLOWED_USER_IDS` 沒設、是空的、或不包含該 Poe user id 時，bot 只回一段拒絕，不執行任何動作。access key 或允許清單缺了都是關閉（fail closed）。`ORBITA_POE_BOT_ENABLED` 不是 `1` 時，這個 URL 是 404。
-
-在香港用 Poe app 接上：
-
-1. 打開 [poe.com/create_bot](https://poe.com/create_bot)，建立 **server bot**。Server URL 填 `https://api.get-orbita.com/v1/poe`。設成 **private**，不要公開到商店。
-2. 建立時 Poe 會給一組 access key。把它放進 Coolify 應用 `orbita-api` 的環境變數 `ORBITA_POE_ACCESS_KEY`。不要貼到聊天、issue 或 git。
-3. `ORBITA_POE_ALLOWED_USER_IDS` 先留空。設 `ORBITA_POE_BOT_ENABLED=1`，重新部署。這時所有人都會被拒，這是預期的。模型名稱不用設，預設就是 `Claude-Sonnet-5.5`。
-4. 用自己的 Poe app 對這個 bot 發一句話。拒絕訊息裡有你的 Poe user id（形如 `u-...`）。API 日誌同時有一行 `poe user refused`，欄位 `poe_user_id` 是同一個值。
-5. 把那個 id 設到 `ORBITA_POE_ALLOWED_USER_IDS`（多個人用逗號分隔），再部署一次。
-6. 再發一句真正的問題。回答應來自 Poe 上的 Claude，並可讀你的 hub。到 Poe 確認這次有扣訂閱點數，而不是 Orbita 的模型額度。
+Poe 已不再支援自架 **server bot**，Orbita 也不接 Poe API。Founder 2026-12-09 決定不接 Poe（訂閱點數太少）。香港行程請用上面的 **Orbita Chat**（`https://api.get-orbita.com/chat`）。
 
 ## OAuth 發現（給連線失敗時對）
 
