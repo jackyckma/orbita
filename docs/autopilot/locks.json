@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-09T23:05:00.000Z",
       "branch": "cursor/t-0110-agent-principals-identity",
-      "pr": 107
+      "pr": 107,
+      "reviewAttempts": 1
     }
   }
 }
