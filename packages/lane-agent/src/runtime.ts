@@ -254,15 +254,21 @@ async function callAnthropicWithTools(
   }
 }
 
-async function callOpenAiCompatibleWithTools(
-  client: OpenAI,
-  provider: string,
+async function callMinimaxWithTools(
+  env: AgentEnv,
   model: string,
   chatMessages: LlmChatMessage[],
   allowedTools: string[],
   toolCtx: ToolExecutionContext,
   extraTools?: readonly ToolDefinition[],
 ): Promise<ModelCallResult> {
+  if (!env.MINIMAX_API_KEY) {
+    throw new ProviderCallError("minimax", "provider_error", "MINIMAX_API_KEY not set");
+  }
+  const client = new OpenAI({
+    apiKey: env.MINIMAX_API_KEY,
+    baseURL: env.MINIMAX_BASE_URL,
+  });
   const tools = getToolDefinitions(allowedTools, extraTools);
   const messages: OpenAI.ChatCompletionMessageParam[] = chatMessages.map((m) => ({
     role: m.role,
@@ -324,34 +330,8 @@ async function callOpenAiCompatibleWithTools(
 
     return { text: "", tool_calls_made: toolCallsMade, usage };
   } catch (err) {
-    throw classifyError(provider, err);
+    throw classifyError("minimax", err);
   }
-}
-
-async function callMinimaxWithTools(
-  env: AgentEnv,
-  model: string,
-  chatMessages: LlmChatMessage[],
-  allowedTools: string[],
-  toolCtx: ToolExecutionContext,
-  extraTools?: readonly ToolDefinition[],
-): Promise<ModelCallResult> {
-  if (!env.MINIMAX_API_KEY) {
-    throw new ProviderCallError("minimax", "provider_error", "MINIMAX_API_KEY not set");
-  }
-  const client = new OpenAI({
-    apiKey: env.MINIMAX_API_KEY,
-    baseURL: env.MINIMAX_BASE_URL,
-  });
-  return callOpenAiCompatibleWithTools(
-    client,
-    "minimax",
-    model,
-    chatMessages,
-    allowedTools,
-    toolCtx,
-    extraTools,
-  );
 }
 
 async function callMinimaxPlain(
@@ -420,6 +400,12 @@ export function createAgentTurnRunner(
     const includeNl = true;
     const allowedTools = profile.allowed_tools ?? [];
 
+    const primary = profile.model;
+    const fallback = profile.fallback_model ?? {
+      provider: "anthropic" as const,
+      model: env.ANTHROPIC_MODEL,
+    };
+
     const toolCtx: ToolExecutionContext = {
       clientId: session.clientId,
       resolveCredential: async (name) => {
@@ -455,12 +441,6 @@ export function createAgentTurnRunner(
               clientId: session.clientId,
             })
         : undefined,
-    };
-
-    const primary = profile.model;
-    const fallback = profile.fallback_model ?? {
-      provider: "anthropic" as const,
-      model: env.ANTHROPIC_MODEL,
     };
 
     let assistantText = "";
