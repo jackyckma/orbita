@@ -29,4 +29,18 @@ describe("Orbita Chat budget", () => {
       estimateCostEur("minimax", 1_000_000, 0),
     );
   });
+
+  it("prices Poe usage for the monthly cap when Poe is the chat provider", () => {
+    const tokens = 50_000;
+    expect(estimateCostEur("poe", tokens, 1_000)).toBe(
+      estimateCostEur("anthropic", tokens, 1_000),
+    );
+    expect(conservativeTurnCostEur(tokens, "poe")).toBe(conservativeTurnCostEur(tokens, "anthropic"));
+    expect(
+      estimateCostEur("poe", 1_000_000, 0, {
+        ORBITA_CHAT_POE_INPUT_USD_PER_MTOK: "1",
+        ORBITA_CHAT_POE_OUTPUT_USD_PER_MTOK: "2",
+      }),
+    ).toBeLessThan(estimateCostEur("poe", 1_000_000, 0));
+  });
 });

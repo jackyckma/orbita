@@ -120,10 +120,6 @@ import { createChatConsoleRoutes } from "./chat/console.js";
 import { createChatRoutes } from "./chat/routes.js";
 import { createPostgresChatDeps } from "./chat/store.js";
 import { attachChatUsage, createChatTurnRunner } from "./chat/turn.js";
-import { isPoeBotEnabled, parsePoeAllowedUserIds, poeModelBot } from "./poe/auth.js";
-import { createPoeModelClient } from "./poe/model.js";
-import { mountPoeBot } from "./poe/routes.js";
-import { createPoeHubTools } from "./poe/tools.js";
 import { createPortfolioZeaburCollector } from "./portfolio-zeabur-collector.js";
 import { createPostgresExecutorStore } from "./executor-store.js";
 
@@ -608,34 +604,6 @@ mountTicketRoutesIfEnabled(protectedApp, {
           });
         }
       : undefined,
-});
-
-// Poe checks its own bot access key. It is not on the admin, API-key, or OAuth paths.
-// Flag off still registers 404 so this URL does not fall through into caller auth.
-const poeEnabled = isPoeBotEnabled(process.env);
-mountPoeBot(app, {
-  enabled: poeEnabled,
-  deps: poeEnabled
-    ? {
-        accessKey: process.env.ORBITA_POE_ACCESS_KEY,
-        allowedUserIds: parsePoeAllowedUserIds(process.env.ORBITA_POE_ALLOWED_USER_IDS),
-        modelBot: poeModelBot(process.env.ORBITA_POE_MODEL_BOT),
-        clientId: hubClientId,
-        readStartHere: (clientId) => getMemoryByKey(memoryDb, clientId, HUB_START_HERE_KEY),
-        tools: createPoeHubTools({
-          clientId: hubClientId,
-          memoryDb,
-          memoryEnv,
-          credentialsDb,
-          secretsKey: env.ORBITA_SECRETS_KEY!,
-          hubClientId,
-          charters: charterStore,
-          executorStore,
-        }),
-        callModel: createPoeModelClient(),
-        logger,
-      }
-    : undefined,
 });
 
 app.route("/v1", protectedApp);

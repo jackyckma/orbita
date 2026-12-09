@@ -23,9 +23,25 @@ describe("Orbita Chat model and tools", () => {
   });
 
   it("uses Anthropic first unless ORBITA_CHAT_PROVIDER=minimax", () => {
-    const env = { ANTHROPIC_MODEL: "claude-sonnet-4-6", MINIMAX_MODEL: "MiniMax-M3" };
+    const env = {
+      ANTHROPIC_MODEL: "claude-sonnet-4-6",
+      MINIMAX_MODEL: "MiniMax-M3",
+      ORBITA_CHAT_POE_MODEL: "Claude-Sonnet-5.5",
+    };
     expect(resolveChatModelPair(env, undefined).primary.provider).toBe("anthropic");
     expect(resolveChatModelPair(env, "minimax").primary.provider).toBe("minimax");
     expect(resolveChatModelPair(env, "minimax").fallback.provider).toBe("anthropic");
+  });
+
+  it("uses Poe first with anthropic then minimax when ORBITA_CHAT_PROVIDER=poe", () => {
+    const env = {
+      ANTHROPIC_MODEL: "claude-sonnet-4-6",
+      MINIMAX_MODEL: "MiniMax-M3",
+      ORBITA_CHAT_POE_MODEL: "Claude-Sonnet-5.5",
+    };
+    const chain = resolveChatModelPair(env, "poe");
+    expect(chain.primary).toEqual({ provider: "poe", model: "Claude-Sonnet-5.5" });
+    expect(chain.fallback.provider).toBe("anthropic");
+    expect(chain.failover_chain).toEqual([{ provider: "minimax", model: "MiniMax-M3" }]);
   });
 });

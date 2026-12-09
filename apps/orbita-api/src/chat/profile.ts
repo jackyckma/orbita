@@ -7,16 +7,23 @@ export const CHAT_PROFILE_ID = "orbita-chat";
 /** Hub MCP tools for this chat, plus the existing web_search tool. */
 export const CHAT_ALLOWED_TOOLS = [...HUB_CHAT_TOOL_NAMES, "web_search"];
 
-export function resolveChatModelPair(
-  env: Pick<AgentEnv, "ANTHROPIC_MODEL" | "MINIMAX_MODEL">,
-  providerPref: string | undefined,
-) {
+export type ChatModelEnv = Pick<
+  AgentEnv,
+  "ANTHROPIC_MODEL" | "MINIMAX_MODEL" | "ORBITA_CHAT_POE_MODEL"
+>;
+
+export function resolveChatModelPair(env: ChatModelEnv, providerPref: string | undefined) {
   const anthropic = { provider: "anthropic" as const, model: env.ANTHROPIC_MODEL };
   const minimax = { provider: "minimax" as const, model: env.MINIMAX_MODEL };
-  if (providerPref?.trim().toLowerCase() === "minimax") {
-    return { primary: minimax, fallback: anthropic };
+  const poe = { provider: "poe" as const, model: env.ORBITA_CHAT_POE_MODEL };
+  const pref = providerPref?.trim().toLowerCase();
+  if (pref === "minimax") {
+    return { primary: minimax, fallback: anthropic, failover_chain: undefined };
   }
-  return { primary: anthropic, fallback: minimax };
+  if (pref === "poe") {
+    return { primary: poe, fallback: anthropic, failover_chain: [minimax] };
+  }
+  return { primary: anthropic, fallback: minimax, failover_chain: undefined };
 }
 
 export function buildChatSystemPrompt(startHereMemory: string | null): string {
@@ -36,7 +43,7 @@ export function buildChatSystemPrompt(startHereMemory: string | null): string {
 
 export function buildChatProfileSnapshot(args: {
   startHereMemory: string | null;
-  env: Pick<AgentEnv, "ANTHROPIC_MODEL" | "MINIMAX_MODEL">;
+  env: ChatModelEnv;
   providerPref: string | undefined;
   now?: Date;
 }): AgentProfileSnapshot {
@@ -46,6 +53,7 @@ export function buildChatProfileSnapshot(args: {
     description: "Founder browser chat for the hub tenant",
     model: models.primary,
     fallback_model: models.fallback,
+    ...(models.failover_chain ? { failover_chain: models.failover_chain } : {}),
     system_prompt: buildChatSystemPrompt(args.startHereMemory),
     skills: [],
     allowed_tools: [...CHAT_ALLOWED_TOOLS],

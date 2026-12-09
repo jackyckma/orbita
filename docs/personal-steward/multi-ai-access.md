@@ -24,7 +24,7 @@ Claude app 在香港開不了、Gemini 自訂 MCP 又限美國時，用瀏覽器
 
 `https://api.get-orbita.com/chat`
 
-這是 orbita-api 上的一頁（手機優先），也是之後 UI（E-18）的起點。對話存在 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）。模型看得到的工具跟這個 MCP 的 hub 能力同一套（`orbita_start_here`、記憶、筆記、`project_list` / `project_get` / `project_update`、`portfolio_brief`、GitHub 唯讀、`trigger_automation`），另外加上既有的 `web_search`。系統提示會要求 `portfolio_brief` 用 compact，只有鑽進單一專案才傳 `detail=full`，並先用 `project_list` 看 tier 與自主權。預設繁體中文。主模型是 `ANTHROPIC_MODEL`，失敗才改 MiniMax；`ORBITA_CHAT_PROVIDER=minimax` 可以把順序對調。
+這是 orbita-api 上的一頁（手機優先），也是之後 UI（E-18）的起點。對話存在 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）。模型看得到的工具跟這個 MCP 的 hub 能力同一套（`orbita_start_here`、記憶、筆記、`project_list` / `project_get` / `project_update`、`portfolio_brief`、GitHub 唯讀、`trigger_automation`），另外加上既有的 `web_search`。系統提示會要求 `portfolio_brief` 用 compact，只有鑽進單一專案才傳 `detail=full`，並先用 `project_list` 看 tier 與自主權。預設繁體中文。預設主模型是 `ANTHROPIC_MODEL`，失敗才改 MiniMax；`ORBITA_CHAT_PROVIDER=minimax` 可以把順序對調；`ORBITA_CHAT_PROVIDER=poe` 時改走 Poe 的 OpenAI 相容 API（點數扣在 Poe 訂閱），失敗順序為 Poe → Anthropic → MiniMax。`ORBITA_CHAT_MONTHLY_BUDGET_EUR` 仍用 token 估計計入 Poe 用量。
 
 手機登入：
 
@@ -78,20 +78,16 @@ Dispatch 是 ticket queue 加上 executor capability table（方向 note `a73c85
 
 ## Poe
 
-Poe 的聊天沒有 MCP client，不能用上面的 URL。Orbita 自己掛一個 Poe **server bot**（Poe 協議，`POST /v1/poe`）。腦是 Poe 上的模型，不是 Orbita 的 Anthropic / MiniMax 金鑰。預設呼叫 [Claude-Sonnet-5.5](https://poe.com/Claude-Sonnet-5.5)（官方 bot handle 就是 `Claude-Sonnet-5.5`）。要換模型，設 `ORBITA_POE_MODEL_BOT` 成另一個 Poe bot handle。模型呼叫的點數記在你的 Poe 訂閱上，不計入 `ORBITA_CHAT_MONTHLY_BUDGET_EUR`。第一次真正對話後，到 Poe 的用量畫面確認有扣點。
+Poe 的聊天 app **沒有 MCP client**，不能用上面的 MCP URL。Poe 也已不再提供舊的 **server bot**（自架 `POST` URL 那種）；現在要用 [Poe API](https://creator.poe.com/docs/api)（OpenAI Chat Completions 相容，`https://api.poe.com/v1`）。
 
-Orbita 仍是狀態層。工具沿用 hub 那一套（`orbita_start_here`、記憶、筆記、`project_list` / `project_get` / `project_update`、`portfolio_brief` 預設 compact、GitHub 唯讀、`executor_list` / `executor_get`），在 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）裡執行。一輪最多 8 次工具呼叫，然後強制要一段文字回答。系統提示預設繁體中文，並帶入 `hub/start-here`，跟 Orbita Chat 一樣。`project` 為 `life/family`，或 `type` 為 `health` / `finance` 的筆記不會從這個 bot 出去。記憶目前沒有敏感標記。`ticket_*` 仍只在 MCP 上（需要 API key 身份）。
+在香港若希望 **Orbita Chat**（`https://api.get-orbita.com/chat`）用 Poe 點數付模型費、而不是 Orbita 的 Anthropic 金鑰：
 
-這個路徑**不**走 admin cookie、API key 或 OAuth。每一個請求用 bot access key（`Authorization: Bearer`）做固定時間比較。`ORBITA_POE_ALLOWED_USER_IDS` 沒設、是空的、或不包含該 Poe user id 時，bot 只回一段拒絕，不執行任何動作。access key 或允許清單缺了都是關閉（fail closed）。`ORBITA_POE_BOT_ENABLED` 不是 `1` 時，這個 URL 是 404。
+1. 到 [poe.com/api/keys](https://poe.com/api/keys) → **Create key**。金鑰只放 Coolify 應用 `orbita-api` 的 `POE_API_KEY`，不要貼到聊天、issue 或 git。
+2. 設 `ORBITA_CHAT_PROVIDER=poe`。模型預設 `ORBITA_CHAT_POE_MODEL=Claude-Sonnet-5.5`（可改成其他 Poe API 支援的 model 名稱）。
+3. 重新部署 API。用手機瀏覽器登入 Orbita Chat（跟 `/admin` 同一個 `ORBITA_ADMIN_TOKEN`），發一句話。
+4. 到 Poe 的 **View activity** 確認這次有扣點數；同時 Orbita 的 `usage_ledger`（chat 來源）會記這輪的 token／EUR 估計，並受 `ORBITA_CHAT_MONTHLY_BUDGET_EUR` 約束。
 
-在香港用 Poe app 接上：
-
-1. 打開 [poe.com/create_bot](https://poe.com/create_bot)，建立 **server bot**。Server URL 填 `https://api.get-orbita.com/v1/poe`。設成 **private**，不要公開到商店。
-2. 建立時 Poe 會給一組 access key。把它放進 Coolify 應用 `orbita-api` 的環境變數 `ORBITA_POE_ACCESS_KEY`。不要貼到聊天、issue 或 git。
-3. `ORBITA_POE_ALLOWED_USER_IDS` 先留空。設 `ORBITA_POE_BOT_ENABLED=1`，重新部署。這時所有人都會被拒，這是預期的。模型名稱不用設，預設就是 `Claude-Sonnet-5.5`。
-4. 用自己的 Poe app 對這個 bot 發一句話。拒絕訊息裡有你的 Poe user id（形如 `u-...`）。API 日誌同時有一行 `poe user refused`，欄位 `poe_user_id` 是同一個值。
-5. 把那個 id 設到 `ORBITA_POE_ALLOWED_USER_IDS`（多個人用逗號分隔），再部署一次。
-6. 再發一句真正的問題。回答應來自 Poe 上的 Claude，並可讀你的 hub。到 Poe 確認這次有扣訂閱點數，而不是 Orbita 的模型額度。
+工具、系統提示與 hub tenant 跟預設 Orbita Chat 相同（含 `web_search`）。目前沒有為 Poe 額外過濾筆記；與預設走 Anthropic 時一樣，模型可見的內容範圍相同。Poe 失敗時會依序改試 Anthropic、MiniMax，並在 `execution_meta.failover_occurred` 標示。
 
 ## OAuth 發現（給連線失敗時對）
 

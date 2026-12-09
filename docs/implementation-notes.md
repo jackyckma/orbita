@@ -2,15 +2,12 @@
 
 **Maintained by:** ai-agents
 
-## Poe server bot (`POST /v1/poe`)
+## Orbita Chat — Poe provider
 
-- Flag `ORBITA_POE_BOT_ENABLED=1` mounts the handler. Otherwise the URL is 404 and does not enter admin, API-key, or OAuth auth.
-- Every request needs `Authorization: Bearer` matching `ORBITA_POE_ACCESS_KEY` (SHA-256 then `timingSafeEqual`). A missing key rejects everyone. The key in the JSON body is ignored.
-- `ORBITA_POE_ALLOWED_USER_IDS` is a comma-separated allow-list. Missing or empty refuses every user with a Traditional Chinese reply and logs `poe user refused` / `poe_user_id`. Nothing is executed.
-- The model is a Poe-hosted bot (`ORBITA_POE_MODEL_BOT`, default `Claude-Sonnet-5.5`), declared in `server_bot_dependencies` and called at `https://api.poe.com/bot/{handle}` with the same access key. Points are charged on Poe, not on Orbita's Anthropic or MiniMax keys. This path does not use the chat monthly EUR cap.
-- Tools are the hub specs in `HUB_CHAT_TOOL_SPECS` (not copied), minus `trigger_automation` and `executor_update`. The bot runs at most 8 tool rounds, then one call with no tools. Tool-call messages are stored on the Poe reply as a `data` metadata event. Notes with frontmatter project `life/family` or type `health` / `finance` are withheld. Memories have no sensitivity tag yet.
-- defer: `ticket_*` stay on the MCP server because they need an API-key actor. upgrade: pass that registry in when tickets are enabled and Poe has a hub founder key.
-- `settings` returns a Traditional Chinese introduction. `report_feedback`, `report_reaction`, and `report_error` return `{}`.
+- `ORBITA_CHAT_PROVIDER=poe` uses Poe's OpenAI-compatible Chat Completions API (`POE_BASE_URL`, default `https://api.poe.com/v1`) with `POE_API_KEY`. Model default `ORBITA_CHAT_POE_MODEL=Claude-Sonnet-5.5`.
+- Failover chain: Poe → Anthropic → MiniMax (`failover_chain` on the chat profile snapshot). `execution_meta.failover_occurred` is set when a later provider succeeds.
+- Monthly cap `ORBITA_CHAT_MONTHLY_BUDGET_EUR` still applies; Poe turns are priced from returned usage tokens with `ORBITA_CHAT_POE_*_USD_PER_MTOK` overrides (defaults match the Anthropic Sonnet card).
+- Poe server bots (`POST /v1/poe`) were removed — Poe deprecated that integration in favor of API keys.
 
 ## E-17 tier 1 — OAuth key identity, principals, scopes
 
@@ -56,7 +53,7 @@
 - Founder browser UI on the API, gated by the existing admin session cookie (same token as `/admin`). No token in the URL.
 - Conversations are `sessions` rows with profile id `orbita-chat` for the hub client. Delete ends the session (existing `deleteSession`).
 - Tool calls go through `executeHubTool` in `@orbita/mcp` (the MCP handlers call it too), plus registry `web_search`.
-- Chat primary provider is Anthropic (`ORBITA_CHAT_PROVIDER=minimax` swaps). Failover stays in `execution_meta`.
+- Chat primary provider is Anthropic (`ORBITA_CHAT_PROVIDER=minimax` or `poe` swaps). Poe uses the OpenAI-compatible Poe API; failovers stay in `execution_meta`.
 - Each turn stores `execution_meta.usage` (token and EUR estimates) and logs `chat turn usage`. Token totals sum every model call in the tool loop (`billed_input_tokens` / `billed_output_tokens`), preferring provider-reported usage. `ORBITA_CHAT_MONTHLY_BUDGET_EUR` (default 20) refuses a turn before the model call. Rates are a static card until E-21.
 - Monthly spend is `SUM(eur)` from append-only `usage_ledger` (`source = chat`), not from messages. Compression can delete messages without moving the cap. The table is the seed of the E-21 usage ledger.
 - `hub/start-here` is copied into the system prompt when the conversation is created. Default reply language is Traditional Chinese.

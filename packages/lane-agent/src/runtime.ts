@@ -254,7 +254,7 @@ async function callAnthropicWithTools(
   }
 }
 
-async function callMinimaxWithTools(
+async function callPoeWithTools(
   env: AgentEnv,
   model: string,
   chatMessages: LlmChatMessage[],
@@ -262,13 +262,33 @@ async function callMinimaxWithTools(
   toolCtx: ToolExecutionContext,
   extraTools?: readonly ToolDefinition[],
 ): Promise<ModelCallResult> {
-  if (!env.MINIMAX_API_KEY) {
-    throw new ProviderCallError("minimax", "provider_error", "MINIMAX_API_KEY not set");
+  if (!env.POE_API_KEY) {
+    throw new ProviderCallError("poe", "provider_error", "POE_API_KEY not set");
   }
   const client = new OpenAI({
-    apiKey: env.MINIMAX_API_KEY,
-    baseURL: env.MINIMAX_BASE_URL,
+    apiKey: env.POE_API_KEY,
+    baseURL: env.POE_BASE_URL,
   });
+  return callOpenAiCompatibleWithTools(
+    client,
+    "poe",
+    model,
+    chatMessages,
+    allowedTools,
+    toolCtx,
+    extraTools,
+  );
+}
+
+async function callOpenAiCompatibleWithTools(
+  client: OpenAI,
+  provider: string,
+  model: string,
+  chatMessages: LlmChatMessage[],
+  allowedTools: string[],
+  toolCtx: ToolExecutionContext,
+  extraTools?: readonly ToolDefinition[],
+): Promise<ModelCallResult> {
   const tools = getToolDefinitions(allowedTools, extraTools);
   const messages: OpenAI.ChatCompletionMessageParam[] = chatMessages.map((m) => ({
     role: m.role,
@@ -330,8 +350,34 @@ async function callMinimaxWithTools(
 
     return { text: "", tool_calls_made: toolCallsMade, usage };
   } catch (err) {
-    throw classifyError("minimax", err);
+    throw classifyError(provider, err);
   }
+}
+
+async function callMinimaxWithTools(
+  env: AgentEnv,
+  model: string,
+  chatMessages: LlmChatMessage[],
+  allowedTools: string[],
+  toolCtx: ToolExecutionContext,
+  extraTools?: readonly ToolDefinition[],
+): Promise<ModelCallResult> {
+  if (!env.MINIMAX_API_KEY) {
+    throw new ProviderCallError("minimax", "provider_error", "MINIMAX_API_KEY not set");
+  }
+  const client = new OpenAI({
+    apiKey: env.MINIMAX_API_KEY,
+    baseURL: env.MINIMAX_BASE_URL,
+  });
+  return callOpenAiCompatibleWithTools(
+    client,
+    "minimax",
+    model,
+    chatMessages,
+    allowedTools,
+    toolCtx,
+    extraTools,
+  );
 }
 
 async function callMinimaxPlain(
@@ -356,6 +402,12 @@ async function dispatchWithTools(
   toolCtx: ToolExecutionContext,
   extraTools?: readonly ToolDefinition[],
 ): Promise<ModelCallResult> {
+  if (provider === "poe") {
+    if (allowedTools.length > 0) {
+      return callPoeWithTools(env, model, chatMessages, allowedTools, toolCtx, extraTools);
+    }
+    return callPoeWithTools(env, model, chatMessages, [], toolCtx, extraTools);
+  }
   if (provider === "minimax") {
     if (allowedTools.length > 0) {
       return callMinimaxWithTools(
@@ -400,12 +452,6 @@ export function createAgentTurnRunner(
     const includeNl = true;
     const allowedTools = profile.allowed_tools ?? [];
 
-    const primary = profile.model;
-    const fallback = profile.fallback_model ?? {
-      provider: "anthropic" as const,
-      model: env.ANTHROPIC_MODEL,
-    };
-
     const toolCtx: ToolExecutionContext = {
       clientId: session.clientId,
       resolveCredential: async (name) => {
@@ -443,50 +489,53 @@ export function createAgentTurnRunner(
         : undefined,
     };
 
+    const providerChain = buildProviderChain(profile, env);
+
     let assistantText = "";
     let toolCallsMade = 0;
     const billed = emptyBilledTokens();
     let execution_meta: ExecutionMeta = {
-      model_used: primary.model,
-      provider: primary.provider,
+      model_used: providerChain[0]!.model,
+      provider: providerChain[0]!.provider,
       failover_occurred: false,
     };
 
-    try {
-      const result = await dispatchWithTools(
-        env,
-        primary.provider,
-        primary.model,
-        chatMessages,
-        allowedTools,
-        toolCtx,
-        deps.extraTools,
-      );
-      assistantText = result.text;
-      toolCallsMade = result.tool_calls_made;
-      addBilledTokens(billed, result.usage);
-    } catch (primaryErr) {
-      if (!(primaryErr instanceof ProviderCallError)) {
-        throw primaryErr;
+    let lastProviderError: ProviderCallError | undefined;
+    let succeeded = false;
+    for (let i = 0; i < providerChain.length; i += 1) {
+      const candidate = providerChain[i]!;
+      try {
+        const result = await dispatchWithTools(
+          env,
+          candidate.provider,
+          candidate.model,
+          chatMessages,
+          allowedTools,
+          toolCtx,
+          deps.extraTools,
+        );
+        assistantText = result.text;
+        toolCallsMade = result.tool_calls_made;
+        addBilledTokens(billed, result.usage);
+        execution_meta = {
+          model_used: candidate.model,
+          provider: candidate.provider,
+          failover_occurred: i > 0,
+          ...(i > 0 && lastProviderError
+            ? { primary_provider_error: lastProviderError.kind }
+            : {}),
+        };
+        succeeded = true;
+        break;
+      } catch (err) {
+        if (!(err instanceof ProviderCallError)) {
+          throw err;
+        }
+        lastProviderError = err;
       }
-      const result = await dispatchWithTools(
-        env,
-        fallback.provider,
-        fallback.model,
-        chatMessages,
-        allowedTools,
-        toolCtx,
-        deps.extraTools,
-      );
-      assistantText = result.text;
-      toolCallsMade = result.tool_calls_made;
-      addBilledTokens(billed, result.usage);
-      execution_meta = {
-        model_used: fallback.model,
-        provider: fallback.provider,
-        failover_occurred: true,
-        primary_provider_error: primaryErr.kind,
-      };
+    }
+    if (!succeeded) {
+      throw lastProviderError ?? new ProviderCallError("unknown", "provider_error", "No providers");
     }
 
     execution_meta = {
@@ -502,6 +551,33 @@ export function createAgentTurnRunner(
       execution_meta,
     };
   };
+}
+
+function modelRefKey(ref: AgentProfileSnapshot["model"]): string {
+  return `${ref.provider}:${ref.model}`;
+}
+
+function buildProviderChain(
+  profile: AgentProfileSnapshot,
+  env: AgentEnv,
+): AgentProfileSnapshot["model"][] {
+  const fallback = profile.fallback_model ?? {
+    provider: "anthropic" as const,
+    model: env.ANTHROPIC_MODEL,
+  };
+  const chain: AgentProfileSnapshot["model"][] = [profile.model];
+  const seen = new Set([modelRefKey(profile.model)]);
+  const push = (ref: AgentProfileSnapshot["model"]) => {
+    const key = modelRefKey(ref);
+    if (seen.has(key)) return;
+    seen.add(key);
+    chain.push(ref);
+  };
+  push(fallback);
+  for (const ref of profile.failover_chain ?? []) {
+    push(ref);
+  }
+  return chain;
 }
 
 function stripThinkingContent(text: string): string {

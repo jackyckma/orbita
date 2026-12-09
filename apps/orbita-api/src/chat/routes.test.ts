@@ -43,7 +43,11 @@ function deps(overrides: Partial<ChatDeps> = {}): ChatDeps {
     clientId: "personal-jacky",
     budgetEur: 20,
     now: () => new Date("2026-12-08T12:00:00.000Z"),
-    agentEnv: { ANTHROPIC_MODEL: "claude-sonnet-4-6", MINIMAX_MODEL: "MiniMax-M3" },
+    agentEnv: {
+      ANTHROPIC_MODEL: "claude-sonnet-4-6",
+      MINIMAX_MODEL: "MiniMax-M3",
+      ORBITA_CHAT_POE_MODEL: "Claude-Sonnet-5.5",
+    },
     providerPref: undefined,
     readStartHere: async () => null,
     listConversations: async () => [],

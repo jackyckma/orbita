@@ -27,7 +27,7 @@ One canonical store agents can read/write:
    - [ChatGPT](connectors-chatgpt.md)
 3. **Other chat apps** — [Gemini / ChatGPT / Grok](multi-ai-access.md)（同一個 `https://api.get-orbita.com/v1/mcp`）
 4. **任何地方的瀏覽器** — [Orbita Chat](multi-ai-access.md#orbita-chat--works-anywhere)（`https://api.get-orbita.com/chat`，手機用 admin 登入）
-5. **Poe（香港）** — [server bot](multi-ai-access.md#poe)（`POST /v1/poe`，預設關閉）
+5. **Poe（香港）** — [Orbita Chat + Poe API](multi-ai-access.md#poe)（`ORBITA_CHAT_PROVIDER=poe`）
 6. **Conventions** — [memory & note layout](memory-conventions.md)
 7. **Project map** — [registry](project-registry.md)（collector）與 [章程](project-charters.md)（目標、自主權、優先級）
 8. **Mid-line hub** — [portfolio hub vision](portfolio-hub.md) (reports + instruction dispatch; not near-term Autopilot)

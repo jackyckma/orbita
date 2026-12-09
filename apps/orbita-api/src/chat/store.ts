@@ -25,7 +25,7 @@ export function createPostgresChatDeps(input: {
   clientId: string;
   budgetEur: number;
   providerPref: string | undefined;
-  agentEnv: Pick<AgentEnv, "ANTHROPIC_MODEL" | "MINIMAX_MODEL">;
+  agentEnv: Pick<AgentEnv, "ANTHROPIC_MODEL" | "MINIMAX_MODEL" | "ORBITA_CHAT_POE_MODEL">;
   now: () => Date;
   sessionsDb: SessionsDb;
   memoryDb: MemoryDb;
