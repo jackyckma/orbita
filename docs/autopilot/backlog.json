@@ -1971,12 +1971,13 @@
         "T-0108"
       ],
       "flag": "ORBITA_AGENT_PRINCIPALS_ENABLED",
-      "status": "in_review",
+      "status": "needs_human",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-10-13: E-17 tier 1 pass 3/6 — identity + OAuth grant id.",
         "Maker 2026-12-09: lease on main; implementing T-0110.",
-        "Maker 2026-12-09: PR https://github.com/jackyckma/orbita/pull/107; acceptance + agent-verify green."
+        "Maker 2026-12-09: PR https://github.com/jackyckma/orbita/pull/107; acceptance + agent-verify green.",
+        "Checker 2026-12-09: REVIEW not merged — deny-list hit (risk-paths: apps/orbita-api/src/index.ts and lane-agent-principals/src non-test; auth/permission: OAuth grant identity plus ticket privileged allowlist). Escalated needs_human. PR #107 left open."
       ]
     },
     {
