@@ -73,7 +73,7 @@ When the charter defines **`exception_types`**, you may create **`task_class=exc
 
 ## MCP tools (when tickets enabled)
 
-**22 tools** (always registered): `orbita_start_here`, `orbita_whoami`, `memory_*`, `note_*`, `project_list`, `project_get`, `project_update`, `portfolio_brief`, `trigger_automation`, `github_*` (three read-only GitHub tools), `executor_list`, `executor_get`. `executor_update` is hub-only (Orbita Chat) and is not an MCP tool.
+**23 tools** (always registered): `orbita_start_here`, `orbita_whoami`, `memory_*`, `note_*`, `project_list`, `project_get`, `project_update`, `portfolio_brief`, `trigger_automation`, `github_*` (three read-only GitHub tools), `executor_list`, `executor_get`, `assist_complete`. `executor_update` is hub-only (Orbita Chat) and is not an MCP tool.
 
 **Additional `ticket_*` tools** (only when `ORBITA_TICKETS_ENABLED=1`): `ticket_create`, `ticket_list`, `ticket_get`, `ticket_approve`, `ticket_claim`, `ticket_extend`, `ticket_progress`, `ticket_complete`, `ticket_block`, `ticket_request_decision`, `ticket_comment`, `ticket_cancel`, `ticket_update_charter`, `ticket_review`, `ticket_resolve`, `ticket_propose`.
 
