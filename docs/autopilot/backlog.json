@@ -1971,10 +1971,11 @@
         "T-0108"
       ],
       "flag": "ORBITA_AGENT_PRINCIPALS_ENABLED",
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
-        "REPLAN 2026-10-13: E-17 tier 1 pass 3/6 — identity + OAuth grant id."
+        "REPLAN 2026-10-13: E-17 tier 1 pass 3/6 — identity + OAuth grant id.",
+        "Maker 2026-12-09: lease on main; implementing T-0110."
       ]
     },
     {
