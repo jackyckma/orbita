@@ -89,6 +89,8 @@ export async function collectPortfolioGitReports(
           sourceSha: fetched.sourceSha,
           files: fetched.files,
           commits: fetched.commits,
+          pullRequests: fetched.pullRequests,
+          prListingRisk: fetched.prListingRisk,
           previousAsk,
         })
       : normalizeRepoReport({

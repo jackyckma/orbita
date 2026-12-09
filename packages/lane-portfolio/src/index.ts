@@ -5,6 +5,7 @@ export type {
   AutopilotTask,
   FetchedAutopilotFiles,
   GithubCommit,
+  GithubOpenPullRequest,
   HubDeployReport,
   HubRepoReport,
   HubReportEdge,
@@ -45,6 +46,7 @@ export {
 
 export {
   fetchProjectAutopilotFromGithub,
+  PR_LISTING_FORBIDDEN_RISK,
   type GithubFetchResult,
   type GithubFetcherDeps,
 } from "./github.js";

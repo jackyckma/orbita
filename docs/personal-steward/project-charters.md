@@ -20,6 +20,8 @@ Claude、Gemini（MCP）、Orbita Chat 用同一套工具：
 
 `portfolio_brief`（compact 與 full）在每個有對上的專案上帶 `priority_tier`、`autonomy_level`、`temp_boost`、`effective_tier`、`charter_status`。對不上 slug 時，改以 github repo 唯一相符者接合（所以 registry 的 `ai-transformation` 會對上 `ai-transformation-io`）。
 
+Collector registry 另有 `jackyma-info`（`jackyckma/AutoOrbit`）和 `agent-mind-en`（`jackyckma/agent_system_book`），slug 與章程相同，所以 brief 直接對上。兩列都是 `enabled: true`，06:00 UTC 的 repo collector 會寫報告。它們沒有 Coolify application，deploy 線維持略過。
+
 ## 欄位
 
 | 欄位 | 值 |
