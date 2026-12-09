@@ -2,6 +2,7 @@ import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
+import { buildPortfolioBrief, compactPortfolioBrief } from "../brief.js";
 import { loadPortfolioRegistry } from "../registry.js";
 import { CHARTER_ALLOCATION } from "./allocation.js";
 import { charterForRegistryProject } from "./match.js";
@@ -47,6 +48,22 @@ describe("personal-jacky charter seed", () => {
     expect(bySlug.orbita?.notes).toContain(
       "agent infrastructure: agent email, agent password/credential manager, separate brand accounts",
     );
+    expect(bySlug.mynote).toMatchObject({
+      name: "MyNote",
+      kind: "product",
+      autonomy_level: "high",
+      priority_tier: 1,
+      status: "active",
+      repos: ["jackyckma/mynote"],
+      domains: ["mynote.prismstudio.cc"],
+      goal: "Markdown knowledge base and viewer for Orbita: saved articles, notes, visualisation.",
+    });
+    expect(bySlug.mynote?.constraints).toMatch(/credentials/);
+    expect(bySlug.mynote?.constraints).toMatch(/€50/);
+    expect(bySlug.mynote?.notes).toContain("Direction B");
+    expect(bySlug.mynote?.notes).toContain("articles and knowledge live in Orbita");
+    expect(bySlug.mynote?.notes).toContain("viewer and editor");
+    expect(bySlug.mynote?.notes).toContain("2ef63b07-c4f0-4a4c-8c60-3780b357d609");
     expect(bySlug["jackyma-info"]).toMatchObject({
       kind: "product",
       autonomy_level: "high",
@@ -182,6 +199,54 @@ describe("personal-jacky charter seed", () => {
     expect(kept.ok && kept.history[0]?.actor).toBe("claude");
   });
 
+  it("inserts a missing slug into a tenant that already has charters", async () => {
+    const store = createInMemoryCharterStore();
+    const prior = personalJackyCharterSeeds.filter((seed) => seed.slug !== "mynote");
+    const first = await seedProjectCharters(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      seeds: prior,
+      now: NOW,
+    });
+    expect(first.inserted).toEqual(prior.map((seed) => seed.slug));
+    expect(await store.get(PERSONAL_JACKY_CLIENT_ID, "mynote")).toBeNull();
+
+    const edited = await updateProjectCharter(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      slug: "orbita",
+      patch: { notes: "founder edited" },
+      updatedBy: "founder",
+      reason: "keep this note",
+      now: NOW,
+    });
+    expect(edited.ok && edited.changed).toBe(true);
+
+    const second = await seedProjectCharters(store, {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      seeds: personalJackyCharterSeeds,
+      now: LATER,
+    });
+    expect(second.inserted).toEqual(["mynote"]);
+    expect(second.left_edited).toEqual(["orbita"]);
+    expect(second.unchanged).toHaveLength(prior.length - 1);
+
+    const added = await getProjectCharter(store, PERSONAL_JACKY_CLIENT_ID, "mynote", LATER);
+    expect(added.ok && added.charter.updated_by).toBe("seed");
+    expect(added.ok && added.charter.priority_tier).toBe(1);
+    expect(added.ok && added.history).toHaveLength(1);
+    const kept = await getProjectCharter(store, PERSONAL_JACKY_CLIENT_ID, "orbita", LATER);
+    expect(kept.ok && kept.charter.notes).toBe("founder edited");
+    expect(kept.ok && kept.charter.updated_by).toBe("founder");
+
+    const listed = await listProjectCharters(store, PERSONAL_JACKY_CLIENT_ID, LATER);
+    expect(listed.projects.find((project) => project.slug === "mynote")).toMatchObject({
+      name: "MyNote",
+      priority_tier: 1,
+      autonomy_level: "high",
+      status: "active",
+      effective_tier: 1,
+    });
+  });
+
   it("records who and why, and ignores a no-op update", async () => {
     const store = createInMemoryCharterStore();
     await seedProjectCharters(store, {
@@ -298,5 +363,83 @@ describe("personal-jacky charter seed", () => {
       [asCharter("orbita"), { ...asCharter("vios"), repos: ["jackyckma/orbita"] }],
     );
     expect(ambiguous).toBeNull();
+  });
+
+  it("covers mynote in both registry copies and on the compact brief", () => {
+    const here = dirname(fileURLToPath(import.meta.url));
+    const docs = JSON.parse(
+      readFileSync(join(here, "../../../../docs/personal-steward/portfolio-registry.json"), "utf8"),
+    ) as { projects: Array<{ slug: string }> };
+    const bundled = JSON.parse(
+      readFileSync(join(here, "../../data/portfolio-registry.json"), "utf8"),
+    ) as { projects: Array<{ slug: string }> };
+    expect(bundled.projects).toEqual(docs.projects);
+
+    const registry = loadPortfolioRegistry();
+    const project = registry.projects.find((item) => item.slug === "mynote");
+    expect(project).toMatchObject({
+      display_name: "MyNote",
+      github: "jackyckma/mynote",
+      github_default_branch: "main",
+      enabled: true,
+      runtime_report_url: null,
+      zeabur_project_name: null,
+    });
+    expect(project?.coolify_applications ?? []).toEqual([]);
+    const charters = personalJackyCharterSeeds.map((seed) => asCharter(seed.slug));
+    expect(charterForRegistryProject(project!, charters)?.slug).toBe("mynote");
+
+    const period = {
+      since: "2026-12-08T06:00:00.000Z",
+      until: "2026-12-09T08:00:00.000Z",
+    };
+    const brief = compactPortfolioBrief(
+      buildPortfolioBrief({
+        registry,
+        notes: [
+          {
+            id: "mynote-morning",
+            updated_at: "2026-12-09T06:05:00.000Z",
+            frontmatter: {
+              type: "report",
+              project: "mynote",
+              edge: "repo",
+              source_sha: "abc1234def",
+            },
+            body: "",
+            parsed_report: {
+              status: "ok",
+              source_sha: "abc1234def",
+              sections: [
+                { id: "shipped", title: "Shipped", body: "- abc1234 viewer" },
+                { id: "needs_founder", title: "Needs", body: "none" },
+                { id: "risks", title: "Risks", body: "none" },
+                { id: "ask", title: "Ask", body: "none" },
+              ],
+            },
+          },
+        ],
+        period,
+        referenceTime: "2026-12-09T08:00:00.000Z",
+        charters,
+      }),
+    );
+    const mynote = brief.projects.find((item) => item.slug === "mynote");
+    expect(mynote).toMatchObject({
+      slug: "mynote",
+      priority_tier: 1,
+      autonomy_level: "high",
+      charter_status: "active",
+      effective_tier: 1,
+    });
+    expect(mynote?.edges).toEqual([
+      expect.objectContaining({
+        edge: "repo",
+        status: "ok",
+        source_sha: "abc1234",
+      }),
+    ]);
+    expect(mynote?.edges[0]?.sections.shipped).toContain("viewer");
+    expect(mynote?.staleness).toEqual([]);
   });
 });

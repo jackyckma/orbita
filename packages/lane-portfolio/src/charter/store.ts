@@ -133,6 +133,11 @@ function diffPatch(before: ProjectCharter, patch: CharterPatch): CharterEvent["c
   return changes;
 }
 
+/**
+ * Inserts charter slugs this client does not have yet.
+ * A tenant that already has rows still receives new slugs.
+ * An existing row is left as stored, including founder or AI edits.
+ */
 export async function seedProjectCharters(
   store: ProjectCharterStore,
   input: { clientId: string; seeds: CharterSeed[]; now?: Date },

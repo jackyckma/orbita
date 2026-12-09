@@ -81,3 +81,11 @@ A project with no uuid is **skipped** (`not_configured`). It does not get `statu
 ### Scheduling
 
 Harness template `portfolio-zeabur-collect@v1` with `application.collector=portfolio_zeabur`. Setup: `./scripts/portfolio-zeabur-collect-setup-harness.sh`. Read-only.
+
+### Registry row (2026-12-09) — mynote
+
+| slug | github | charter join |
+|------|--------|----------------|
+| `mynote` | `jackyckma/mynote` | same slug, tier 1 |
+
+`enabled` is true, so the 06:00 UTC repo collector writes a report. No Coolify application uuid is recorded, so the deploy line stays skipped (`not_configured`). This row is appended after the older projects so it does not sit in the same array slot as the open registry edit for `jackyma-info` and `agent-mind-en`.
