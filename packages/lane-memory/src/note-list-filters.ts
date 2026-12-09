@@ -1,11 +1,25 @@
 /**
- * Pure helpers for GET /notes structured list filters (project, type, since, until).
- * Semantics match the hub list contract — keep in sync with listNotes().
+ * Pure helpers for GET /notes and note_list structured list filters.
+ * Semantics match listNotes() — keep in sync.
  */
+
+export const NOTE_LIST_FRONTMATTER_FILTER_KEYS = [
+  "type",
+  "kind",
+  "project",
+  "read_status",
+  "status",
+] as const;
+
+export type NoteListFrontmatterFilterKey =
+  (typeof NOTE_LIST_FRONTMATTER_FILTER_KEYS)[number];
 
 export type NoteListFilters = {
   project?: string;
   type?: string;
+  kind?: string;
+  read_status?: string;
+  status?: string;
   /** Inclusive lower bound on updated_at */
   since?: Date;
   /** Exclusive upper bound on updated_at */
@@ -40,21 +54,41 @@ function parseIsoDate(raw: string | undefined): Date | undefined {
  * Parse known query params. Omitted / empty / invalid values mean no constraint.
  * Callers should ignore unknown query keys (not pass them here).
  */
+function trimFilterValue(raw: string | undefined): string | undefined {
+  const trimmed = raw?.trim();
+  return trimmed && trimmed.length > 0 ? trimmed : undefined;
+}
+
 export function parseNoteListFilters(query: {
   project?: string;
   type?: string;
+  kind?: string;
+  read_status?: string;
+  status?: string;
   since?: string;
   until?: string;
+  /** MCP / note_list alias for since */
+  updated_since?: string;
 }): NoteListFilters {
   const filters: NoteListFilters = {};
 
-  const project = query.project?.trim();
+  const project = trimFilterValue(query.project);
   if (project) filters.project = project;
 
-  const type = query.type?.trim();
+  const type = trimFilterValue(query.type);
   if (type) filters.type = type;
 
-  const since = parseIsoDate(query.since);
+  const kind = trimFilterValue(query.kind);
+  if (kind) filters.kind = kind;
+
+  const readStatus = trimFilterValue(query.read_status);
+  if (readStatus) filters.read_status = readStatus;
+
+  const status = trimFilterValue(query.status);
+  if (status) filters.status = status;
+
+  const sinceRaw = query.since ?? query.updated_since;
+  const since = parseIsoDate(sinceRaw);
   if (since) filters.since = since;
 
   const until = parseIsoDate(query.until);
@@ -63,23 +97,31 @@ export function parseNoteListFilters(query: {
   return filters;
 }
 
+/** Frontmatter equality filters to apply in SQL (allow-list keys only). */
+export function noteListFrontmatterEqualities(
+  filters: NoteListFilters,
+): Partial<Record<NoteListFrontmatterFilterKey, string>> {
+  const out: Partial<Record<NoteListFrontmatterFilterKey, string>> = {};
+  for (const key of NOTE_LIST_FRONTMATTER_FILTER_KEYS) {
+    const value = filters[key];
+    if (value) out[key] = value;
+  }
+  return out;
+}
+
+export function noteListHasFrontmatterFilters(filters: NoteListFilters): boolean {
+  return Object.keys(noteListFrontmatterEqualities(filters)).length > 0;
+}
+
 export function noteMatchesListFilters(
   note: NoteListFilterable,
   filters: NoteListFilters,
 ): boolean {
-  if (filters.project) {
-    const project = frontmatterString(note.frontmatter, "project");
-    if (
-      project == null ||
-      project.toLowerCase() !== filters.project.toLowerCase()
-    ) {
-      return false;
-    }
-  }
-
-  if (filters.type) {
-    const type = frontmatterString(note.frontmatter, "type");
-    if (type == null || type.toLowerCase() !== filters.type.toLowerCase()) {
+  for (const key of NOTE_LIST_FRONTMATTER_FILTER_KEYS) {
+    const expected = filters[key];
+    if (!expected) continue;
+    const actual = frontmatterString(note.frontmatter, key);
+    if (actual == null || actual.toLowerCase() !== expected.toLowerCase()) {
       return false;
     }
   }

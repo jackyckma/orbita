@@ -10,11 +10,13 @@ import {
   getNoteById,
   getNoteNeighbors,
   listNoteLinksFrom,
-  listNotes,
+  listNotesPage,
   parseNoteListFilters,
   searchNotesDetailed,
   upsertNote,
 } from "../notes-service.js";
+import { decodeNoteListCursor } from "../note-list-cursor.js";
+import { noteListHasFrontmatterFilters } from "../note-list-filters.js";
 
 const NoteSchema = z.object({
   id: z.string().uuid(),
@@ -88,8 +90,18 @@ export function createNoteRoutes(
       query: z.object({
         project: z.string().optional(),
         type: z.string().optional(),
+        kind: z.string().optional(),
+        read_status: z.string().optional(),
+        status: z.string().optional(),
         since: z.string().optional(),
         until: z.string().optional(),
+        updated_since: z.string().optional(),
+        limit: z.coerce.number().int().min(1).max(200).optional(),
+        cursor: z.string().optional(),
+        include_frontmatter: z
+          .enum(["true", "false"])
+          .optional()
+          .transform((v) => v === "true"),
       }),
     },
     responses: {
@@ -103,9 +115,11 @@ export function createNoteRoutes(
                   id: z.string().uuid(),
                   title: z.string().nullable(),
                   updated_at: z.string(),
+                  frontmatter: z.record(z.unknown()).optional(),
                   untrusted_author: z.literal(true).optional(),
                 }),
               ),
+              next_cursor: z.string().optional(),
             }),
           },
         },
@@ -117,14 +131,36 @@ export function createNoteRoutes(
     const auth = getAuth(c);
     const query = c.req.valid("query");
     const filters = parseNoteListFilters(query);
-    const items = await listNotes(
+    if (query.cursor && !decodeNoteListCursor(query.cursor)) {
+      throw badRequest("Invalid cursor");
+    }
+    const page = await listNotesPage(
       db,
       auth.clientId,
-      50,
-      filters,
+      {
+        limit: query.limit,
+        cursor: query.cursor,
+        filters,
+        includeFrontmatter: query.include_frontmatter ?? false,
+      },
       await externalKeys(auth.clientId),
     );
-    return c.json({ notes: items }, 200);
+    const legacyShape =
+      query.limit === undefined &&
+      !query.cursor &&
+      query.include_frontmatter !== true &&
+      !filters.since &&
+      !filters.until &&
+      !noteListHasFrontmatterFilters(filters);
+    if (legacyShape) {
+      return c.json({ notes: page.notes }, 200);
+    }
+    return c.json(
+      page.next_cursor
+        ? { notes: page.notes, next_cursor: page.next_cursor }
+        : { notes: page.notes },
+      200,
+    );
   });
 
   const searchRoute = createRoute({
