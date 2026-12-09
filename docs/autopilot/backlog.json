@@ -1971,11 +1971,12 @@
         "T-0108"
       ],
       "flag": "ORBITA_AGENT_PRINCIPALS_ENABLED",
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-10-13: E-17 tier 1 pass 3/6 — identity + OAuth grant id.",
-        "Maker 2026-12-09: lease on main; implementing T-0110."
+        "Maker 2026-12-09: lease on main; implementing T-0110.",
+        "Maker 2026-12-09: PR https://github.com/jackyckma/orbita/pull/107; acceptance + agent-verify green."
       ]
     },
     {
