@@ -1,6 +1,7 @@
 export { loadAgentEnv, AgentEnvSchema } from "./config.js";
 export type { AgentEnv } from "./config.js";
 export {
+  callPlainModel,
   createAgentTurnRunner,
   createCapabilitiesResponse,
   ProviderCallError,

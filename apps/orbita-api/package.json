@@ -16,6 +16,7 @@
     "@orbita/admin": "workspace:*",
     "@orbita/agent-principals": "workspace:*",
     "@orbita/agent": "workspace:*",
+    "@orbita/assist": "workspace:*",
     "@orbita/auth": "workspace:*",
     "@orbita/credentials": "workspace:*",
     "@orbita/harness": "workspace:*",
