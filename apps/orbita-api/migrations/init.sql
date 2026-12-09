@@ -314,12 +314,3 @@ CREATE TABLE IF NOT EXISTS "executor_capability_revisions" (
 
 CREATE INDEX IF NOT EXISTS "executor_capability_revisions_lookup_idx"
   ON "executor_capability_revisions" ("client_id", "executor_id", "created_at" DESC);
-
--- Poe server bot: one Poe conversation id → one Orbita Chat session.
-CREATE TABLE IF NOT EXISTS "poe_chat_links" (
-  "poe_conversation_id" text PRIMARY KEY NOT NULL,
-  "session_id" uuid NOT NULL,
-  "user_id" text NOT NULL,
-  "last_user_message_id" text,
-  "created_at" timestamp with time zone DEFAULT now() NOT NULL
-);

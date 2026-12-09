@@ -1,24 +1,16 @@
-import { OrbitaError } from "@orbita/platform";
-import type { MessageRow } from "@orbita/sessions";
 import { Hono } from "hono";
 import { streamSSE } from "hono/streaming";
 import { z } from "zod";
-import {
-  chatBudgetExceeded,
-  conservativeTurnCostEur,
-  estimatePromptTokens,
-  monthStartUtc,
-} from "../chat/budget.js";
-import { messageView } from "../chat/messages.js";
-import { buildChatProfileSnapshot } from "../chat/profile.js";
-import type { ChatDeps } from "../chat/routes.js";
-import { bearerMatches, poeAccessKey } from "./auth.js";
-import type { PoeLink, PoeLinkStore } from "./store.js";
+import { bearerMatches, poeAccessKey, poeModelBot } from "./auth.js";
+import { expandPoeToolMetadata, runPoeToolLoop } from "./loop.js";
+import { POE_MODEL_CALL_BUDGET, type PoeModelClient, type PoeProtocolMessage } from "./model.js";
+import { buildPoeSystemPrompt } from "./prompt.js";
+import type { PoeToolCatalog } from "./tools.js";
 
 const USER_TEXT_MAX = 16_000;
 
 export const POE_INTRODUCTION_MESSAGE =
-  "我是 Orbita。在這裡說話會走同一套 Orbita Chat：記憶、筆記、專案章程和 portfolio。預設用繁體中文。";
+  "我是 Orbita。在 Poe 裡跟我說話會用 Poe 上的模型，記憶、筆記和專案仍放在 Orbita。預設用繁體中文。";
 
 const ACCEPTED_CONTENT_TYPES = new Set(["text/plain", "text/markdown"]);
 
@@ -32,6 +24,8 @@ const envelope = z
             role: z.string(),
             content: z.string().optional(),
             content_type: z.string().optional(),
+            message_type: z.string().optional(),
+            metadata: z.string().nullable().optional(),
           })
           .passthrough(),
       )
@@ -54,13 +48,17 @@ export type PoeDeps = {
   accessKey: string | undefined;
   /** Empty set refuses every user. */
   allowedUserIds: Set<string>;
-  chat: ChatDeps;
-  links: PoeLinkStore;
+  /** Poe bot handle. Blank uses Claude-Sonnet-5.5. */
+  modelBot: string;
+  clientId: string;
+  readStartHere: (clientId: string) => Promise<string | null>;
+  tools: PoeToolCatalog;
+  callModel: PoeModelClient;
   logger: PoeLog;
 };
 
 type QueryOutcome =
-  | { event: "text"; data: { text: string } }
+  | { event: "text"; data: { text: string }; metadata?: string }
   | {
       event: "error";
       data: { allow_retry: boolean; text: string; error_type?: string };
@@ -77,48 +75,10 @@ function identifier(value: string | undefined): string | null {
   return trimmed;
 }
 
-function isMissingConversation(err: unknown): boolean {
-  return err instanceof OrbitaError && err.code === "not_found";
-}
-
 function safeErrorMessage(err: unknown, secret: string | null): string {
   const message = err instanceof Error ? err.message : "error";
   const redacted = secret ? message.replaceAll(secret, "[redacted]") : message;
   return redacted.slice(0, 200);
-}
-
-async function chatSnapshot(deps: PoeDeps) {
-  const memory = await deps.chat.readStartHere(deps.chat.clientId);
-  return buildChatProfileSnapshot({
-    startHereMemory: memory,
-    env: deps.chat.agentEnv,
-    providerPref: deps.chat.providerPref,
-    now: deps.chat.now(),
-  });
-}
-
-async function createChatSession(deps: PoeDeps): Promise<string> {
-  const created = await deps.chat.createConversation(deps.chat.clientId, await chatSnapshot(deps));
-  return created.id;
-}
-
-async function promptForTurn(
-  deps: PoeDeps,
-  loaded: { session: { profileSnapshot: { system_prompt: string } }; messages: MessageRow[] } | null,
-): Promise<{
-  systemPrompt: string;
-  snapshot: Awaited<ReturnType<typeof chatSnapshot>> | null;
-  messages: MessageRow[];
-}> {
-  if (loaded) {
-    return {
-      systemPrompt: loaded.session.profileSnapshot.system_prompt,
-      snapshot: null,
-      messages: loaded.messages,
-    };
-  }
-  const snapshot = await chatSnapshot(deps);
-  return { systemPrompt: snapshot.system_prompt, snapshot, messages: [] };
 }
 
 function latestUserText(
@@ -148,7 +108,7 @@ function latestUserText(
           event: "error",
           data: {
             allow_retry: false,
-            text: "這則訊息太長了，沒有送給 Orbita。",
+            text: "這則訊息太長了，沒有送給模型。",
             error_type: "user_message_too_long",
           },
         },
@@ -168,42 +128,26 @@ function latestUserText(
   };
 }
 
-async function loadSession(deps: PoeDeps, link: PoeLink) {
-  try {
-    return await deps.chat.getConversation(deps.chat.clientId, link.sessionId);
-  } catch (err) {
-    if (!isMissingConversation(err)) throw err;
-    const sessionId = await createChatSession(deps);
-    await deps.links.replaceSession(link.poeConversationId, sessionId);
-    link.sessionId = sessionId;
-    link.lastUserMessageId = null;
-    return deps.chat.getConversation(deps.chat.clientId, sessionId);
-  }
+function protocolMessages(
+  query: z.infer<typeof envelope>["query"],
+): PoeProtocolMessage[] {
+  return (query ?? []).map((message) => ({
+    role: message.role,
+    content: message.content,
+    content_type: message.content_type,
+    message_type: message.message_type,
+    metadata: message.metadata,
+  }));
 }
 
-function assistantText(messages: Awaited<ReturnType<ChatDeps["getConversation"]>>["messages"]): string | null {
-  for (let i = messages.length - 1; i >= 0; i -= 1) {
-    const row = messages[i];
-    if (!row) continue;
-    const view = messageView(row);
-    if (view?.role === "assistant" && view.text.trim()) return view.text;
-  }
-  return null;
-}
-
-async function answerQuery(
-  deps: PoeDeps,
-  body: z.infer<typeof envelope>,
-): Promise<QueryOutcome> {
+async function answerQuery(deps: PoeDeps, body: z.infer<typeof envelope>): Promise<QueryOutcome> {
   const userId = identifier(body.user_id ?? body.user);
   if (!userId || !deps.allowedUserIds.has(userId)) {
     if (userId) deps.logger.info({ poe_user_id: userId }, "poe user refused");
     return {
       event: "text",
       data: {
-        text: userId
-          ? refusalText(userId)
-          : "這次請求沒有 Poe user id，沒有執行。",
+        text: userId ? refusalText(userId) : "這次請求沒有 Poe user id，沒有執行。",
       },
     };
   }
@@ -219,7 +163,6 @@ async function answerQuery(
       },
     };
   }
-
   const latest = latestUserText(body.query ?? []);
   if ("error" in latest) return latest.error;
   if ("unsupported" in latest) {
@@ -233,84 +176,45 @@ async function answerQuery(
     };
   }
 
+  const key = poeAccessKey(deps.accessKey);
+  if (!key) {
+    return {
+      event: "error",
+      data: { allow_retry: false, text: "Orbita 這次沒有完成回覆。請稍後再試一次。" },
+    };
+  }
+
   deps.logger.info(
-    { poe_user_id: userId, poe_conversation_id: conversationId },
+    { poe_user_id: userId, poe_conversation_id: conversationId, model_bot: poeModelBot(deps.modelBot) },
     "poe query",
   );
-
-  let link = await deps.links.get(conversationId);
-  if (link && link.userId !== userId) {
-    deps.logger.info({ poe_user_id: userId }, "poe user refused");
-    return { event: "text", data: { text: refusalText(userId) } };
-  }
-
-  const loaded = link ? await loadSession(deps, link) : null;
-  if (link?.lastUserMessageId === messageId) {
-    const previous = loaded ? assistantText(loaded.messages) : null;
-    if (previous) return { event: "text", data: { text: previous } };
-    return {
-      event: "error",
-      data: {
-        allow_retry: false,
-        text: "這則訊息已經處理過。",
-      },
-    };
-  }
-
-  const prepared = await promptForTurn(deps, loaded);
-  const inputTokens = estimatePromptTokens(
-    prepared.systemPrompt,
-    prepared.messages,
-    latest.text,
-  );
-  const spentEur = await deps.chat.monthSpendEur(
-    deps.chat.clientId,
-    monthStartUtc(deps.chat.now()),
-  );
-  const turnEur = conservativeTurnCostEur(inputTokens);
-  if (chatBudgetExceeded(spentEur, turnEur, deps.chat.budgetEur)) {
-    return {
-      event: "error",
-      data: {
-        allow_retry: false,
-        text: "這個月的 Orbita Chat 預算已經用完，這次沒有送給模型。",
-      },
-    };
-  }
-
-  if (!link) {
-    const snapshot = prepared.snapshot ?? (await chatSnapshot(deps));
-    const created = await deps.chat.createConversation(deps.chat.clientId, snapshot);
-    link = await deps.links.insertIfAbsent({
-      poeConversationId: conversationId,
-      sessionId: created.id,
-      userId,
-      lastUserMessageId: null,
-    });
-    if (link.userId !== userId) {
-      deps.logger.info({ poe_user_id: userId }, "poe user refused");
-      return { event: "text", data: { text: refusalText(userId) } };
-    }
-  }
-
-  // defer: overlapping retries can both pass the message-id check and post twice.
-  // upgrade: claim last_user_message_id before postMessage if duplicate turns show up.
-  const posted = await deps.chat.postMessage(link.sessionId, deps.chat.clientId, latest.text);
-  try {
-    await deps.links.rememberUserMessage(conversationId, messageId);
-  } catch (err) {
-    deps.logger.error(
-      { message: safeErrorMessage(err, poeAccessKey(deps.accessKey)) },
-      "poe link update failed",
-    );
-  }
-  const view = messageView(posted.assistant_message);
-  const text = view?.text.trim() ? view.text : "（沒有文字回覆）";
-  return { event: "text", data: { text } };
+  const memory = await deps.readStartHere(deps.clientId);
+  const query: PoeProtocolMessage[] = [
+    { role: "system", content: buildPoeSystemPrompt(memory), content_type: "text/markdown" },
+    ...expandPoeToolMetadata(protocolMessages(body.query)),
+  ];
+  const result = await runPoeToolLoop({
+    callModel: deps.callModel,
+    bot: poeModelBot(deps.modelBot),
+    accessKey: key,
+    query,
+    tools: deps.tools,
+    userId,
+    conversationId,
+    messageId,
+  });
+  const text = result.text.trim() ? result.text : "（沒有文字回覆）";
+  return {
+    event: "text",
+    data: { text },
+    metadata:
+      result.toolMessages.length > 0 ? JSON.stringify(result.toolMessages) : undefined,
+  };
 }
 
 export function createPoeRoutes(deps: PoeDeps): Hono {
   const app = new Hono();
+  const bot = poeModelBot(deps.modelBot);
 
   app.post("/", async (c) => {
     const key = poeAccessKey(deps.accessKey);
@@ -335,6 +239,7 @@ export function createPoeRoutes(deps: PoeDeps): Hono {
       return c.json({
         introduction_message: POE_INTRODUCTION_MESSAGE,
         allow_attachments: false,
+        server_bot_dependencies: { [bot]: POE_MODEL_CALL_BUDGET },
       });
     }
     if (
@@ -356,11 +261,11 @@ export function createPoeRoutes(deps: PoeDeps): Hono {
       try {
         const outcome = await answerQuery(deps, parsed.data);
         await write(outcome.event, outcome.data);
+        if (outcome.event === "text" && outcome.metadata) {
+          await write("data", { metadata: outcome.metadata });
+        }
       } catch (err) {
-        deps.logger.error(
-          { message: safeErrorMessage(err, key) },
-          "poe query failed",
-        );
+        deps.logger.error({ message: safeErrorMessage(err, key) }, "poe query failed");
         await write("error", {
           allow_retry: true,
           text: "Orbita 這次沒有完成回覆。請稍後再試一次。",

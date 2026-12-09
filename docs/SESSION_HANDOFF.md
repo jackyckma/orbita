@@ -4,7 +4,7 @@
 
 ## Latest change (2026-12-09)
 
-Poe server bot: `POST /v1/poe` is a thin front-end to Orbita Chat (same turn, tools, system prompt, monthly EUR cap). Flag `ORBITA_POE_BOT_ENABLED` defaults off (404, and the path does not enter caller auth). Access key and user allow-list fail closed. Founder runbook: `docs/personal-steward/multi-ai-access.md` section Poe. Not deployed. Do not put `ORBITA_POE_ACCESS_KEY` in chat or git. Enabling the flag and setting the key on Coolify needs founder review.
+Poe server bot: `POST /v1/poe` calls a Poe-hosted model (default `Claude-Sonnet-5.5`, `ORBITA_POE_MODEL_BOT`) and runs the hub tool set in-process. It does not spend Orbita Anthropic/MiniMax keys or the chat EUR cap. At most 8 tool rounds, then a final text call. Flag `ORBITA_POE_BOT_ENABLED` defaults off. Founder runbook: `docs/personal-steward/multi-ai-access.md` section Poe. Not deployed. Do not put `ORBITA_POE_ACCESS_KEY` in chat or git. Enabling the flag and setting the key on Coolify needs founder review. First live message should be checked against Poe point usage.
 
 ## Previous change (2026-12-08)
 

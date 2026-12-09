@@ -1,8 +1,15 @@
 import { createHash, timingSafeEqual } from "node:crypto";
+import { DEFAULT_POE_MODEL_BOT } from "./model.js";
 
 /** Exact `1`, same as the other Orbita feature flags. */
 export function isPoeBotEnabled(env: { ORBITA_POE_BOT_ENABLED?: string }): boolean {
   return env.ORBITA_POE_BOT_ENABLED === "1";
+}
+
+/** Blank uses the official Poe handle Claude-Sonnet-5.5. */
+export function poeModelBot(raw: string | undefined): string {
+  const name = raw?.trim() ?? "";
+  return name.length > 0 ? name : DEFAULT_POE_MODEL_BOT;
 }
 
 /** Blank or missing means there is no key. Callers must fail closed. */
