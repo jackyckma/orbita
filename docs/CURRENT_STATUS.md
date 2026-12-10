@@ -45,16 +45,16 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 
 ## E-17 — Agent principals
 
-Lane: [`packages/lane-agent-principals`](../packages/lane-agent-principals/INTERFACE.md). Per-agent identity, scope vocabulary, and append-only audit (default **off** in production).
+Lane: [`packages/lane-agent-principals`](../packages/lane-agent-principals/INTERFACE.md). Per-agent identity, scope vocabulary, and append-only audit. The code default stays off; production has principals **on** and scopes in **shadow** since 2026-12-08 ([D-006](autopilot/decisions.json) still open).
 
 | Piece | Status |
 |-------|--------|
-| `ORBITA_AGENT_PRINCIPALS_ENABLED` | **off** on prod (opt-in at API boot) |
-| `ORBITA_AGENT_SCOPES_MODE` | **off** (`off` \| `shadow` \| `enforce`; founder-only flip — [D-006](autopilot/decisions.json)) |
+| `ORBITA_AGENT_PRINCIPALS_ENABLED` | **on** on prod since 2026-12-08 ([D-006](autopilot/decisions.json) still open; option A in progress) |
+| `ORBITA_AGENT_SCOPES_MODE` | **shadow** since 2026-12-08 (`off` \| `shadow` \| `enforce`; review would-deny audit ~2026-12-15, then founder decides enforce — [D-006](autopilot/decisions.json)) |
 | T-0107 contracts + INTERFACE | ✅ |
 | T-0109 API key suspension | ✅ |
 | T-0114 monorepo build graph | ✅ |
-| T-0108 optional DDL + repository | ✅ code; prod flag stays **off** |
+| T-0108 optional DDL + repository | ✅ code; prod flag **on** since 2026-12-08 |
 | OAuth grant stores consent API key id | ✅ `api_key_id` column; old tokens stay `"oauth"` |
 | `POST/GET/PATCH /v1/admin/agent-principals` | ✅ mounted only when the principals flag is `1`; `GET /v1/admin/agent-audit` reads shadow rows |
 | MCP `ORBITA_AGENT_SCOPES_MODE` | ✅ `off` (default) / `shadow` (allow + `would-deny`) / `enforce` (`scope_denied`). Unbound keys are not restricted |
