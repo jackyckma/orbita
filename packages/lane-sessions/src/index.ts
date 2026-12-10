@@ -22,8 +22,10 @@ export {
   postMessage,
 } from "./services/sessions.js";
 export {
+  ASSIST_USAGE_PREFIX,
   CHAT_USAGE_SOURCE,
   recordUsage,
+  sumAssistUsageEur,
   sumUsageEur,
   usageLedgerValues,
   usageMonthKey,

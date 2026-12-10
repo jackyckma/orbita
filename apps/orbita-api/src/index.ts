@@ -59,10 +59,13 @@ import {
   resolveHubClientId,
 } from "@orbita/platform";
 import { createSchedulerRoutes, createSchedulerDb, runScheduledAgentMessage, startSchedulerTick } from "@orbita/scheduler";
+import { loadAssistEnv } from "@orbita/assist";
 import {
   createSessionRoutes,
   createSessionsDb,
   getSessionForClient,
+  recordUsage,
+  sumAssistUsageEur,
   type AgentTurnRunner,
 } from "@orbita/sessions";
 import {
@@ -128,6 +131,7 @@ const E2E_MOCK = process.env.ORBITA_E2E_MOCK === "1";
 const VERSION = "0.0.1-w36";
 const env = loadPlatformEnv();
 const agentEnv = loadAgentEnv();
+const assistEnv = loadAssistEnv(process.env);
 const memoryEnv = loadMemoryEnv();
 const logger = createLogger(env.NODE_ENV);
 
@@ -387,6 +391,13 @@ app.all("/v1/mcp", mcpAuthMiddleware, requireMcpScope("sessions:use"), async (c)
     : undefined;
   const handler = createOrbitaMcpHandler({
     clientId: auth.clientId,
+    assist: {
+      clientId: auth.clientId,
+      assistEnv,
+      agentEnv,
+      monthSpendEur: (clientId, month) => sumAssistUsageEur(sessionsDb, clientId, month),
+      recordUsage: (input) => recordUsage(sessionsDb, input),
+    },
     keyPrefix: auth.apiKey.keyPrefix,
     keyLabel:
       auth.apiKey.label?.trim() && auth.apiKey.label.trim().length > 0

@@ -1,6 +1,57 @@
 {
   "tools": [
     {
+      "name": "assist_complete",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "task": {
+            "type": "string",
+            "enum": [
+              "format",
+              "tags",
+              "links",
+              "title"
+            ]
+          },
+          "text": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 20000
+          },
+          "context": {
+            "type": "object",
+            "properties": {
+              "note_titles": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 80
+              },
+              "tags": {
+                "type": "array",
+                "items": {
+                  "type": "string"
+                },
+                "maxItems": 120
+              }
+            }
+          },
+          "caller": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 64,
+            "description": "Label for usage ledger source, e.g. \"mynote\""
+          }
+        },
+        "required": [
+          "task",
+          "text"
+        ]
+      }
+    },
+    {
       "name": "executor_get",
       "inputSchema": {
         "type": "object",

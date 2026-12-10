@@ -347,6 +347,22 @@ async function callMinimaxPlain(
   });
 }
 
+/** Single model call with no tools (assist, summarizer-style). */
+export async function callPlainModel(
+  env: AgentEnv,
+  provider: AgentProfileSnapshot["model"]["provider"],
+  model: string,
+  chatMessages: LlmChatMessage[],
+): Promise<ModelCallResult> {
+  if (provider === "minimax") {
+    return callMinimaxPlain(env, model, chatMessages);
+  }
+  if (provider === "anthropic") {
+    return callAnthropicPlain(env, model, chatMessages);
+  }
+  throw new ProviderCallError(provider, "provider_error", `Unsupported plain provider: ${provider}`);
+}
+
 async function dispatchWithTools(
   env: AgentEnv,
   provider: AgentProfileSnapshot["model"]["provider"],

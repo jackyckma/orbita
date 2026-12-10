@@ -43,6 +43,7 @@ export const MCP_TOOL_SCOPES: Record<string, ScopeRule> = {
   github_get_file: { kind: "scope", scope: "github:read" },
   github_list_commits: { kind: "scope", scope: "github:read" },
   github_list_pull_requests: { kind: "scope", scope: "github:read" },
+  assist_complete: { kind: "scope", scope: "sessions:use" },
   ticket_list: { kind: "scope", scope: "tickets:read" },
   ticket_get: { kind: "scope", scope: "tickets:read" },
   ticket_claim: { kind: "scope", scope: "tickets:claim" },

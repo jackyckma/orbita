@@ -13,6 +13,8 @@ import {
   type HubToolDeps,
 } from "./hub-tools.js";
 import { strictToolInputSchema } from "./strict-tool-schema.js";
+import type { AssistCompleteDeps } from "@orbita/assist";
+import { executeAssistComplete } from "./assist-mcp.js";
 import { registerTicketMcpTools, type TicketMcpDeps } from "./tickets-mcp.js";
 import { buildTicketsWhoamiExtension } from "./whoami-tickets.js";
 import type { TicketActorConfig, TicketRepository } from "@orbita/tickets";
@@ -56,6 +58,8 @@ export type OrbitaMcpDeps = {
   externalAgentKeyIds?: ReadonlySet<string>;
   /** Record the caller key on note writes. Off unless principals are enabled. */
   recordNoteAuthor?: boolean;
+  /** Budgeted LLM suggestions for MyNote (assist_complete). */
+  assist?: AssistCompleteDeps;
 };
 
 function textResult(payload: unknown) {
@@ -448,6 +452,35 @@ function registerOrbitaTools(
       }),
     },
     async (args) => hub("executor_get", args),
+  );
+
+  server.registerTool(
+    "assist_complete",
+    {
+      title: "Assist complete (suggestions only)",
+      description:
+        "MyNote-style AI suggestions via Orbita (format markdown, tags, link titles, or title options). Never writes notes — returns structured JSON only. Respects ORBITA_ASSIST_MONTHLY_BUDGET_EUR.",
+      inputSchema: z.object({
+        task: z.enum(["format", "tags", "links", "title"]),
+        text: z.string().min(1).max(20_000),
+        context: z
+          .object({
+            note_titles: z.array(z.string()).max(80).optional(),
+            tags: z.array(z.string()).max(120).optional(),
+          })
+          .optional(),
+        caller: z
+          .string()
+          .min(1)
+          .max(64)
+          .optional()
+          .describe('Label for usage ledger source, e.g. "mynote"'),
+      }),
+    },
+    async (args) => {
+      const result = await executeAssistComplete(deps.assist, args);
+      return toMcpToolResult(result);
+    },
   );
 
   if (ticketsOn) {
