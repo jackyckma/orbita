@@ -300,7 +300,7 @@ Hub 派工作時，票要是：
 | data.repo | `owner/name`，或 `https://github.com/owner/name` |
 | data.base_branch | 可不填，預設 `main` |
 
-Runner 一次只做一張。流程是：claim → 在 `~/orbita-runner/work/trees/<ticket-id>` 開獨立 worktree → `codex exec --full-auto` → 跑驗收指令 → commit → push 分支 `runner/<ticket-id>` → `gh` 開 PR → `ticket_progress` 兩次（claimed → in_progress → in_review）→ `ticket_complete`，`result_refs.pr_url` 是 PR 連結。
+Runner 一次只做一張。它會依 `in_review`、`in_progress`、`claimed`、`approved` 各查一輪，並跟著 `next_cursor` 往後翻，所以舊的已完成票不會擋住新工作。流程是：claim → 在 `~/orbita-runner/work/trees/<ticket-id>` 開獨立 worktree → `codex exec --full-auto` → 跑驗收指令 → commit → push 分支 `runner/<ticket-id>` → `gh` 開 PR → `ticket_progress` 兩次（claimed → in_progress → in_review）→ `ticket_complete`，`result_refs.pr_url` 是 PR 連結。若上一輪在 push 之前停住，下一輪會沿用同一個 worktree，不會清掉還沒推上去的修改。
 
 中途失敗會 `ticket_block`，`blocked_on` 是錯誤摘要。已經 claim 過、狀態停在 `claimed` / `in_progress` / `in_review` 的票，下一輪會接著做，不會另外開一張。
 

@@ -1,18 +1,19 @@
 import assert from "node:assert/strict";
 import { spawn } from "node:child_process";
 import { createServer } from "node:http";
-import { chmod, mkdtemp, mkdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdtemp, mkdir, readFile, rm, symlink, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
+import { prepareWorktree } from "../orbita-runner.mjs";
 
 const runnerDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const runner = path.join(runnerDir, "orbita-runner.mjs");
 const runnerShell = path.join(runnerDir, "orbita-runner.sh");
 const KEY = "orb_test_DO_NOT_PRINT_8f3c1a9e";
 
-function listen() {
+function listen(onList) {
   const calls = [];
   const server = createServer((req, res) => {
     const chunks = [];
@@ -31,7 +32,12 @@ function listen() {
       if (name === "memory_put") {
         text = JSON.stringify({ key: msg.params.arguments.key, updated: true });
       } else if (name === "ticket_list") {
-        text = JSON.stringify({ tickets: [], next_cursor: null });
+        const listed = onList
+          ? onList(msg.params.arguments)
+          : { tickets: [], next_cursor: null };
+        text = JSON.stringify(listed);
+      } else if (name === "ticket_claim" || name === "ticket_block" || name === "ticket_extend") {
+        text = JSON.stringify({ ok: true });
       }
       res.writeHead(200, { "content-type": "application/json" });
       res.end(
@@ -126,11 +132,19 @@ test("no tickets exits 0, writes a Bearer heartbeat, and does not print the key"
     assert.match(content.at, /^\d{4}-\d{2}-\d{2}T/);
     assert.equal(content.at.includes(KEY), false);
 
-    const listIndex = fake.calls.findIndex((call) => call.msg?.params?.name === "ticket_list");
+    const lists = fake.calls.filter((call) => call.msg?.params?.name === "ticket_list");
     const beatIndex = fake.calls.findIndex((call) => call.msg?.params?.name === "memory_put");
-    assert.ok(listIndex > beatIndex);
-    assert.equal(fake.calls[listIndex].msg.params.arguments.owner, "wsl-home-runner");
-    assert.equal(fake.calls[listIndex].authorization, `Bearer ${KEY}`);
+    assert.ok(lists.length > 0);
+    assert.ok(fake.calls.indexOf(lists[0]) > beatIndex);
+    assert.deepEqual(
+      lists.map((call) => call.msg.params.arguments.status),
+      ["in_review", "in_progress", "claimed", "approved"],
+    );
+    for (const call of lists) {
+      assert.equal(call.msg.params.arguments.owner, "wsl-home-runner");
+      assert.equal(call.authorization, `Bearer ${KEY}`);
+      assert.equal(call.msg.params.arguments.cursor, undefined);
+    }
   } finally {
     await new Promise((resolve) => fake.server.close(resolve));
     await rm(home, { recursive: true, force: true });
@@ -191,6 +205,142 @@ test("shell wrapper refuses a readable env file and does not print the key", asy
     assert.equal(combined.includes(KEY), false);
     assert.match(result.stderr, /chmod 600/);
   } finally {
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("a page of finished tickets does not hide a later approved task", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "orbita-runner-"));
+  const taskId = "aaaaaaaa-aaaa-4aaa-8aaa-aaaaaaaaaaaa";
+  const fake = await listen((args) => {
+    if (args.cursor === "page-2") {
+      return {
+        tickets: [
+          {
+            id: taskId,
+            kind: "task",
+            status: "approved",
+            owner: "wsl-home-runner",
+            title: "new work",
+          },
+        ],
+        next_cursor: null,
+      };
+    }
+    const tickets = Array.from({ length: 50 }, (_, index) => ({
+      id: `bbbbbbbb-bbbb-4bbb-8bbb-${String(index).padStart(12, "0")}`,
+      kind: "task",
+      status: "done",
+      owner: "wsl-home-runner",
+      title: "old",
+    }));
+    return { tickets, next_cursor: "page-2" };
+  });
+  try {
+    const result = await runTick({
+      ...baseEnv(home),
+      ORBITA_API_KEY: KEY,
+      ORBITA_CLIENT_ID: "personal-jacky",
+      ORBITA_MCP_URL: fake.url,
+      ORBITA_RUNNER_HOME: home,
+      ORBITA_RUNNER_ENV: path.join(home, "missing-env"),
+    });
+    const combined = result.stdout + result.stderr;
+    assert.equal(result.code, 0, combined);
+    assert.equal(combined.includes(KEY), false);
+    assert.equal(combined.includes("no tickets"), false);
+    const cursors = fake.calls
+      .filter((call) => call.msg?.params?.name === "ticket_list")
+      .map((call) => call.msg.params.arguments.cursor);
+    assert.ok(cursors.includes("page-2"));
+    const claim = fake.calls.find((call) => call.msg?.params?.name === "ticket_claim");
+    assert.equal(claim.msg.params.arguments.ticket_id, taskId);
+    assert.ok(fake.calls.some((call) => call.msg?.params?.name === "ticket_block"));
+  } finally {
+    await new Promise((resolve) => fake.server.close(resolve));
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("symlink entry resolves the real script directory", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "orbita-runner-"));
+  const bin = path.join(home, "bin");
+  const link = path.join(bin, "orbita-runner");
+  const envFile = path.join(home, "env");
+  const fake = await listen();
+  await mkdir(bin);
+  await symlink(runnerShell, link);
+  await writeFile(
+    envFile,
+    `ORBITA_API_KEY=${KEY}\nORBITA_CLIENT_ID=personal-jacky\nORBITA_MCP_URL=${fake.url}\nORBITA_RUNNER_HOME=${path.join(home, "run")}\n`,
+  );
+  await chmod(envFile, 0o600);
+  try {
+    const result = await runTick(
+      { ...baseEnv(home), ORBITA_RUNNER_ENV: envFile },
+      [],
+      "bash",
+      [link, "--heartbeat-only"],
+    );
+    const combined = result.stdout + result.stderr;
+    assert.equal(result.code, 0, combined);
+    assert.equal(combined.includes(KEY), false);
+    assert.match(result.stdout, /heartbeat ok/);
+    assert.equal(fake.calls.some((call) => call.msg?.params?.name === "ticket_list"), false);
+  } finally {
+    await new Promise((resolve) => fake.server.close(resolve));
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+function git(cwd, args) {
+  return new Promise((resolve, reject) => {
+    const child = spawn("git", args, { cwd });
+    let stderr = "";
+    child.stderr.setEncoding("utf8");
+    child.stderr.on("data", (chunk) => {
+      stderr += chunk;
+    });
+    child.on("error", reject);
+    child.on("close", (code) => {
+      if (code === 0) resolve();
+      else reject(new Error(`git ${args.join(" ")} exit ${code}: ${stderr}`));
+    });
+  });
+}
+
+test("resume keeps unpushed commits and uncommitted files", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "orbita-runner-work-"));
+  const source = path.join(home, "src");
+  const previousHome = process.env.ORBITA_RUNNER_HOME;
+  process.env.ORBITA_RUNNER_HOME = home;
+  const ticketId = "cccccccc-cccc-4ccc-8ccc-cccccccccccc";
+  try {
+    await mkdir(source);
+    await git(source, ["init", "-b", "main"]);
+    await git(source, ["config", "user.email", "runner-test@example.com"]);
+    await git(source, ["config", "user.name", "runner test"]);
+    await writeFile(path.join(source, "README"), "base\n");
+    await git(source, ["add", "README"]);
+    await git(source, ["commit", "-m", "base"]);
+    const first = await prepareWorktree(
+      { slug: "example/demo", url: source, base: "main" },
+      ticketId,
+    );
+    await writeFile(path.join(first.tree, "committed.txt"), "keep\n");
+    await git(first.tree, ["add", "committed.txt"]);
+    await git(first.tree, ["-c", "user.email=runner-test@example.com", "-c", "user.name=runner test", "commit", "-m", "local"]);
+    await writeFile(path.join(first.tree, "dirty.txt"), "dirty\n");
+    const second = await prepareWorktree(
+      { slug: "example/demo", url: source, base: "main" },
+      ticketId,
+    );
+    assert.equal(second.tree, first.tree);
+    assert.equal(await readFile(path.join(second.tree, "committed.txt"), "utf8"), "keep\n");
+    assert.equal(await readFile(path.join(second.tree, "dirty.txt"), "utf8"), "dirty\n");
+  } finally {
+    if (previousHome === undefined) delete process.env.ORBITA_RUNNER_HOME;
+    else process.env.ORBITA_RUNNER_HOME = previousHome;
     await rm(home, { recursive: true, force: true });
   }
 });

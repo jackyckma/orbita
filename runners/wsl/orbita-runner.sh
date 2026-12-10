@@ -3,7 +3,16 @@
 # Reads ~/.config/orbita-runner/env and does not print ORBITA_API_KEY.
 set -euo pipefail
 
-DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+# Resolve symlinks so ~/.local/bin/orbita-runner finds the mjs next to the real script.
+SOURCE="${BASH_SOURCE[0]}"
+while [[ -L "$SOURCE" ]]; do
+  LINK_DIR="$(cd "$(dirname "$SOURCE")" && pwd)"
+  SOURCE="$(readlink "$SOURCE")"
+  if [[ "$SOURCE" != /* ]]; then
+    SOURCE="${LINK_DIR}/${SOURCE}"
+  fi
+done
+DIR="$(cd "$(dirname "$SOURCE")" && pwd)"
 ENV_FILE="${ORBITA_RUNNER_ENV:-${XDG_CONFIG_HOME:-$HOME/.config}/orbita-runner/env}"
 
 if [[ ! -f "$ENV_FILE" ]]; then

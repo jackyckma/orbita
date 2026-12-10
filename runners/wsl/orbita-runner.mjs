@@ -12,6 +12,7 @@ import { spawn } from "node:child_process";
 import fs from "node:fs";
 import os from "node:os";
 import path from "node:path";
+import { fileURLToPath } from "node:url";
 
 const EXECUTOR_ID = "wsl-home-runner";
 const RUNNER_VERSION = "0.1.0";
@@ -26,6 +27,8 @@ const CLONE_TIMEOUT_MS = 10 * 60 * 1000;
 
 const RESUME_STATUSES = new Set(["claimed", "in_progress", "in_review"]);
 const STATUS_RANK = { in_review: 0, in_progress: 1, claimed: 2, approved: 3 };
+const ACTIONABLE_STATUSES = ["in_review", "in_progress", "claimed", "approved"];
+const MAX_LIST_PAGES = 20;
 
 function redact(text) {
   const key = process.env.ORBITA_API_KEY || "";
@@ -313,6 +316,24 @@ function assignedToUs(ticket) {
   );
 }
 
+async function findTicket() {
+  for (const status of ACTIONABLE_STATUSES) {
+    let cursor = "";
+    for (let page = 0; page < MAX_LIST_PAGES; page += 1) {
+      const args = { owner: EXECUTOR_ID, status, limit: 50 };
+      if (cursor) args.cursor = cursor;
+      const listed = await toolsCall("ticket_list", args);
+      const ticket = pickTicket(listed);
+      if (ticket) return ticket;
+      const next =
+        listed && typeof listed.next_cursor === "string" ? listed.next_cursor : "";
+      if (!next || next === cursor) break;
+      cursor = next;
+    }
+  }
+  return null;
+}
+
 function pickTicket(payload) {
   if (!payload || typeof payload !== "object" || !Array.isArray(payload.tickets)) {
     throw new Error("ticket_list returned no tickets array");
@@ -376,24 +397,57 @@ async function refExists(repoDir, ref) {
   }
 }
 
+async function worktreeBranch(tree) {
+  if (!fs.existsSync(tree)) return "";
+  try {
+    const inside = await run("git", ["-C", tree, "rev-parse", "--is-inside-work-tree"], {
+      timeout: 15_000,
+    });
+    if (inside.stdout.trim() !== "true") return "";
+    return (await run("git", ["-C", tree, "branch", "--show-current"], { timeout: 15_000 })).stdout.trim();
+  } catch {
+    return "";
+  }
+}
+
+async function preserveTree(cache, tree) {
+  if (!fs.existsSync(tree)) return;
+  const saved = `${tree}.saved-${Date.now()}`;
+  fs.renameSync(tree, saved);
+  if (fs.existsSync(path.join(cache, ".git"))) {
+    await run("git", ["-C", cache, "worktree", "prune"], { timeout: 15_000 }).catch(() => {});
+  }
+  log(`saved previous worktree to ${saved}`);
+}
+
 async function prepareWorktree(repo, ticketId) {
   const root = path.join(runnerHome(), "work");
-  const cache = path.join(root, "mirrors", repo.slug.replace("/", "--"));
+  const cache = path.join(root, "mirrors", repo.slug.replaceAll("/", "--"));
   const tree = path.join(root, "trees", ticketId);
   const branch = `runner/${ticketId}`;
   fs.mkdirSync(path.dirname(cache), { recursive: true });
-  if (!fs.existsSync(path.join(cache, ".git"))) {
-    fs.rmSync(cache, { recursive: true, force: true });
-    await run("git", ["clone", repo.url, cache], { timeout: CLONE_TIMEOUT_MS });
-  } else {
-    await run("git", ["-C", cache, "fetch", "origin", "--prune"], { timeout: GIT_TIMEOUT_MS });
+  try {
+    if (!fs.existsSync(path.join(cache, ".git"))) {
+      fs.rmSync(cache, { recursive: true, force: true });
+      await run("git", ["clone", repo.url, cache], { timeout: CLONE_TIMEOUT_MS });
+    } else {
+      await run("git", ["-C", cache, "fetch", "origin", "--prune"], { timeout: GIT_TIMEOUT_MS });
+    }
+  } catch (err) {
+    if ((await worktreeBranch(tree)) === branch) {
+      log("keeping local worktree");
+      return { tree, branch };
+    }
+    throw err;
   }
-  if (fs.existsSync(tree)) {
-    await run("git", ["-C", cache, "worktree", "remove", "--force", tree], {
-      timeout: 30_000,
-    }).catch(() => {});
-    fs.rmSync(tree, { recursive: true, force: true });
-    await run("git", ["-C", cache, "worktree", "prune"], { timeout: 15_000 }).catch(() => {});
+  if ((await worktreeBranch(tree)) === branch) {
+    return { tree, branch };
+  }
+  if (fs.existsSync(tree)) await preserveTree(cache, tree);
+  const localBranch = `refs/heads/${branch}`;
+  if (await refExists(cache, localBranch)) {
+    await run("git", ["-C", cache, "worktree", "add", tree, branch], { timeout: GIT_TIMEOUT_MS });
+    return { tree, branch };
   }
   const remoteBranch = `refs/remotes/origin/${branch}`;
   const start = (await refExists(cache, remoteBranch)) ? `origin/${branch}` : `origin/${repo.base}`;
@@ -402,7 +456,7 @@ async function prepareWorktree(repo, ticketId) {
   }
   await run(
     "git",
-    ["-C", cache, "worktree", "add", "-B", branch, tree, start],
+    ["-C", cache, "worktree", "add", "-b", branch, tree, start],
     { timeout: GIT_TIMEOUT_MS },
   );
   return { tree, branch };
@@ -594,9 +648,7 @@ async function main() {
 
   let ticketId = null;
   try {
-    // defer: one page. upgrade: follow next_cursor when a backlog exceeds 50.
-    const listed = await toolsCall("ticket_list", { owner: EXECUTOR_ID, limit: 50 });
-    const ticket = pickTicket(listed);
+    const ticket = await findTicket();
     if (!ticket) {
       writeState("no_tickets");
       log("no tickets");
@@ -626,7 +678,15 @@ async function main() {
   }
 }
 
-main().catch((err) => {
-  logError(err && err.message ? err.message : String(err));
-  process.exitCode = 1;
-});
+const isDirectRun =
+  process.argv[1] &&
+  path.resolve(process.argv[1]) === path.resolve(fileURLToPath(import.meta.url));
+
+if (isDirectRun) {
+  main().catch((err) => {
+    logError(err && err.message ? err.message : String(err));
+    process.exitCode = 1;
+  });
+}
+
+export { prepareWorktree };
