@@ -26,7 +26,12 @@ if [[ "$mode" != "600" ]]; then
   exit 1
 fi
 
-if ! command -v node >/dev/null 2>&1; then
+# Pin the system Node 22 (/usr/bin/node) so an nvm default in the user's shell cannot change it.
+NODE_BIN="${ORBITA_RUNNER_NODE:-/usr/bin/node}"
+if [[ ! -x "$NODE_BIN" ]]; then
+  NODE_BIN="$(command -v node || true)"
+fi
+if [[ -z "$NODE_BIN" ]]; then
   echo "orbita-runner: node is not installed (need Node.js 22)" >&2
   exit 1
 fi
@@ -41,4 +46,4 @@ if [[ -z "${ORBITA_API_KEY:-}" || -z "${ORBITA_CLIENT_ID:-}" ]]; then
   exit 1
 fi
 
-exec node "$DIR/orbita-runner.mjs" "$@"
+exec "$NODE_BIN" "$DIR/orbita-runner.mjs" "$@"
