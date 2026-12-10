@@ -195,6 +195,8 @@ CREATE TABLE IF NOT EXISTS "notes" (
 
 CREATE INDEX IF NOT EXISTS "notes_client_idx" ON "notes" ("client_id", "updated_at" DESC);
 
+CREATE INDEX IF NOT EXISTS "notes_frontmatter_gin_idx" ON "notes" USING GIN ("frontmatter");
+
 ALTER TABLE "notes" ADD COLUMN IF NOT EXISTS "author_api_key_id" text;
 
 CREATE TABLE IF NOT EXISTS "note_links" (

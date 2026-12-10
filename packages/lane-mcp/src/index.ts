@@ -177,10 +177,21 @@ function registerOrbitaTools(
     "note_list",
     {
       title: "List notes",
-      description: "List note ids and titles for the authenticated client.",
-      inputSchema: z.object({}),
+      description:
+        "List notes for the authenticated client (id, title, updated_at). Optional filters: frontmatter type, kind, project, read_status, status (equality, case-insensitive); updated_since (ISO, inclusive on updated_at). Pagination: limit (default 50, max 200) and opaque cursor; response includes next_cursor when more rows exist. Pass include_frontmatter=true to return each note's frontmatter (not body). Ordered by updated_at desc, id tiebreak.",
+      inputSchema: z.object({
+        type: z.string().optional(),
+        kind: z.string().optional(),
+        project: z.string().optional(),
+        read_status: z.string().optional(),
+        status: z.string().optional(),
+        updated_since: z.string().optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+        cursor: z.string().optional(),
+        include_frontmatter: z.boolean().optional(),
+      }),
     },
-    async () => hub("note_list"),
+    async (args) => hub("note_list", args),
   );
 
   server.registerTool(
