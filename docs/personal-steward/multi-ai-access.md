@@ -76,9 +76,9 @@ Dispatch 是 ticket queue 加上 executor capability table（方向 note `a73c85
 
 生產環境的 `hub/start-here` 會蓋過工具預設文案。請把上面第 2 點補進那筆 memory，否則已連上的客戶端看不到預設句。伺服器的 MCP instructions 與 Orbita Chat 系統提示也寫了同一句，不依賴那筆 memory。
 
-## Poe（Phase 2，尚未做）
+## Poe
 
-Poe 沒有 MCP client，不能用上面的 URL。計畫是 Orbita 自己掛一個 Poe server bot：用 fastapi_poe 風格的協議呼叫 Poe 模型，並把 Orbita 工具交給那個 bot。這是 Phase 2，現在沒有 endpoint。
+Poe 已不再支援自架 **server bot**，Orbita 也不接 Poe API。Founder 2026-12-09 決定不接 Poe（訂閱點數太少）。香港行程請用上面的 **Orbita Chat**（`https://api.get-orbita.com/chat`）。
 
 ## OAuth 發現（給連線失敗時對）
 

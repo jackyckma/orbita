@@ -2,6 +2,10 @@
 
 **Maintained by:** ai-agents
 
+## Poe
+
+Poe server bots and Orbita Poe API integration were removed. Founder decision 2026-12-09: do not integrate Poe (insufficient subscription points). Use Orbita Chat in Hong Kong instead.
+
 ## E-17 tier 1 — OAuth key identity, principals, scopes
 
 - Consent stores the presented API key id on the authorization code and refresh token (`api_key_id`, nullable). The access token carries `api_key_id` only when that value is present. Missing claim keeps the `"oauth"` placeholder, including refreshes of older rows.

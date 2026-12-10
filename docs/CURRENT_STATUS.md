@@ -39,22 +39,23 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 | Portfolio repo reports | `jackyma-info` (`jackyckma/AutoOrbit`) and `agent-mind-en` (`jackyckma/agent_system_book`) are enabled in `portfolio-registry.json`. After this is on main, the 06:00 UTC git collect writes their repo reports; `portfolio_brief` then lists `jackyma-info` (tier 2). PR listing HTTP 403 degrades the report instead of failing it. Not deployed until merge. |
 | Executor capability table | seed for `personal-jacky` in `packages/lane-portfolio`; `executor_update` is hub-only and writes before/after history. Not a production flag. |
 | Orbita Chat `GET /chat` | code on this branch — phone browser, hub tools + `web_search`, monthly EUR cap |
+| Poe | removed (server bot + API); use Orbita Chat — see `docs/personal-steward/multi-ai-access.md#poe` |
 | PA1.5 Claude Custom Connector | ✅ OAuth + DCR (user connected) |
 | Notes export `GET /v1/notes/export` | ✅ w36 (see `memory-conventions.md`) |
 | D-001 notes seed | ✅ manual / Claude Desktop (not Autopilot-invented) |
 
 ## E-17 — Agent principals
 
-Lane: [`packages/lane-agent-principals`](../packages/lane-agent-principals/INTERFACE.md). Per-agent identity, scope vocabulary, and append-only audit (default **off** in production).
+Lane: [`packages/lane-agent-principals`](../packages/lane-agent-principals/INTERFACE.md). Per-agent identity, scope vocabulary, and append-only audit. The code default stays off; production has principals **on** and scopes in **shadow** since 2026-12-08 ([D-006](autopilot/decisions.json) still open).
 
 | Piece | Status |
 |-------|--------|
-| `ORBITA_AGENT_PRINCIPALS_ENABLED` | **off** on prod (opt-in at API boot) |
-| `ORBITA_AGENT_SCOPES_MODE` | **off** (`off` \| `shadow` \| `enforce`; founder-only flip — [D-006](autopilot/decisions.json)) |
+| `ORBITA_AGENT_PRINCIPALS_ENABLED` | **on** on prod since 2026-12-08 ([D-006](autopilot/decisions.json) still open; option A in progress) |
+| `ORBITA_AGENT_SCOPES_MODE` | **shadow** since 2026-12-08 (`off` \| `shadow` \| `enforce`; review would-deny audit ~2026-12-15, then founder decides enforce — [D-006](autopilot/decisions.json)) |
 | T-0107 contracts + INTERFACE | ✅ |
 | T-0109 API key suspension | ✅ |
 | T-0114 monorepo build graph | ✅ |
-| T-0108 optional DDL + repository | ✅ code; prod flag stays **off** |
+| T-0108 optional DDL + repository | ✅ code; prod flag **on** since 2026-12-08 |
 | OAuth grant stores consent API key id | ✅ `api_key_id` column; old tokens stay `"oauth"` |
 | `POST/GET/PATCH /v1/admin/agent-principals` | ✅ mounted only when the principals flag is `1`; `GET /v1/admin/agent-audit` reads shadow rows |
 | MCP `ORBITA_AGENT_SCOPES_MODE` | ✅ `off` (default) / `shadow` (allow + `would-deny`) / `enforce` (`scope_denied`). Unbound keys are not restricted |
