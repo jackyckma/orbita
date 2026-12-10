@@ -140,24 +140,16 @@ async function loadApiKeys(adminDb: AdminDb, now: Date): Promise<AttentionApiKey
     {
       key_prefix: string;
       label: string | null;
-      created_at: Date | string;
       expires_at: Date | string | null;
       suspended_at: Date | string | null;
       revoked_at: Date | string | null;
-      last_seen_at: Date | string | null;
     }[]
   >`
     SELECT k.key_prefix,
            k.label,
-           k.created_at,
            k.expires_at,
            k.suspended_at,
-           k.revoked_at,
-           (
-             SELECT MAX(rl.window_start)
-             FROM rate_limit_counters rl
-             WHERE rl.key_id = k.id AND rl.count > 0
-           ) AS last_seen_at
+           k.revoked_at
     FROM api_keys k
   `;
   return rows.map((row) => {
@@ -174,8 +166,6 @@ async function loadApiKeys(adminDb: AdminDb, now: Date): Promise<AttentionApiKey
       label: row.label,
       unlabelled: isApiKeyUnlabelled(row.label),
       state,
-      created_at: toIso(row.created_at) ?? now.toISOString(),
-      last_seen_at: toIso(row.last_seen_at),
     };
   });
 }
@@ -273,16 +263,32 @@ async function loadBudgets(
   chatBudget: number,
   assistBudget: number,
 ): Promise<BudgetSpend[]> {
-  const [row] = await adminDb.sql<{ chat_eur: number; assist_eur: number }[]>`
-    SELECT COALESCE(SUM(eur) FILTER (WHERE source = 'chat'), 0)::float8 AS chat_eur,
+  const rows = await adminDb.sql<{ client_id: string; chat_eur: number; assist_eur: number }[]>`
+    SELECT client_id,
+           COALESCE(SUM(eur) FILTER (WHERE source = 'chat'), 0)::float8 AS chat_eur,
            COALESCE(SUM(eur) FILTER (WHERE source LIKE 'assist:%'), 0)::float8 AS assist_eur
     FROM usage_ledger
     WHERE month = ${month}
+    GROUP BY client_id
   `;
-  return [
-    { name: "chat", spent_eur: Number(row?.chat_eur ?? 0) || 0, budget_eur: chatBudget },
-    { name: "assist", spent_eur: Number(row?.assist_eur ?? 0) || 0, budget_eur: assistBudget },
-  ];
+  const budgets: BudgetSpend[] = [];
+  for (const row of rows) {
+    budgets.push(
+      {
+        name: "chat",
+        client_id: row.client_id,
+        spent_eur: Number(row.chat_eur) || 0,
+        budget_eur: chatBudget,
+      },
+      {
+        name: "assist",
+        client_id: row.client_id,
+        spent_eur: Number(row.assist_eur) || 0,
+        budget_eur: assistBudget,
+      },
+    );
+  }
+  return budgets;
 }
 
 async function loadWouldDeny(adminDb: AdminDb, since7: string): Promise<number> {

@@ -7,7 +7,6 @@ import {
 } from "./insights.js";
 
 const NOW = new Date("2026-12-10T12:00:00.000Z");
-const DAYS = 24 * 60 * 60 * 1000;
 
 function signals(patch: Partial<AttentionSignals> = {}): AttentionSignals {
   return {
@@ -20,8 +19,8 @@ function signals(patch: Partial<AttentionSignals> = {}): AttentionSignals {
     failover_turns_24h: 0,
     failover_turns_prior_6d: 0,
     budgets: [
-      { name: "chat", spent_eur: 0, budget_eur: 20 },
-      { name: "assist", spent_eur: 0, budget_eur: 5 },
+      { name: "chat", client_id: "personal-jacky", spent_eur: 0, budget_eur: 20 },
+      { name: "assist", client_id: "personal-jacky", spent_eur: 0, budget_eur: 5 },
     ],
     would_deny_7d: 0,
     inactive_principals: [],
@@ -74,67 +73,46 @@ describe("buildAttentionInsights", () => {
     expect(insights[0]?.hint.length).toBeGreaterThan(0);
   });
 
-  it("flags active keys unused for 30 days and live unlabelled keys", () => {
-    const old = new Date(NOW.getTime() - 40 * DAYS).toISOString();
-    const recent = new Date(NOW.getTime() - 2 * DAYS).toISOString();
-    const young = new Date(NOW.getTime() - 10 * DAYS).toISOString();
+  it("flags live unlabelled keys and does not infer idle keys", () => {
     const insights = buildAttentionInsights(
       signals({
         api_keys: [
           {
-            key_prefix: "orb_idle",
-            label: "old-script",
+            key_prefix: "orb_mcp",
+            label: "cursor",
             unlabelled: false,
             state: "active",
-            created_at: old,
-            last_seen_at: old,
-          },
-          {
-            key_prefix: "orb_busy",
-            label: "desktop",
-            unlabelled: false,
-            state: "active",
-            created_at: old,
-            last_seen_at: recent,
           },
           {
             key_prefix: "orb_new",
             label: null,
             unlabelled: true,
             state: "active",
-            created_at: young,
-            last_seen_at: null,
           },
           {
             key_prefix: "orb_gone",
             label: null,
             unlabelled: true,
             state: "revoked",
-            created_at: old,
-            last_seen_at: null,
           },
           {
             key_prefix: "orb_pause",
             label: null,
             unlabelled: true,
             state: "suspended",
-            created_at: old,
-            last_seen_at: null,
           },
         ],
       }),
       NOW,
     );
-    const unused = insights.find((row) => row.id === "api-keys-unused");
-    const blank = insights.find((row) => row.id === "api-keys-unlabelled");
-    expect(unused?.severity).toBe("amber");
-    expect(unused?.sentence).toContain("orb_idle");
-    expect(unused?.sentence).not.toContain("orb_busy");
-    expect(unused?.sentence).not.toContain("orb_new");
+    expect(insights.map((row) => row.id)).toEqual(["api-keys-unlabelled"]);
+    const blank = insights[0];
     expect(blank?.sentence).toContain("unlabelled");
     expect(blank?.sentence).toContain("orb_new");
     expect(blank?.sentence).toContain("orb_pause");
     expect(blank?.sentence).not.toContain("orb_gone");
+    expect(blank?.sentence).not.toContain("orb_mcp");
+    expect(blank?.hint).not.toContain("超過 30 天");
   });
 
   it("flags error spikes, failing runs, budgets, would-deny, principals, and suspended refs", () => {
@@ -150,8 +128,8 @@ describe("buildAttentionInsights", () => {
           { kind: "cron", name: "digest", client_id: "personal-jacky" },
         ],
         budgets: [
-          { name: "chat", spent_eur: 15, budget_eur: 20 },
-          { name: "assist", spent_eur: 5, budget_eur: 5 },
+          { name: "chat", client_id: "personal-jacky", spent_eur: 15, budget_eur: 20 },
+          { name: "assist", client_id: "personal-jacky", spent_eur: 5, budget_eur: 5 },
         ],
         would_deny_7d: 4,
         inactive_principals: [
@@ -183,8 +161,10 @@ describe("buildAttentionInsights", () => {
     expect(byId["runs-harness"]?.sentence).toContain("at-supply");
     expect(byId["runs-cron"]?.sentence).toContain("digest");
     expect(byId["budget-chat"]?.severity).toBe("amber");
+    expect(byId["budget-chat"]?.sentence).toContain("personal-jacky");
     expect(byId["budget-chat"]?.sentence).toContain("75%");
     expect(byId["budget-assist"]?.severity).toBe("red");
+    expect(byId["budget-assist"]?.sentence).toContain("personal-jacky");
     expect(byId["would-deny"]?.sentence).toContain("would-deny");
     expect(byId["would-deny"]?.sentence).toContain("D-006");
     expect(byId["principals-suspended"]?.sentence).toContain("grok-bot");
@@ -234,6 +214,41 @@ describe("isErrorSpike", () => {
     expect(isErrorSpike(9, 30)).toBe(false);
     expect(isErrorSpike(10, 30)).toBe(true);
     expect(isErrorSpike(Number.NaN, 0)).toBe(false);
+  });
+});
+
+describe("per-client budgets", () => {
+  it("does not add spend across clients", () => {
+    const insights = buildAttentionInsights(
+      signals({
+        budgets: [
+          { name: "assist", client_id: "personal-jacky", spent_eur: 3, budget_eur: 5 },
+          { name: "assist", client_id: "other", spent_eur: 3, budget_eur: 5 },
+        ],
+      }),
+      NOW,
+    );
+    expect(insights).toEqual([]);
+  });
+
+  it("names only the clients that crossed their own cap", () => {
+    const insights = buildAttentionInsights(
+      signals({
+        budgets: [
+          { name: "assist", client_id: "quiet", spent_eur: 1, budget_eur: 5 },
+          { name: "assist", client_id: "personal-jacky", spent_eur: 4, budget_eur: 5 },
+          { name: "assist", client_id: "other", spent_eur: 5, budget_eur: 5 },
+        ],
+      }),
+      NOW,
+    );
+    expect(insights).toHaveLength(1);
+    expect(insights[0]?.id).toBe("budget-assist");
+    expect(insights[0]?.severity).toBe("red");
+    expect(insights[0]?.sentence).toContain("personal-jacky");
+    expect(insights[0]?.sentence).toContain("other");
+    expect(insights[0]?.sentence).not.toContain("quiet");
+    expect(insights[0]?.hint).toContain("每個 client");
   });
 });
 

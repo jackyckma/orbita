@@ -5,12 +5,15 @@ import { credentialExpiryWarning } from "./credential-expiry.js";
  *
  * Thresholds (kept here so the SQL loader stays a dumb collector):
  * - credentials: same 14-day window as credentialExpiryWarning
- * - unused API keys: active, created at least 30 days ago, and no
- *   rate-limit hit in those 30 days
  * - error spike: at least 5 events in 24h and at least twice the prior
  *   6-day daily average (tool failures and model failover are separate)
- * - budgets: amber at 70% of the monthly EUR cap, red at 100%
- *   (a cap of 0 with any spend is red)
+ * - budgets: per client_id, amber at 70% of that client's monthly EUR cap,
+ *   red at 100% (a cap of 0 with any spend is red)
+ *
+ * Unused API keys are not inferred from rate_limit_counters. Those rows
+ * only cover REST routes; /v1/mcp does not write them, so an MCP-only key
+ * would look idle. defer: 30-day unused keys. upgrade: a last-used
+ * timestamp that includes MCP.
  */
 
 export type InsightSeverity = "red" | "amber" | "info";
@@ -33,9 +36,6 @@ export type AttentionApiKey = {
   label: string | null;
   unlabelled: boolean;
   state: "active" | "expired" | "revoked" | "suspended";
-  created_at: string;
-  /** Latest rate-limit window with count > 0. Null means never seen. */
-  last_seen_at: string | null;
 };
 
 export type SuspendedKeyRef = {
@@ -53,6 +53,7 @@ export type FailingRun = {
 
 export type BudgetSpend = {
   name: "chat" | "assist";
+  client_id: string;
   spent_eur: number;
   budget_eur: number;
 };
@@ -77,8 +78,6 @@ export type AttentionSignals = {
   inactive_principals: InactivePrincipal[];
 };
 
-const MS_PER_DAY = 24 * 60 * 60 * 1000;
-const UNUSED_KEY_MS = 30 * MS_PER_DAY;
 const ERROR_SPIKE_MIN = 5;
 const ERROR_SPIKE_PRIOR_DAYS = 6;
 const BUDGET_AMBER_RATIO = 0.7;
@@ -98,13 +97,6 @@ function countOf(value: number): number {
 function eur(value: number): string {
   const n = Number.isFinite(value) ? value : 0;
   return n.toFixed(2);
-}
-
-function ageMs(iso: string | null, now: Date): number | null {
-  if (!iso) return null;
-  const t = new Date(iso).getTime();
-  if (Number.isNaN(t)) return null;
-  return now.getTime() - t;
 }
 
 function joinNames(names: string[]): string {
@@ -155,16 +147,6 @@ export function budgetSeverity(
   return null;
 }
 
-function isUnusedKey(key: AttentionApiKey, now: Date): boolean {
-  if (key.state !== "active") return false;
-  const age = ageMs(key.created_at, now);
-  if (age == null || age < UNUSED_KEY_MS) return false;
-  if (key.last_seen_at == null) return true;
-  const idle = ageMs(key.last_seen_at, now);
-  if (idle == null) return false;
-  return idle >= UNUSED_KEY_MS;
-}
-
 function isLiveUnlabelled(key: AttentionApiKey): boolean {
   return key.unlabelled && (key.state === "active" || key.state === "suspended");
 }
@@ -188,38 +170,56 @@ function pushRunInsight(
   });
 }
 
-function budgetInsight(row: BudgetSpend): AttentionInsight | null {
-  const severity = budgetSeverity(row.spent_eur, row.budget_eur);
-  if (!severity) return null;
-  const spent = Number.isFinite(row.spent_eur) && row.spent_eur > 0 ? row.spent_eur : 0;
-  const budget = Number.isFinite(row.budget_eur) && row.budget_eur > 0 ? row.budget_eur : 0;
-  const pct = budget === 0 ? 100 : Math.round((spent / budget) * 100);
-  const money = `€${eur(spent)} / €${eur(budget)}`;
-  if (row.name === "chat") {
-    return {
-      id: "budget-chat",
-      severity,
-      sentence:
-        severity === "red"
-          ? `本月 chat 已經用完月預算（${money}，${pct}%）。`
-          : `本月 chat 已用掉月預算的 ${pct}%（${money}）。`,
-      hint:
-        severity === "red"
-          ? "新的 chat 回合會被拒絕。可等到下個月，或調高 ORBITA_CHAT_MONTHLY_BUDGET_EUR。"
-          : "超過 70% 後要留意用量。可先少用，或調整 ORBITA_CHAT_MONTHLY_BUDGET_EUR。",
-    };
-  }
+function budgetPercent(spentEur: number, budgetEur: number): number {
+  const spent = Number.isFinite(spentEur) && spentEur > 0 ? spentEur : 0;
+  const budget = Number.isFinite(budgetEur) && budgetEur > 0 ? budgetEur : 0;
+  if (budget === 0) return spent > 0 ? 100 : 0;
+  return Math.round((spent / budget) * 100);
+}
+
+function budgetMoney(spentEur: number, budgetEur: number): string {
+  const spent = Number.isFinite(spentEur) && spentEur > 0 ? spentEur : 0;
+  const budget = Number.isFinite(budgetEur) && budgetEur > 0 ? budgetEur : 0;
+  return `€${eur(spent)} / €${eur(budget)}`;
+}
+
+function budgetClientLabel(row: BudgetSpend): string {
+  const client = row.client_id.trim() || "未知 client";
+  return `${client} ${budgetPercent(row.spent_eur, row.budget_eur)}%（${budgetMoney(row.spent_eur, row.budget_eur)}）`;
+}
+
+/** One line per product. The cap is per client, so other clients are not included. */
+function budgetInsight(name: "chat" | "assist", rows: BudgetSpend[]): AttentionInsight | null {
+  const hits = rows
+    .filter((row) => row.name === name && budgetSeverity(row.spent_eur, row.budget_eur))
+    .sort((a, b) => {
+      const rankA = budgetSeverity(a.spent_eur, a.budget_eur) === "red" ? 0 : 1;
+      const rankB = budgetSeverity(b.spent_eur, b.budget_eur) === "red" ? 0 : 1;
+      if (rankA !== rankB) return rankA - rankB;
+      return a.client_id.localeCompare(b.client_id);
+    });
+  if (hits.length === 0) return null;
+  const severity = hits.some((row) => budgetSeverity(row.spent_eur, row.budget_eur) === "red")
+    ? "red"
+    : "amber";
+  const env =
+    name === "chat" ? "ORBITA_CHAT_MONTHLY_BUDGET_EUR" : "ORBITA_ASSIST_MONTHLY_BUDGET_EUR";
+  const what = name === "chat" ? "chat 回合" : "assist 建議";
+  const names = joinNames(hits.map(budgetClientLabel));
+  const sentence =
+    hits.length === 1
+      ? severity === "red"
+        ? `client ${hits[0]!.client_id.trim() || "未知 client"} 本月 ${name} 已經用完月預算（${budgetMoney(hits[0]!.spent_eur, hits[0]!.budget_eur)}，${budgetPercent(hits[0]!.spent_eur, hits[0]!.budget_eur)}%）。`
+        : `client ${hits[0]!.client_id.trim() || "未知 client"} 本月 ${name} 已用掉月預算的 ${budgetPercent(hits[0]!.spent_eur, hits[0]!.budget_eur)}%（${budgetMoney(hits[0]!.spent_eur, hits[0]!.budget_eur)}）。`
+      : `有 ${hits.length} 個 client 的 ${name} 已達月預算（${names}）。`;
   return {
-    id: "budget-assist",
+    id: name === "chat" ? "budget-chat" : "budget-assist",
     severity,
-    sentence:
-      severity === "red"
-        ? `本月 assist 已經用完月預算（${money}，${pct}%）。`
-        : `本月 assist 已用掉月預算的 ${pct}%（${money}）。`,
+    sentence,
     hint:
       severity === "red"
-        ? "MyNote 等 assist 建議會被拒絕。可等到下個月，或調高 ORBITA_ASSIST_MONTHLY_BUDGET_EUR。"
-        : "超過 70% 後要留意 assist 用量。可先少用，或調整 ORBITA_ASSIST_MONTHLY_BUDGET_EUR。",
+        ? `上限是每個 client 各自計算。已用完的 client 新的 ${what} 會被拒絕。可等到下個月，或調高 ${env}。`
+        : `上限是每個 client 各自計算。超過 70% 的 client 要留意用量，或調整 ${env}。`,
   };
 }
 
@@ -252,16 +252,7 @@ export function buildAttentionInsights(
     });
   }
 
-  const unused = signals.api_keys.filter((key) => isUnusedKey(key, now));
-  if (unused.length > 0) {
-    out.push({
-      id: "api-keys-unused",
-      severity: "amber",
-      sentence: `有 ${unused.length} 把 API key 超過 30 天沒有使用（${joinNames(unused.map(keyLabel))}）。`,
-      hint: "閒置的金鑰仍能呼叫 API。若不再需要，到 API keys 撤銷。",
-    });
-  }
-
+  // defer: 30-day unused keys. upgrade: last-used timestamp that includes /v1/mcp.
   const unlabelled = signals.api_keys.filter(isLiveUnlabelled);
   if (unlabelled.length > 0) {
     out.push({
@@ -321,14 +312,9 @@ export function buildAttentionInsights(
     "排程可能卡住。展開 Scheduler jobs 確認這些工作是否仍應啟用。",
   );
 
-  const seenBudgets = new Set<string>();
-  for (const row of signals.budgets) {
-    if (row.name !== "chat" && row.name !== "assist") continue;
-    if (seenBudgets.has(row.name)) continue;
-    const insight = budgetInsight(row);
-    if (!insight) continue;
-    seenBudgets.add(row.name);
-    out.push(insight);
+  for (const name of ["chat", "assist"] as const) {
+    const insight = budgetInsight(name, signals.budgets);
+    if (insight) out.push(insight);
   }
 
   const wouldDeny = countOf(signals.would_deny_7d);
