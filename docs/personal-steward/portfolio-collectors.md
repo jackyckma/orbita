@@ -45,7 +45,26 @@ Credentials for collectors (GitHub read token, Coolify API token) are founder-pr
 - Schedule: harness template `portfolio-git-collect@v1` with `application.collector=portfolio_git` (same cron/idempotency path as AT1b; no new scheduler).
 - Setup: `./scripts/portfolio-git-collect-setup-harness.sh` (client `personal-jacky`, credential name `github_read`).
 - Registry file is copied into the API image (`docs/personal-steward/portfolio-registry.json`) and also bundled under `packages/lane-portfolio/data/` as fallback.
-- Private-repo GitHub 404 → report `status=failed` (never an empty success).
+- Private-repo GitHub 404 → report `status=failed` (never an empty success). A 404 on `docs/autopilot/*.json` is that failure only when commit listing also fails. If commits return HTTP 200, the files are absent: the report is `degraded` and still includes commits and open pull requests. Book and site repos often have no autopilot JSON.
+
+### Open pull requests
+
+After commits, the collector lists open pull requests (`GET /repos/{owner}/{repo}/pulls?state=open`). They are written into `shipped`. A period with no commits on the default branch and at least one open pull request is progress, not an empty shipped section. `agent-mind-en` (`jackyckma/agent_system_book`) works on branches, so this is the overnight signal when `main` is quiet.
+
+HTTP 403 on that call does not fail the report. Commits are still recorded, `status` is `degraded`, and `risks` is:
+
+`PR listing forbidden — github_read token lacks Pull requests:read`
+
+The fine-grained `github_read` token can read commits without Pull requests:read. Do not rotate or widen that token from this collector. Any other non-200 on the pull list also degrades (`PR listing unavailable — GitHub HTTP <status>`). A timeout or dropped connection degrades the same way (`PR listing unavailable — request failed`) and the collector continues with the next project. Open pull-request titles stay in `shipped` for the brief. The sha chain reads task ids only from commit lines, so an unmerged pull request is not treated as shipped on the default-branch sha.
+
+### Registry rows (2026-12-09)
+
+| slug | github | charter join |
+|------|--------|----------------|
+| `jackyma-info` | `jackyckma/AutoOrbit` | same slug, tier 2 |
+| `agent-mind-en` | `jackyckma/agent_system_book` | same slug, tier 4 |
+
+Neither row has `coolify_applications`. The deploy collector skips them (`not_configured`).
 
 ## Coolify deploy line — REST
 

@@ -36,6 +36,7 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 | PA0 `personal-jacky` | ✅ `~/.orbita-personal.env` + Cursor skill |
 | PA1 MCP | ✅ 22 tools on this branch (`packages/lane-mcp`), call `orbita_start_here` first |
 | Project charters | Postgres `project_charters` (drizzle `0001`); `project_list` / `project_get` / `project_update` |
+| Portfolio repo reports | `jackyma-info` (`jackyckma/AutoOrbit`) and `agent-mind-en` (`jackyckma/agent_system_book`) are enabled in `portfolio-registry.json`. After this is on main, the 06:00 UTC git collect writes their repo reports; `portfolio_brief` then lists `jackyma-info` (tier 2). PR listing HTTP 403 degrades the report instead of failing it. Not deployed until merge. |
 | Executor capability table | seed for `personal-jacky` in `packages/lane-portfolio`; `executor_update` is hub-only and writes before/after history. Not a production flag. |
 | Orbita Chat `GET /chat` | code on this branch — phone browser, hub tools + `web_search`, monthly EUR cap |
 | Poe | removed (server bot + API); use Orbita Chat — see `docs/personal-steward/multi-ai-access.md#poe` |

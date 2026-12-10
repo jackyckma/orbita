@@ -5,9 +5,21 @@ import type {
   AutopilotPauseState,
   FetchedAutopilotFiles,
   GithubCommit,
+  GithubOpenPullRequest,
   PortfolioProject,
 } from "./types.js";
 import { isLikelyPrivateRepo } from "./registry.js";
+
+/**
+ * Fine-grained github_read often has Contents:read without Pull requests:read.
+ * HTTP 403 on GET /pulls uses this exact risks line and does not fail the report.
+ */
+export const PR_LISTING_FORBIDDEN_RISK =
+  "PR listing forbidden — github_read token lacks Pull requests:read";
+
+/** Timeout, disconnect, or a thrown read on GET /pulls. The report still records commits. */
+export const PR_LISTING_REQUEST_FAILED_RISK =
+  "PR listing unavailable — request failed";
 
 export type GithubFetchResult =
   | {
@@ -15,6 +27,9 @@ export type GithubFetchResult =
       sourceSha: string;
       files: FetchedAutopilotFiles;
       commits: GithubCommit[];
+      pullRequests: GithubOpenPullRequest[];
+      /** Null when open pull requests were listed. Never fails the fetch by itself. */
+      prListingRisk: string | null;
       privateRepo: boolean;
     }
   | {
@@ -168,6 +183,7 @@ export async function fetchProjectAutopilotFromGithub(
   ] as const;
 
   const missingOptional: string[] = [];
+  const requiredMissing: string[] = [];
   const files: FetchedAutopilotFiles = {
     backlog: null,
     roadmap: null,
@@ -181,15 +197,9 @@ export async function fetchProjectAutopilotFromGithub(
   for (const path of requiredPaths) {
     const got = await fetchFileJson(owner, repo, path, branch, fullDeps);
     if (got.missing) {
-      if (privateRepo) {
-        return {
-          ok: false,
-          error: `GitHub 404 for ${path} on private repo ${project.github} — FAILURE (do not emit empty report)`,
-          sourceSha,
-          privateRepo,
-        };
-      }
-      missingOptional.push(path);
+      // A private repo with no autopilot JSON is common (book, site).
+      // Decide failure only after commit listing proves whether contents are readable.
+      requiredMissing.push(path);
       continue;
     }
     if (got.status !== 200) {
@@ -248,11 +258,81 @@ export async function fetchProjectAutopilotFromGithub(
     }
   }
 
+  // Repo 404 is lost access. A 404 on autopilot files is lost access only when
+  // we also cannot list commits. Readable commits mean the files are absent.
+  if (
+    requiredMissing.length > 0 &&
+    commitsRes.status !== 200 &&
+    privateRepo
+  ) {
+    return {
+      ok: false,
+      error: `GitHub 404 for ${requiredMissing[0]} on private repo ${project.github} — FAILURE (do not emit empty report)`,
+      sourceSha,
+      privateRepo,
+    };
+  }
+  missingOptional.push(...requiredMissing);
+
+  const pulls = await fetchOpenPullRequests(owner, repo, deps.token, fetchImpl, userAgent);
+
   return {
     ok: true,
     sourceSha,
     files,
     commits,
+    pullRequests: pulls.pullRequests,
+    prListingRisk: pulls.prListingRisk,
     privateRepo,
   };
+}
+
+async function fetchOpenPullRequests(
+  owner: string,
+  repo: string,
+  token: string,
+  fetchImpl: typeof fetch,
+  userAgent: string,
+): Promise<{ pullRequests: GithubOpenPullRequest[]; prListingRisk: string | null }> {
+  const url =
+    `https://api.github.com/repos/${owner}/${repo}/pulls` +
+    `?state=open&per_page=50&sort=updated&direction=desc`;
+  try {
+    const res = await ghJson<
+      Array<{
+        number?: number;
+        title?: string;
+        draft?: boolean;
+        updated_at?: string;
+        head?: { ref?: string };
+      }>
+    >(url, token, fetchImpl, userAgent);
+
+    if (res.status === 403) {
+      return { pullRequests: [], prListingRisk: PR_LISTING_FORBIDDEN_RISK };
+    }
+    if (res.status !== 200 || !Array.isArray(res.body)) {
+      return {
+        pullRequests: [],
+        prListingRisk: `PR listing unavailable — GitHub HTTP ${res.status}`,
+      };
+    }
+
+    const pullRequests: GithubOpenPullRequest[] = [];
+    for (const pr of res.body) {
+      if (typeof pr.number !== "number" || !pr.title) continue;
+      pullRequests.push({
+        number: pr.number,
+        title: pr.title,
+        branch: pr.head?.ref ?? "",
+        draft: pr.draft === true,
+        updatedAt: pr.updated_at ?? null,
+      });
+    }
+    return { pullRequests, prListingRisk: null };
+  } catch {
+    // Pull listing is optional. A timeout or dropped connection must not
+    // discard commits already read, or skip every later project.
+    return { pullRequests: [], prListingRisk: PR_LISTING_REQUEST_FAILED_RISK };
+  }
 }

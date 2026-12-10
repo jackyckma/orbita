@@ -1,10 +1,14 @@
 # Session handoff
 
-**Last updated:** 2026-12-09
+**Last updated:** 2026-12-10
 
 ## Latest change (2026-12-09)
 
 Poe server bot: `POST /v1/poe` calls a Poe-hosted model (default `Claude-Sonnet-5.5`, `ORBITA_POE_MODEL_BOT`) and runs the hub tool set in-process. It does not spend Orbita Anthropic/MiniMax keys or the chat EUR cap. At most 8 tool rounds, then a final text call. Flag `ORBITA_POE_BOT_ENABLED` defaults off. Founder runbook: `docs/personal-steward/multi-ai-access.md` section Poe. Not deployed. Do not put `ORBITA_POE_ACCESS_KEY` in chat or git. Enabling the flag and setting the key on Coolify needs founder review. First live message should be checked against Poe point usage.
+
+Poe integration was subsequently removed on `main` (#106); use Orbita Chat — see `docs/personal-steward/multi-ai-access.md#poe` and `docs/implementation-notes.md`.
+
+`cursor/orbita-portfolio-coverage-for-autoorbit-agent-system-book-4b13` (PR #102): portfolio registry enables `jackyma-info` (`jackyckma/AutoOrbit`) and `agent-mind-en` (`jackyckma/agent_system_book`). The 06:00 UTC repo collector lists open pull requests in `shipped`. HTTP 403, and a thrown pull-list request (timeout or dropped connection), do not fail the report: commits stay, status is `degraded`, and collection continues with the next project. Sha chains take task ids from commit lines only, so an open pull request is not attributed to the default-branch sha. No credential or prod env change. Not deployed until PR #102 merges. After merge, the next 06:00 UTC collect should make `portfolio_brief` show `jackyma-info` (tier 2).
 
 ## Previous change (2026-12-08)
 
@@ -44,9 +48,9 @@ Cron harness tick no longer wedges after one failed slot: `next_run_at` advances
 
 | Item | Value |
 |------|--------|
-| Branch | `cursor/orbita-poe-server-bot-as-a-thin-front-end-to-orbita-chat-a7a2` |
-| Commit | Poe server bot front-end, flag off |
-| Prod API | https://api.get-orbita.com — **`0.0.1-w35`** |
+| Branch | `cursor/orbita-portfolio-coverage-for-autoorbit-agent-system-book-4b13` |
+| Commit | merge `origin/main` into PR #102 (portfolio registry + collector) |
+| Prod API | https://api.get-orbita.com — **`0.0.1-w36`** |
 | Marketing site | https://get-orbita.com |
 | Autopilot | Maker/Checker twice daily — see `docs/autopilot/` |
 
@@ -75,5 +79,6 @@ node scripts/autopilot/queue-status.mjs
 |-------|------|
 | Autopilot | `docs/autopilot/` |
 | Personal steward | `docs/personal-steward/` |
+| Portfolio registry | `docs/personal-steward/portfolio-registry.json` |
 | Orbita Chat | `apps/orbita-api/src/chat/`, `packages/lane-mcp/src/hub-tools.ts` |
 | Lanes | `docs/DEVELOPMENT_LANES.md` |
