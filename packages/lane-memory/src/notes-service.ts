@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { and, desc, eq, gte, lt } from "drizzle-orm";
+import { and, desc, eq } from "drizzle-orm";
 import type { MemoryEnv } from "./config.js";
 import type { MemoryDb } from "./db/client.js";
 import { noteLinks, notes } from "./db/schema.js";
@@ -12,8 +12,15 @@ import {
 import type { EmbedFailureReason } from "./embed.js";
 import { getEmbedLogger } from "./embed-log.js";
 import {
-  noteMatchesListFilters,
+  clampNoteListLimit,
+  decodeNoteListCursor,
+  encodeNoteListCursor,
+  NOTE_LIST_DEFAULT_LIMIT,
+} from "./note-list-cursor.js";
+import {
+  noteListFrontmatterEqualities,
   type NoteListFilters,
+  type NoteListFrontmatterFilterKey,
 } from "./note-list-filters.js";
 
 export type { NoteListFilters } from "./note-list-filters.js";
@@ -37,7 +44,28 @@ export type NoteListItem = {
   id: string;
   title: string | null;
   updated_at: string;
+  frontmatter?: Record<string, unknown>;
   untrusted_author?: true;
+};
+
+export type ListNotesPageOptions = {
+  limit?: number;
+  cursor?: string;
+  filters?: NoteListFilters;
+  includeFrontmatter?: boolean;
+};
+
+export type ListNotesPageResult = {
+  notes: NoteListItem[];
+  next_cursor?: string;
+};
+
+type NoteListRow = {
+  id: string;
+  title: string | null;
+  updated_at: Date | string;
+  frontmatter?: unknown;
+  author_api_key_id?: string | null;
 };
 
 export type NoteLinkRecord = {
@@ -122,91 +150,147 @@ export function noteEmbedText(
   return title?.trim() ? `${title.trim()}\n${body}` : body;
 }
 
+function normalizeFrontmatterRecord(value: unknown): Record<string, unknown> {
+  if (value && typeof value === "object" && !Array.isArray(value)) {
+    return value as Record<string, unknown>;
+  }
+  return {};
+}
+
+function toNoteListItem(
+  row: NoteListRow,
+  includeFrontmatter: boolean,
+  externalAgentKeyIds?: ReadonlySet<string>,
+): NoteListItem {
+  const updatedAt =
+    row.updated_at instanceof Date
+      ? row.updated_at.toISOString()
+      : new Date(row.updated_at).toISOString();
+  const base: NoteListItem = {
+    id: row.id,
+    title: row.title,
+    updated_at: updatedAt,
+  };
+  if (includeFrontmatter) {
+    base.frontmatter = normalizeFrontmatterRecord(row.frontmatter);
+  }
+  return withUntrustedAuthor(base, row.author_api_key_id, externalAgentKeyIds);
+}
+
+/** Build parameterized list SQL (keyset on updated_at DESC, id DESC). */
+export function buildNoteListSql(params: {
+  clientId: string;
+  filters: NoteListFilters;
+  cursor: { updated_at: string; id: string } | null;
+  limit: number;
+  includeFrontmatter: boolean;
+}): { text: string; values: Array<string | number> } {
+  const values: Array<string | number> = [params.clientId];
+  let n = 2;
+  const clauses = ["client_id = $1"];
+
+  if (params.filters.since) {
+    clauses.push(`updated_at >= $${n++}::timestamptz`);
+    values.push(params.filters.since.toISOString());
+  }
+  if (params.filters.until) {
+    clauses.push(`updated_at < $${n++}::timestamptz`);
+    values.push(params.filters.until.toISOString());
+  }
+
+  const fmFilters = noteListFrontmatterEqualities(params.filters);
+  for (const key of Object.keys(fmFilters) as NoteListFrontmatterFilterKey[]) {
+    const value = fmFilters[key];
+    if (!value) continue;
+    clauses.push(
+      `(frontmatter->>'${key}') IS NOT NULL AND lower(frontmatter->>'${key}') = lower($${n++})`,
+    );
+    values.push(value);
+  }
+
+  if (params.cursor) {
+    clauses.push(
+      `(updated_at < $${n}::timestamptz OR (updated_at = $${n}::timestamptz AND id < $${n + 1}::uuid))`,
+    );
+    values.push(params.cursor.updated_at, params.cursor.id);
+    n += 2;
+  }
+
+  values.push(params.limit + 1);
+  const cols = params.includeFrontmatter
+    ? "id, title, updated_at, frontmatter, author_api_key_id"
+    : "id, title, updated_at, author_api_key_id";
+
+  const text = `
+    SELECT ${cols}
+    FROM notes
+    WHERE ${clauses.join(" AND ")}
+    ORDER BY updated_at DESC, id DESC
+    LIMIT $${values.length}
+  `;
+  return { text, values };
+}
+
+export async function listNotesPage(
+  db: MemoryDb,
+  clientId: string,
+  options?: ListNotesPageOptions,
+  externalAgentKeyIds?: ReadonlySet<string>,
+): Promise<ListNotesPageResult> {
+  const limit = clampNoteListLimit(options?.limit);
+  const filters = options?.filters ?? {};
+  const includeFrontmatter = options?.includeFrontmatter ?? false;
+  const decoded = options?.cursor
+    ? decodeNoteListCursor(options.cursor)
+    : null;
+  if (options?.cursor && !decoded) {
+    throw new Error("Invalid cursor");
+  }
+
+  const { text, values } = buildNoteListSql({
+    clientId,
+    filters,
+    cursor: decoded,
+    limit,
+    includeFrontmatter,
+  });
+
+  const rows = await db.client.unsafe<NoteListRow[]>(text, values);
+  const hasMore = rows.length > limit;
+  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  const mapped = pageRows.map((row) =>
+    toNoteListItem(row, includeFrontmatter, externalAgentKeyIds),
+  );
+
+  if (!hasMore || pageRows.length === 0) {
+    return { notes: mapped };
+  }
+
+  const last = pageRows[pageRows.length - 1]!;
+  const updatedAt =
+    last.updated_at instanceof Date
+      ? last.updated_at.toISOString()
+      : new Date(last.updated_at).toISOString();
+  return {
+    notes: mapped,
+    next_cursor: encodeNoteListCursor({ updated_at: updatedAt, id: last.id }),
+  };
+}
+
 export async function listNotes(
   db: MemoryDb,
   clientId: string,
-  limit = 50,
+  limit = NOTE_LIST_DEFAULT_LIMIT,
   filters?: NoteListFilters,
   externalAgentKeyIds?: ReadonlySet<string>,
 ): Promise<NoteListItem[]> {
-  const conditions = [eq(notes.clientId, clientId)];
-  if (filters?.since) {
-    conditions.push(gte(notes.updatedAt, filters.since));
-  }
-  if (filters?.until) {
-    conditions.push(lt(notes.updatedAt, filters.until));
-  }
-
-  const needsFrontmatter =
-    Boolean(filters?.project) || Boolean(filters?.type);
-
-  if (!needsFrontmatter) {
-    const rows = await db.db
-      .select({
-        id: notes.id,
-        title: notes.title,
-        updatedAt: notes.updatedAt,
-        authorApiKeyId: notes.authorApiKeyId,
-      })
-      .from(notes)
-      .where(and(...conditions))
-      .orderBy(desc(notes.updatedAt))
-      .limit(limit);
-    return rows.map((row) =>
-      withUntrustedAuthor(
-        {
-          id: row.id,
-          title: row.title,
-          updated_at: row.updatedAt.toISOString(),
-        },
-        row.authorApiKeyId,
-        externalAgentKeyIds,
-      ),
-    );
-  }
-
-  // Frontmatter filters: apply pure predicate after SQL client/time constraints.
-  // defer: unbounded read for filtered lists. upgrade: jsonb SQL predicates if note volume grows
-  const rows = await db.db
-    .select({
-      id: notes.id,
-      title: notes.title,
-      updatedAt: notes.updatedAt,
-      frontmatter: notes.frontmatter,
-      authorApiKeyId: notes.authorApiKeyId,
-    })
-    .from(notes)
-    .where(and(...conditions))
-    .orderBy(desc(notes.updatedAt));
-
-  const activeFilters = filters ?? {};
-  return rows
-    .filter((row) =>
-      noteMatchesListFilters(
-        {
-          frontmatter:
-            row.frontmatter &&
-            typeof row.frontmatter === "object" &&
-            !Array.isArray(row.frontmatter)
-              ? (row.frontmatter as Record<string, unknown>)
-              : {},
-          updated_at: row.updatedAt.toISOString(),
-        },
-        activeFilters,
-      ),
-    )
-    .slice(0, limit)
-    .map((row) =>
-      withUntrustedAuthor(
-        {
-          id: row.id,
-          title: row.title,
-          updated_at: row.updatedAt.toISOString(),
-        },
-        row.authorApiKeyId,
-        externalAgentKeyIds,
-      ),
-    );
+  const page = await listNotesPage(
+    db,
+    clientId,
+    { limit, filters },
+    externalAgentKeyIds,
+  );
+  return page.notes;
 }
 
 export async function getNoteById(

@@ -41,6 +41,9 @@ importers:
       '@orbita/agent-principals':
         specifier: workspace:*
         version: link:../../packages/lane-agent-principals
+      '@orbita/assist':
+        specifier: workspace:*
+        version: link:../../packages/lane-assist
       '@orbita/auth':
         specifier: workspace:*
         version: link:../../packages/lane-auth
@@ -212,6 +215,25 @@ importers:
         specifier: ^3.2.4
         version: 3.2.6(@types/node@22.19.21)(tsx@4.22.4)(yaml@2.9.0)
 
+  packages/lane-assist:
+    dependencies:
+      '@orbita/agent':
+        specifier: workspace:*
+        version: link:../lane-agent
+      '@orbita/platform':
+        specifier: workspace:*
+        version: link:../lane-platform
+      '@orbita/sessions':
+        specifier: workspace:*
+        version: link:../lane-sessions
+      zod:
+        specifier: ^3.25.56
+        version: 3.25.76
+    devDependencies:
+      vitest:
+        specifier: ^3.2.4
+        version: 3.2.6(@types/node@22.19.21)(tsx@4.22.4)(yaml@2.9.0)
+
   packages/lane-auth:
     dependencies:
       '@hono/zod-openapi':
@@ -313,6 +335,9 @@ importers:
       '@orbita/agent-principals':
         specifier: workspace:*
         version: link:../lane-agent-principals
+      '@orbita/assist':
+        specifier: workspace:*
+        version: link:../lane-assist
       '@orbita/credentials':
         specifier: workspace:*
         version: link:../lane-credentials

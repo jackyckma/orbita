@@ -13,6 +13,8 @@ import {
   type HubToolDeps,
 } from "./hub-tools.js";
 import { strictToolInputSchema } from "./strict-tool-schema.js";
+import type { AssistCompleteDeps } from "@orbita/assist";
+import { executeAssistComplete } from "./assist-mcp.js";
 import { registerTicketMcpTools, type TicketMcpDeps } from "./tickets-mcp.js";
 import { buildTicketsWhoamiExtension } from "./whoami-tickets.js";
 import type { TicketActorConfig, TicketRepository } from "@orbita/tickets";
@@ -56,6 +58,8 @@ export type OrbitaMcpDeps = {
   externalAgentKeyIds?: ReadonlySet<string>;
   /** Record the caller key on note writes. Off unless principals are enabled. */
   recordNoteAuthor?: boolean;
+  /** Budgeted LLM suggestions for MyNote (assist_complete). */
+  assist?: AssistCompleteDeps;
 };
 
 function textResult(payload: unknown) {
@@ -177,10 +181,21 @@ function registerOrbitaTools(
     "note_list",
     {
       title: "List notes",
-      description: "List note ids and titles for the authenticated client.",
-      inputSchema: z.object({}),
+      description:
+        "List notes for the authenticated client (id, title, updated_at). Optional filters: frontmatter type, kind, project, read_status, status (equality, case-insensitive); updated_since (ISO, inclusive on updated_at). Pagination: limit (default 50, max 200) and opaque cursor; response includes next_cursor when more rows exist. Pass include_frontmatter=true to return each note's frontmatter (not body). Ordered by updated_at desc, id tiebreak.",
+      inputSchema: z.object({
+        type: z.string().optional(),
+        kind: z.string().optional(),
+        project: z.string().optional(),
+        read_status: z.string().optional(),
+        status: z.string().optional(),
+        updated_since: z.string().optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+        cursor: z.string().optional(),
+        include_frontmatter: z.boolean().optional(),
+      }),
     },
-    async () => hub("note_list"),
+    async (args) => hub("note_list", args),
   );
 
   server.registerTool(
@@ -437,6 +452,35 @@ function registerOrbitaTools(
       }),
     },
     async (args) => hub("executor_get", args),
+  );
+
+  server.registerTool(
+    "assist_complete",
+    {
+      title: "Assist complete (suggestions only)",
+      description:
+        "MyNote-style AI suggestions via Orbita (format markdown, tags, link titles, or title options). Never writes notes — returns structured JSON only. Respects ORBITA_ASSIST_MONTHLY_BUDGET_EUR.",
+      inputSchema: z.object({
+        task: z.enum(["format", "tags", "links", "title"]),
+        text: z.string().min(1).max(20_000),
+        context: z
+          .object({
+            note_titles: z.array(z.string()).max(80).optional(),
+            tags: z.array(z.string()).max(120).optional(),
+          })
+          .optional(),
+        caller: z
+          .string()
+          .min(1)
+          .max(64)
+          .optional()
+          .describe('Label for usage ledger source, e.g. "mynote"'),
+      }),
+    },
+    async (args) => {
+      const result = await executeAssistComplete(deps.assist, args);
+      return toMcpToolResult(result);
+    },
   );
 
   if (ticketsOn) {

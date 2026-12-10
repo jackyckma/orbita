@@ -46,7 +46,7 @@ Google 公開的資格：個人 Google 帳號、18 歲以上、人在美國、�
 5. **Next**，照畫面完成登入。瀏覽器會開 Orbita 同意頁：API key + `personal-jacky`。
 6. 聊天時輸入 `@`，選這個 app，Gemini 才會用它。寫入類工具 Google 會再要你確認一次。
 
-Gemini 能做的事就是 MCP 工具：記憶、筆記、搜尋、`project_list` / `project_get` / `project_update`、`portfolio_brief`（預設 compact；`detail=full` 只用於單一專案）、GitHub 唯讀、`trigger_automation`，以及 tickets 有打開時的 `ticket_*`。它不代替 Claude hub 去執行決定。`project_update` 只在 hub tenant 成功，而且要寫 who（`updated_by`）和 why（`reason`）。完整報告約數十萬字時，自訂 MCP 會停在 “Connecting to Orbita”。
+Gemini 能做的事就是 MCP 工具：記憶、筆記、搜尋、`project_list` / `project_get` / `project_update`、`portfolio_brief`（預設 compact；`detail=full` 只用於單一專案）、GitHub 唯讀、`trigger_automation`，以及 tickets 有打開時的 `ticket_*`。它不代替 Claude hub 去執行決定。`project_update` 只在 hub tenant 成功，而且要寫 who（`updated_by`）和 why（`reason`）。完整報告約數十萬字時，自訂 MCP 會停在 “Connecting to Orbita”。筆記清單 **`note_list`** 現支援 frontmatter 篩選（`type`、`kind`、`project`、`read_status`、`status`）、`updated_since`、`limit`／`cursor` 分頁，以及 `include_frontmatter`（MyNote vault 用）；細節見 `packages/lane-mcp/INTERFACE.md` 與 `memory-conventions.md`。
 
 ## ChatGPT
 
@@ -76,9 +76,9 @@ Dispatch 是 ticket queue 加上 executor capability table（方向 note `a73c85
 
 生產環境的 `hub/start-here` 會蓋過工具預設文案。請把上面第 2 點補進那筆 memory，否則已連上的客戶端看不到預設句。伺服器的 MCP instructions 與 Orbita Chat 系統提示也寫了同一句，不依賴那筆 memory。
 
-## Poe（Phase 2，尚未做）
+## Poe
 
-Poe 沒有 MCP client，不能用上面的 URL。計畫是 Orbita 自己掛一個 Poe server bot：用 fastapi_poe 風格的協議呼叫 Poe 模型，並把 Orbita 工具交給那個 bot。這是 Phase 2，現在沒有 endpoint。
+Poe 已不再支援自架 **server bot**，Orbita 也不接 Poe API。Founder 2026-12-09 決定不接 Poe（訂閱點數太少）。香港行程請用上面的 **Orbita Chat**（`https://api.get-orbita.com/chat`）。
 
 ## OAuth 發現（給連線失敗時對）
 

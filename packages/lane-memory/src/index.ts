@@ -53,7 +53,9 @@ export {
   getNoteNeighbors,
   listNoteLinksFrom,
   listNoteLinksTo,
+  buildNoteListSql,
   listNotes,
+  listNotesPage,
   noteExportPath,
   noteMatchesListFilters,
   parseNoteListFilters,
@@ -63,9 +65,27 @@ export {
   searchNotesDetailed,
   upsertNote,
 } from "./notes-service.js";
+export {
+  clampNoteListLimit,
+  decodeNoteListCursor,
+  encodeNoteListCursor,
+  NOTE_LIST_DEFAULT_LIMIT,
+  NOTE_LIST_MAX_LIMIT,
+} from "./note-list-cursor.js";
+export type { NoteListCursorPayload } from "./note-list-cursor.js";
+export type {
+  NoteListFrontmatterFilterKey,
+} from "./note-list-filters.js";
+export {
+  NOTE_LIST_FRONTMATTER_FILTER_KEYS,
+  noteListFrontmatterEqualities,
+  noteListHasFrontmatterFilters,
+} from "./note-list-filters.js";
 export type {
   EmbeddingMeta,
   GetNoteNeighborsOptions,
+  ListNotesPageOptions,
+  ListNotesPageResult,
   NoteContextOptions,
   NoteExportFile,
   NoteLinkRecord,
