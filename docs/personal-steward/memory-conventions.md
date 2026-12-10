@@ -14,6 +14,7 @@ created: 2026-07-07
 | `projects/{slug}/status` | `{ "pace": "active|background|paused", "next": "…" }` |
 | `inbox/unsorted` | Quick captures before steward organizes |
 | `steward/last-sync` | ISO timestamp of last cross-tool ingest |
+| `runner/wsl-home/heartbeat` | JSON `{ at, hostname, runner_version, codex_version, last_result }`. Daily chief-of-staff: `at` older than 45 minutes means the home PC is offline |
 
 ## Notes (markdown + frontmatter)
 

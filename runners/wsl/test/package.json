@@ -1,0 +1,6 @@
+{
+  "private": true,
+  "type": "module",
+  "description": "Node 22 treats `node --test <directory>` as that directory path. This main makes the directory entry run the tests.",
+  "main": "./tick.test.mjs"
+}

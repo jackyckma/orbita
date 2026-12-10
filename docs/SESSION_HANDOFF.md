@@ -2,7 +2,11 @@
 
 **Last updated:** 2026-12-10
 
-## Latest change (2026-12-09)
+## Latest change (2026-12-10)
+
+WSL home runner, first version, under `runners/wsl/`. Pull executor `wsl-home-runner` (planned, code/docs) is in the personal-jacky seed. One tick heartbeats `runner/wsl-home/heartbeat`, lists tickets owned by that id, and exits when the list is empty. A ticket is claimed, done with `codex exec --full-auto` in a git worktree, pushed as `runner/<ticket-id>`, and completed with the PR URL. systemd user timers: work every 10 minutes, heartbeat every 15 minutes. Daily chief-of-staff treats a heartbeat older than 45 minutes as offline. Founder guide: `docs/personal-steward/wsl-home-runner.md`. The documented API key scopes stay `sessions:use, notes:read`. Ticket tools need `tickets:read`, `tickets:claim`, and `tickets:write:dev`; that is an open item, scopes were not widened. API, auth, and prod config were not changed.
+
+## Previous change (2026-12-09)
 
 Poe server bot: `POST /v1/poe` calls a Poe-hosted model (default `Claude-Sonnet-5.5`, `ORBITA_POE_MODEL_BOT`) and runs the hub tool set in-process. It does not spend Orbita Anthropic/MiniMax keys or the chat EUR cap. At most 8 tool rounds, then a final text call. Flag `ORBITA_POE_BOT_ENABLED` defaults off. Founder runbook: `docs/personal-steward/multi-ai-access.md` section Poe. Not deployed. Do not put `ORBITA_POE_ACCESS_KEY` in chat or git. Enabling the flag and setting the key on Coolify needs founder review. First live message should be checked against Poe point usage.
 

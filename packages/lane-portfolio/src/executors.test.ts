@@ -11,7 +11,7 @@ import {
 describe("personal-jacky executor seed", () => {
   const seed = seedExecutors("personal-jacky");
 
-  it("seeds the seven dispatch rows and nothing for other clients", () => {
+  it("seeds the eight dispatch rows and nothing for other clients", () => {
     expect([...seed.map((row) => row.id)].sort()).toEqual([
       "antigravity",
       "chatgpt-tasks",
@@ -20,6 +20,7 @@ describe("personal-jacky executor seed", () => {
       "cursor-cloud-agents",
       "gemini",
       "grok-bot",
+      "wsl-home-runner",
     ]);
     expect(seedExecutors("other-client")).toEqual([]);
   });
@@ -77,6 +78,18 @@ describe("personal-jacky executor seed", () => {
       status: "active",
       trust: "internal",
     });
+    expect(byId["claude-hub"]?.notes).toMatch(/45 minutes/);
+    expect(byId["wsl-home-runner"]).toMatchObject({
+      dispatch_mode: "pull",
+      how_to_push: null,
+      capabilities: ["code", "docs"],
+      capacity: "medium",
+      cost_model: "plan-included",
+      trust: "internal",
+      status: "planned",
+    });
+    expect(byId["wsl-home-runner"]?.pull_cadence).toMatch(/10 minutes/);
+    expect(byId["wsl-home-runner"]?.notes).toMatch(/45 minutes/);
   });
 });
 

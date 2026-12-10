@@ -1,0 +1,12 @@
+[Unit]
+Description=Write the Orbita WSL home runner heartbeat every 15 minutes
+
+[Timer]
+OnBootSec=1min
+OnCalendar=*:0/15
+AccuracySec=30s
+Persistent=true
+Unit=orbita-heartbeat.service
+
+[Install]
+WantedBy=timers.target

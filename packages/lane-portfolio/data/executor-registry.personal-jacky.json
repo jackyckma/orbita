@@ -98,7 +98,21 @@
       "cost_model": "plan-included",
       "trust": "internal",
       "status": "active",
-      "notes": "Integrator. Scheduled daily chief-of-staff. Reads the queue and dispatches; not an external untrusted executor."
+      "notes": "Integrator. Scheduled daily chief-of-staff. Reads the queue and dispatches; not an external untrusted executor. Each day, memory_get runner/wsl-home/heartbeat: if the key is missing or at is older than 45 minutes, the WSL home PC is offline — tell the founder. Do not try to repair that PC from here."
+    },
+    {
+      "id": "wsl-home-runner",
+      "name": "WSL home runner",
+      "provider": "openai",
+      "dispatch_mode": "pull",
+      "how_to_push": null,
+      "pull_cadence": "every 10 minutes on the home WSL PC; exit immediately when ticket_list is empty",
+      "capabilities": ["code", "docs"],
+      "capacity": "medium",
+      "cost_model": "plan-included",
+      "trust": "internal",
+      "status": "planned",
+      "notes": "Codex CLI on Jacky's always-on Windows PC (WSL2 Ubuntu, Remote Desktop, no screen). systemd user timer every 10 minutes; heartbeat memory runner/wsl-home/heartbeat every 15 minutes. Daily chief-of-staff: at older than 45 minutes means offline — alert the founder. First API key scopes are sessions:use and notes:read (heartbeat only). ticket_list/claim/progress/complete/block need tickets:read, tickets:claim, and tickets:write:dev — open item, scopes not widened. Guide: docs/personal-steward/wsl-home-runner.md."
     }
   ]
 }

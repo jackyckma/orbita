@@ -1,0 +1,9 @@
+[Unit]
+Description=Orbita WSL home runner (one pull tick)
+Documentation=https://github.com/jackyckma/orbita/blob/main/docs/personal-steward/wsl-home-runner.md
+
+[Service]
+Type=oneshot
+TimeoutStartSec=infinity
+Environment=PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
+ExecStart=%h/.local/lib/orbita-runner/orbita-runner.sh

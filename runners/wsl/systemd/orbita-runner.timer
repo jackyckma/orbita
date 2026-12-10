@@ -1,0 +1,12 @@
+[Unit]
+Description=Run the Orbita WSL home runner every 10 minutes
+
+[Timer]
+OnBootSec=1min
+OnCalendar=*:0/10
+AccuracySec=30s
+Persistent=true
+Unit=orbita-runner.service
+
+[Install]
+WantedBy=timers.target
