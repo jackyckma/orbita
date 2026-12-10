@@ -31,6 +31,7 @@ One canonical store agents can read/write:
 6. **Conventions** — [memory & note layout](memory-conventions.md)
 7. **Project map** — [registry](project-registry.md)（collector）與 [章程](project-charters.md)（目標、自主權、優先級）
 8. **Mid-line hub** — [portfolio hub vision](portfolio-hub.md) (reports + instruction dispatch; not near-term Autopilot)
+9. **家用電腦 runner** — [WSL home runner](wsl-home-runner.md)（常開的 Windows + WSL，自己來拉票）
 
 ## Architecture
 
