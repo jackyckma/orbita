@@ -4,8 +4,8 @@
     "T-0128": {
       "by": "maker",
       "since": "2026-12-10T23:01:00.000Z",
-      "branch": null,
-      "pr": null
+      "branch": "cursor/t-0128-lane-agent-principals-readme",
+      "pr": 113
     }
   }
 }

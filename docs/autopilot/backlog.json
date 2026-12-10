@@ -2691,11 +2691,12 @@
         "T-0107"
       ],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-11-30: refill actionable queue (READY_MIN); parallel docs while T-0108 remains needs_human.",
-        "Maker 2026-12-10: lease on main; implementing T-0128."
+        "Maker 2026-12-10: lease on main; implementing T-0128.",
+        "Maker 2026-12-10: PR https://github.com/jackyckma/orbita/pull/113; acceptance + agent-verify green."
       ]
     },
     {
