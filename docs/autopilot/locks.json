@@ -1,4 +1,11 @@
 {
   "_doc": "Task lease lock on main. Maker writes lock + in_progress on main BEFORE branching. Checker clears on merge or bounce. FORMAT: 'pr' MUST be the PR NUMBER (integer), not a URL and not a '#123' string — the dispatcher compares it numerically to decide whether an open PR is superseded. Optional reviewAttempts (integer) is incremented on main at the start of REVIEW; missing means REVIEW has not been attempted, which must not be read as a failed review.",
-  "locks": {}
+  "locks": {
+    "T-0128": {
+      "by": "maker",
+      "since": "2026-12-10T23:01:00.000Z",
+      "branch": null,
+      "pr": null
+    }
+  }
 }
