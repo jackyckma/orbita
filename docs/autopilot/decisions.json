@@ -137,9 +137,9 @@
       "opened_at": "2026-10-01",
       "sla_days": 7,
       "unblocks": ["E-14 phase 2 task"],
-      "status": "open",
-      "decided_option": null,
-      "decided_note": null
+      "status": "decided",
+      "decided_option": "A",
+      "decided_note": "Founder 2026-12-09 option A: ORBITA_HUB_CLIENT_ID is set on the Coolify orbita-api app and redeployed; hub tools answer as personal-jacky."
     },
     {
       "id": "D-004",
@@ -189,9 +189,9 @@
       "opened_at": "2026-10-01",
       "sla_days": 7,
       "unblocks": ["first real tickets","E-17 ticket scopes"],
-      "status": "open",
-      "decided_option": null,
-      "decided_note": null
+      "status": "decided",
+      "decided_option": "A",
+      "decided_note": "Founder 2026-12-08 option A: ORBITA_TICKETS_ENABLED=1 set in Coolify."
     },
     {
       "id": "D-006",
@@ -222,7 +222,7 @@
       "unblocks": ["external agent pilot"],
       "status": "open",
       "decided_option": null,
-      "decided_note": null
+      "decided_note": "shadow since 2026-12-08; review would-deny audit ~2026-12-15, then founder decides enforce"
     },
     {
       "id": "D-007",
