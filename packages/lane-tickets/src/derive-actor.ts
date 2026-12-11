@@ -1,3 +1,4 @@
+import { isPrivilegedTicketKeyId } from "@orbita/auth";
 import type { Actor, TicketRole } from "./types.js";
 
 /** Runtime config for mapping authenticated API keys to ticket actors. */
@@ -20,6 +21,9 @@ function resolveRole(
   apiKeyId: string,
   config: TicketActorConfig,
 ): TicketRole {
+  if (!isPrivilegedTicketKeyId(apiKeyId)) {
+    return "executor";
+  }
   const founderIds =
     (config.founderKeyIds?.size ?? 0) > 0
       ? config.founderKeyIds!

@@ -23,6 +23,7 @@ import {
   createAuthMiddleware,
   createRateLimitMiddleware,
   getAuth,
+  listApiKeys,
 } from "@orbita/auth";
 import {
   createCredentialAdminRoutes,
@@ -107,6 +108,7 @@ import { createInboundEmailRoutes } from "./inbound-email.js";
 import { mountTicketRoutesIfEnabled } from "./tickets-mount.js";
 import {
   authorizeAgentTool,
+  bootstrapLegacyFullPrincipals,
   externalKeysFor,
   loadPrincipalsRuntime,
   overlayPrincipalMandates,
@@ -361,6 +363,18 @@ app.route(
 
 const mcpTicketsDeps = buildMcpTicketsDeps(env, env.DATABASE_URL!);
 const principalsRuntime = loadPrincipalsRuntime(env.DATABASE_URL!);
+if (principalsRuntime.enabled) {
+  const keys = await listApiKeys(authDb);
+  const bindings = keys.flatMap((key) =>
+    key.state === "active" || key.state === "suspended"
+      ? key.allowed_client_ids.map((client_id) => ({
+          api_key_id: key.id,
+          client_id,
+        }))
+      : [],
+  );
+  await bootstrapLegacyFullPrincipals(principalsRuntime, bindings, logger);
+}
 
 app.all("/v1/mcp", mcpAuthMiddleware, requireMcpScope("sessions:use"), async (c) => {
   const started = Date.now();

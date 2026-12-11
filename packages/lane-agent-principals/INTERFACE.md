@@ -41,9 +41,19 @@ Parsing follows existing Orbita convention: explicit `0`/`1` for the enable flag
 | `mandate_ids` | Ticket mandate roots this agent may operate under |
 | `status` | `active` \| `suspended` \| `revoked` |
 
-### Unbound keys
+### Legacy-full bootstrap
 
-A key with no `agent_principals` row is unrestricted. Founder and integrator keys stay that way until a principal is bound. There is no inserted `legacy-full` row.
+When `ORBITA_AGENT_PRINCIPALS_ENABLED=1`, API startup creates one **`legacy-full`** principal per active API key and each of its `allowed_client_ids` (name `legacy-full`, kind `human`, all scopes in `ALL_AGENT_SCOPES`). Existing callers therefore keep full access until you bind a narrower principal intentionally.
+
+### OAuth grant identity
+
+OAuth access tokens always carry an `api_key_id` claim:
+
+- Consent-bound Orbita keys use the real `api_keys.id`.
+- Otherwise the value is `oauth-grant:<refresh_token_row_uuid>` (stable for the life of that grant; refresh reuses the stored id).
+- Pre-change tokens without the claim still authenticate as the shared placeholder `oauth` (never privileged in ticket allowlists).
+
+Bind bot principals with `bound_api_key_id` set to either a real key id or the grant id string.
 
 ### Trust and external agents
 
@@ -85,7 +95,7 @@ shadow  → evaluate + audit would-deny; callers still succeed
 enforce → evaluate + audit deny; caller blocked when scope missing
 ```
 
-OAuth MCP stores the consent API key id on `oauth_authorization_codes.api_key_id` and `oauth_refresh_tokens.api_key_id`, and copies it into the access-token claim `api_key_id`. Tokens without the claim still authenticate as key id `"oauth"`. A suspended, revoked, or expired bound key rejects the token. `orbita_whoami` then reports that key's `key_prefix` and `key_label`.
+OAuth MCP stores the identity id on `oauth_authorization_codes.api_key_id`, `oauth_refresh_tokens.api_key_id`, and the access-token claim `api_key_id` (real key or `oauth-grant:<uuid>`). A suspended, revoked, or expired consent-bound key rejects the token. `orbita_whoami` reports `key_prefix` / `key_label` for real keys; with principals enabled it also returns `principal_id` and `principal_scopes` when a row is bound.
 
 ## Contracts
 
