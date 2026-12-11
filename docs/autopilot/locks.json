@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-10T23:01:00.000Z",
       "branch": "cursor/t-0128-lane-agent-principals-readme",
-      "pr": 113
+      "pr": 113,
+      "reviewAttempts": 1
     }
   }
 }
