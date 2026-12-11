@@ -1,8 +1,12 @@
 # Session handoff
 
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
-## Latest change (2026-12-10)
+## Latest change (2026-12-11)
+
+WSL home runner can use Antigravity CLI (`agy`) as a second engine. Default stays Codex. `ORBITA_RUNNER_ENGINE=codex|antigravity`, and ticket `data.engine` (or a top-level `engine`) overrides it. Non-interactive invocation, confirmed from Google's headless docs, is `agy -p` in the worktree directory. Heartbeat `engines.codex` and `engines.antigravity` are a version string or `null`. `codex_version` remains. Founder steps are in `docs/personal-steward/wsl-home-runner.md`. No API, auth, or prod change. Pluto still needs `git pull` and `install.sh` after this merges, plus a one-time human `agy` login.
+
+## Previous change (2026-12-10)
 
 WSL home runner, first version, under `runners/wsl/`. Pull executor `wsl-home-runner` (planned, code/docs) is in the personal-jacky seed. One tick heartbeats `runner/wsl-home/heartbeat`, lists tickets owned by that id, and exits when the list is empty. A ticket is claimed, done with `codex exec --full-auto` in a git worktree, pushed as `runner/<ticket-id>`, and completed with the PR URL. systemd user timers: work every 10 minutes, heartbeat every 15 minutes. Daily chief-of-staff treats a heartbeat older than 45 minutes as offline. Founder guide: `docs/personal-steward/wsl-home-runner.md`. The documented API key scopes stay `sessions:use, notes:read`. Ticket tools need `tickets:read`, `tickets:claim`, and `tickets:write:dev`; that is an open item, scopes were not widened. API, auth, and prod config were not changed.
 
