@@ -81,12 +81,34 @@ export type GithubListPullRequestsResult =
   | GithubReadCredentialMissing
   | GithubGetFileError;
 
-function parseOwnerRepo(repo: string): { owner: string; repo: string } {
-  const [owner, name] = repo.split("/");
-  if (!owner || !name) {
-    throw new Error(`Invalid github owner/repo: ${repo}`);
+export const GITHUB_REPO_ARG_DESCRIPTION =
+  "owner/name, for example jackyckma/orbita. A github.com URL is accepted. A project slug without a slash is rejected.";
+
+export function parseOwnerRepo(repo: string): { owner: string; repo: string } {
+  const trimmed = repo.trim().replace(/\.git$/i, "").replace(/\/+$/, "");
+  const fromUrl = trimmed.match(/github\.com[/:]([^/\s]+)\/([^/\s#?]+)/i);
+  const slug = fromUrl ? `${fromUrl[1]}/${fromUrl[2]}` : trimmed;
+  const parts = slug.split("/").filter((part) => part.length > 0);
+  const owner = parts[0];
+  const name = parts[1];
+  if (!owner || !name || parts.length !== 2) {
+    throw new Error(
+      `repo must be owner/name, for example jackyckma/orbita (got ${JSON.stringify(repo)})`,
+    );
   }
   return { owner, repo: name };
+}
+
+function githubListError(status: number, body: unknown, action: string): string {
+  const detail =
+    body &&
+    typeof body === "object" &&
+    !Array.isArray(body) &&
+    "message" in body &&
+    typeof body.message === "string"
+      ? `: ${body.message}`
+      : "";
+  return `GitHub returned HTTP ${status} ${action}${detail}`;
 }
 
 async function ghJson<T>(
@@ -236,7 +258,7 @@ export async function executeGithubListCommits(
     return {
       ok: false,
       kind: "github_error",
-      message: `GitHub returned HTTP ${status} listing commits for ${input.repo}`,
+      message: githubListError(status, body, `listing commits for ${input.repo}`),
     };
   }
 
@@ -283,7 +305,7 @@ export async function executeGithubListPullRequests(
     return {
       ok: false,
       kind: "github_error",
-      message: `GitHub returned HTTP ${status} listing pull requests for ${input.repo}`,
+      message: githubListError(status, body, `listing pull requests for ${input.repo}`),
     };
   }
 

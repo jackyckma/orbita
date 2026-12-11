@@ -28,5 +28,10 @@ describe("chat composer", () => {
     expect(submit).toContain("insertAdjacentHTML");
     expect(chatJs).toContain('if (document.getElementById("draft")) return');
     expect(chatJs).toContain("thread.innerHTML");
+    expect(chatJs).toContain("處理中…");
+    expect(chatJs).toContain("text/event-stream");
+    expect(chatJs).toContain("button.disabled = locked");
+    expect(chatJs).toContain("AbortError");
+    expect(chatJs).toContain('querySelector(".empty")?.remove()');
   });
 });

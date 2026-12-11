@@ -55,5 +55,9 @@ export function createChatConsoleRoutes(options?: { assetVersion?: string }): Ho
     "/chat/composer-guard.js",
     serve("composer-guard.js", "application/javascript; charset=utf-8"),
   );
+  app.get(
+    "/chat/sse-parse.js",
+    serve("sse-parse.js", "application/javascript; charset=utf-8"),
+  );
   return app;
 }

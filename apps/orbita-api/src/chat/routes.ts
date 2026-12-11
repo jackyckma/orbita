@@ -1,5 +1,6 @@
 import type { AgentEnv } from "@orbita/agent";
 import { Hono } from "hono";
+import { streamSSE } from "hono/streaming";
 import { z } from "zod";
 import {
   badRequest,
@@ -16,6 +17,7 @@ import {
 } from "./budget.js";
 import { messageView } from "./messages.js";
 import { buildChatProfileSnapshot } from "./profile.js";
+import { chatTurnProgress } from "./turn.js";
 
 const textBody = z.object({
   text: z.string().trim().min(1).max(16_000),
@@ -137,13 +139,40 @@ export function createChatRoutes(deps: ChatDeps): Hono {
       });
     }
 
-    const posted = await deps.postMessage(id, deps.clientId, parsed.data.text);
-    const userView = messageView(posted.user_message);
-    const assistantView = messageView(posted.assistant_message);
-    return c.json({
-      user_message: userView,
-      assistant_message: assistantView,
-      execution_meta: posted.execution_meta,
+    const run = () => deps.postMessage(id, deps.clientId, parsed.data.text);
+    const accept = c.req.header("accept") ?? "";
+    if (!accept.includes("text/event-stream")) {
+      const posted = await run();
+      return c.json({
+        user_message: messageView(posted.user_message),
+        assistant_message: messageView(posted.assistant_message),
+        execution_meta: posted.execution_meta,
+      });
+    }
+
+    c.header("X-Accel-Buffering", "no");
+    c.header("Cache-Control", "no-cache, no-transform");
+    return streamSSE(c, async (stream) => {
+      const write = async (event: string, data: unknown) => {
+        await stream.writeSSE({ event, data: JSON.stringify(data) });
+      };
+      await write("status", { phase: "working" });
+      try {
+        const posted = await chatTurnProgress.run(
+          {
+            onTool: (call) => write("tool", call),
+          },
+          run,
+        );
+        await write("done", {
+          user_message: messageView(posted.user_message),
+          assistant_message: messageView(posted.assistant_message),
+          execution_meta: posted.execution_meta,
+        });
+      } catch (error) {
+        const message = error instanceof Error ? error.message : "送出失敗";
+        await write("error", { message });
+      }
     });
   });
 

@@ -10,6 +10,7 @@ export type {
   ProviderErrorKind,
   AgentTurnRunnerDeps,
   CredentialResolver,
+  ToolLoopLimits,
   ToolTraceCallback,
 } from "./runtime.js";
 export { createSessionSummarizer } from "./summarizer.js";

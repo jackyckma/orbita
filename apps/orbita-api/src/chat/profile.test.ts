@@ -20,6 +20,9 @@ describe("Orbita Chat model and tools", () => {
     expect(prompt).toContain("ticket_list");
     expect(prompt).toContain("executor_list");
     expect(prompt).toContain("已儲存的開場");
+    expect(prompt).toContain("hub/latest-brief");
+    expect(prompt).toContain("工具最多 12 步");
+    expect(prompt).toContain("owner/name");
   });
 
   it("uses Anthropic first unless ORBITA_CHAT_PROVIDER=minimax", () => {

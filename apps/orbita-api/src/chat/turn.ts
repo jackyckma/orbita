@@ -9,7 +9,18 @@ import {
 } from "@orbita/sessions";
 import { estimateTurnUsage } from "./budget.js";
 
+/** Chat stops gathering after this many executed tool calls, then asks for text. */
+export const CHAT_MAX_TOOL_STEPS = 12;
+
+export function chatEmptyAnswer(toolCallsMade: number): string {
+  return `已執行 ${toolCallsMade} 個工具但未能完成回答，請再試或把問題縮窄`;
+}
+
 const turnBags = new AsyncLocalStorage<{ calls: ToolCallTrace[] }>();
+
+export const chatTurnProgress = new AsyncLocalStorage<{
+  onTool?: (call: ToolCallTrace) => void | Promise<void>;
+}>();
 
 type UsageLogger = {
   info: (obj: Record<string, unknown>, msg?: string) => void;
@@ -69,14 +80,25 @@ export function createChatTurnRunner(
 ): AgentTurnRunner {
   const inner = createAgentTurnRunner(env, {
     ...deps,
+    toolLoop: deps.toolLoop ?? {
+      maxIterations: CHAT_MAX_TOOL_STEPS,
+      maxSteps: CHAT_MAX_TOOL_STEPS,
+      emptyAnswer: chatEmptyAnswer,
+    },
     onToolTrace: (event) => {
-      if (event.phase === "complete") {
-        turnBags.getStore()?.calls.push({
-          name: event.tool_name,
-          success: event.success === true,
-        });
+      if (event.phase !== "complete") {
+        void deps.onToolTrace?.(event);
+        return;
       }
-      deps.onToolTrace?.(event);
+      const call: ToolCallTrace = {
+        name: event.tool_name,
+        success: event.success === true,
+      };
+      turnBags.getStore()?.calls.push(call);
+      const notify = chatTurnProgress.getStore()?.onTool?.(call);
+      return Promise.resolve(notify).finally(() => {
+        void deps.onToolTrace?.(event);
+      });
     },
   });
   return attachChatUsage(inner, logger);

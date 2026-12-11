@@ -117,6 +117,12 @@ describe("hub chat tool wiring", () => {
     expect(parameters.properties?.detail?.enum).toEqual(["compact", "full"]);
   });
 
+  it("rejects a relative portfolio_brief since before reading notes", async () => {
+    const result = await executeHubTool("portfolio_brief", { since: "today" }, deps(null));
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("2026-12-04T00:00:00.000Z");
+  });
+
   it("rejects an unknown portfolio_brief detail before reading notes", async () => {
     const result = await executeHubTool(
       "portfolio_brief",
