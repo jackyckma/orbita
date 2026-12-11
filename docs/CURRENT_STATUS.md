@@ -48,12 +48,12 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 
 ## E-17 — Agent principals
 
-Lane: [`packages/lane-agent-principals`](../packages/lane-agent-principals/INTERFACE.md). Per-agent identity, scope vocabulary, and append-only audit. The code default stays off; production has principals **on** and scopes in **shadow** since 2026-12-08 ([D-006](autopilot/decisions.json) still open).
+Lane: [`packages/lane-agent-principals`](../packages/lane-agent-principals/INTERFACE.md). Per-agent identity, scope vocabulary, and append-only audit. The code default stays off; production has principals **on** since 2026-12-08 and scopes in **enforce** since 2026-12-10T15:27Z ([D-006](autopilot/decisions.json) decided).
 
 | Piece | Status |
 |-------|--------|
-| `ORBITA_AGENT_PRINCIPALS_ENABLED` | **on** on prod since 2026-12-08 ([D-006](autopilot/decisions.json) still open; option A in progress) |
-| `ORBITA_AGENT_SCOPES_MODE` | **shadow** since 2026-12-08 (`off` \| `shadow` \| `enforce`; review would-deny audit ~2026-12-15, then founder decides enforce — [D-006](autopilot/decisions.json)) |
+| `ORBITA_AGENT_PRINCIPALS_ENABLED` | **on** on prod since 2026-12-08 ([D-006](autopilot/decisions.json) decided) |
+| `ORBITA_AGENT_SCOPES_MODE` | **enforce** on prod since 2026-12-10T15:27Z (`off` \| `shadow` \| `enforce`; revert = `shadow` — [D-006](autopilot/decisions.json) option B enforce early) |
 | T-0107 contracts + INTERFACE | ✅ |
 | T-0109 API key suspension | ✅ |
 | T-0114 monorepo build graph | ✅ |
