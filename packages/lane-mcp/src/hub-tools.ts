@@ -30,8 +30,10 @@ import {
   executeGithubGetFile,
   executeGithubListCommits,
   executeGithubListPullRequests,
+  GITHUB_REPO_ARG_DESCRIPTION,
 } from "./github-read.js";
 import { executeTriggerAutomation } from "./trigger-automation.js";
+import { executeWakeTargets } from "./wake-targets.js";
 import {
   HUB_START_HERE_KEY,
   buildStartHereResult,
@@ -195,7 +197,11 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
-        since: { type: "string", description: "ISO-8601 inclusive lower bound on report updated_at" },
+        since: {
+          type: "string",
+          description:
+            "ISO-8601 inclusive lower bound on report updated_at. Omit for the last 7 days. Example: 2026-12-04T00:00:00.000Z. Words like today or 7d are rejected.",
+        },
         until: { type: "string", description: "ISO-8601 exclusive upper bound (default: now UTC)" },
         project: { type: "string", description: "Optional project slug filter (enabled registry projects only)" },
         detail: {
@@ -205,7 +211,6 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
             "compact (default) or full. full is for drilling into one project and is much larger.",
         },
       },
-      required: ["since"],
     },
   },
   {
@@ -331,7 +336,7 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
-        repo: { type: "string", description: "owner/repo" },
+        repo: { type: "string", description: GITHUB_REPO_ARG_DESCRIPTION },
         path: { type: "string" },
         ref: { type: "string", description: "Branch, tag, or sha (default: repo default branch)" },
       },
@@ -344,7 +349,7 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
-        repo: { type: "string", description: "owner/repo" },
+        repo: { type: "string", description: GITHUB_REPO_ARG_DESCRIPTION },
         branch: { type: "string" },
         limit: { type: "integer", minimum: 1, maximum: 50 },
         since: { type: "string", description: "ISO-8601 date filter" },
@@ -354,12 +359,17 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
   },
   {
     name: "github_list_pull_requests",
-    description: "List pull requests for a GitHub repo. Uses the github_read credential.",
+    description:
+      "List pull requests for a GitHub repo. repo is owner/name (example jackyckma/orbita), not a project slug. state is open, closed, or all; omit for open. Uses the github_read credential.",
     parameters: {
       type: "object",
       properties: {
-        repo: { type: "string", description: "owner/repo" },
-        state: { type: "string", enum: ["open", "closed", "all"] },
+        repo: { type: "string", description: GITHUB_REPO_ARG_DESCRIPTION },
+        state: {
+          type: "string",
+          enum: ["open", "closed", "all"],
+          description: "open, closed, or all. Omit for open.",
+        },
       },
       required: ["repo"],
     },
@@ -367,15 +377,38 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
   {
     name: "trigger_automation",
     description:
-      "On-demand nudge for orbita Maker or Checker Cursor Automations (webhook trigger). Writes an audit note.",
+      "On-demand webhook wake for Cursor repo Maker/Checker automations (default repo orbita) or Grok bots. Writes an audit note.",
     parameters: {
       type: "object",
       properties: {
-        lane: { type: "string", enum: ["maker", "checker"] },
+        lane: {
+          type: "string",
+          enum: ["maker", "checker"],
+          description: "Required for cursor automations",
+        },
+        repo: {
+          type: "string",
+          description: "Repo slug for cursor automations (default orbita)",
+        },
+        executor: {
+          type: "string",
+          enum: ["cursor", "grok"],
+          description: "Default cursor; use grok for Grok bot webhooks",
+        },
+        target: {
+          type: "string",
+          description: "Grok bot target slug when executor is grok",
+        },
         reason: { type: "string" },
       },
-      required: ["lane", "reason"],
+      required: ["reason"],
     },
+  },
+  {
+    name: "wake_targets",
+    description:
+      "List configured webhook wake credentials (names and last triggered time only; never URLs or secrets).",
+    parameters: { type: "object", properties: {} },
   },
   {
     name: "executor_list",
@@ -663,8 +696,7 @@ export async function executeHubTool(
         return ok({ changed: result.changed, charter: result.charter, event: result.event });
       }
       case "portfolio_brief": {
-        const since = reqString(input, "since");
-        if (isFail(since)) return since;
+        const since = optString(input, "since");
         const detailRaw = input.detail;
         let detail: "compact" | "full" | undefined;
         if (detailRaw === undefined) {
@@ -686,20 +718,44 @@ export async function executeHubTool(
         return ok(brief);
       }
       case "trigger_automation": {
-        const lane = input.lane;
-        if (lane !== "maker" && lane !== "checker") {
-          return fail("lane must be maker or checker");
-        }
         const reason = reqString(input, "reason");
         if (isFail(reason)) return reason;
+        const executorRaw = input.executor;
+        const executor =
+          executorRaw === undefined
+            ? undefined
+            : executorRaw === "cursor" || executorRaw === "grok"
+              ? executorRaw
+              : null;
+        if (executor === null) {
+          return fail("executor must be cursor or grok");
+        }
+        let lane: "maker" | "checker" | undefined;
+        if (input.lane !== undefined) {
+          if (input.lane !== "maker" && input.lane !== "checker") {
+            return fail("lane must be maker or checker");
+          }
+          lane = input.lane;
+        }
         const result = await executeTriggerAutomation(
           { clientId, credentialsDb, secretsKey, memoryDb, memoryEnv },
-          { lane, reason },
+          {
+            executor,
+            repo: optString(input, "repo"),
+            lane,
+            target: optString(input, "target"),
+            reason,
+          },
         );
         if (!result.ok) {
           if (result.kind === "invalid_input") return fail(result.message);
           if (result.kind === "credential_missing") {
             return fail(`Missing credential: ${result.credential_name}. ${result.message}`);
+          }
+          if (result.kind === "rate_limited") {
+            return fail(
+              `${result.message} (retry after ${result.retry_after_seconds}s)`,
+            );
           }
           return {
             text: JSON.stringify(
@@ -715,13 +771,38 @@ export async function executeHubTool(
             isError: true,
           };
         }
+        if (result.outcome === "daily_cap_reached") {
+          return ok({
+            outcome: result.outcome,
+            note_id: result.note_id,
+            credential_name: result.credential_name,
+            daily_cap: result.daily_cap,
+            wakes_today: result.wakes_today,
+            lane,
+            repo: optString(input, "repo") ?? "orbita",
+            executor: executor ?? "cursor",
+            target: optString(input, "target"),
+            reason,
+          });
+        }
         return ok({
           outcome: result.outcome,
           note_id: result.note_id,
           credential_name: result.credential_name,
           lane,
+          repo: optString(input, "repo") ?? "orbita",
+          executor: executor ?? "cursor",
+          target: optString(input, "target"),
           reason,
         });
+      }
+      case "wake_targets": {
+        const result = await executeWakeTargets({
+          clientId,
+          credentialsDb,
+          memoryDb,
+        });
+        return ok(result);
       }
       case "github_get_file": {
         const repo = reqString(input, "repo");

@@ -6,13 +6,15 @@
 
 WSL home runner can use Antigravity CLI (`agy`) as a second engine. Default stays Codex. `ORBITA_RUNNER_ENGINE=codex|antigravity`, and ticket `data.engine` (or a top-level `engine`) overrides it. Non-interactive invocation, confirmed from Google's headless docs, is `agy -p` in the worktree directory. Heartbeat `engines.codex` and `engines.antigravity` are a version string or `null`. `codex_version` remains. Founder steps are in `docs/personal-steward/wsl-home-runner.md`. No API, auth, or prod change. Pluto still needs `git pull` and `install.sh` after this merges, plus a one-time human `agy` login.
 
+Orbita Chat no longer stores an empty assistant reply when the tool loop hits its cap or the model returns no text. Chat stops after 12 tool calls, then makes one tools-off model call. If that call is empty or throws, the reply is 「已執行 N 個工具但未能完成回答，請再試或把問題縮窄」. The phone page shows 「處理中…」 and elapsed seconds immediately, and lists tools over SSE. Short questions are steered to `hub/start-here` or `hub/latest-brief`. `portfolio_brief` treats a missing `since` as the last 7 days. GitHub `repo` accepts a github.com URL and rejects a bare slug. Not deployed until this merges.
+
 ## Previous change (2026-12-10)
 
 WSL home runner, first version, under `runners/wsl/`. Pull executor `wsl-home-runner` (planned, code/docs) is in the personal-jacky seed. One tick heartbeats `runner/wsl-home/heartbeat`, lists tickets owned by that id, and exits when the list is empty. A ticket is claimed, done with `codex exec --full-auto` in a git worktree, pushed as `runner/<ticket-id>`, and completed with the PR URL. systemd user timers: work every 10 minutes, heartbeat every 15 minutes. Daily chief-of-staff treats a heartbeat older than 45 minutes as offline. Founder guide: `docs/personal-steward/wsl-home-runner.md`. The documented API key scopes stay `sessions:use, notes:read`. Ticket tools need `tickets:read`, `tickets:claim`, and `tickets:write:dev`; that is an open item, scopes were not widened. API, auth, and prod config were not changed.
 
 ## Previous change (2026-12-09)
 
-Poe server bot: `POST /v1/poe` calls a Poe-hosted model (default `Claude-Sonnet-5.5`, `ORBITA_POE_MODEL_BOT`) and runs the hub tool set in-process. It does not spend Orbita Anthropic/MiniMax keys or the chat EUR cap. At most 8 tool rounds, then a final text call. Flag `ORBITA_POE_BOT_ENABLED` defaults off. Founder runbook: `docs/personal-steward/multi-ai-access.md` section Poe. Not deployed. Do not put `ORBITA_POE_ACCESS_KEY` in chat or git. Enabling the flag and setting the key on Coolify needs founder review. First live message should be checked against Poe point usage.
+MyNote charter slug `mynote` for `personal-jacky`: product, tier 1, autonomy high, active, repo `jackyckma/mynote`, domain `mynote.prismstudio.cc`. Direction B: articles and knowledge live in Orbita; MyNote is the viewer and editor. `seedProjectCharters` already inserts missing slugs into a tenant that has rows, and leaves edited charters alone; API boot uses that path, so production `personal-jacky` receives `mynote` on the next start. `portfolio-registry.json` enables the repo for the 06:00 UTC collect. The row is appended after existing projects so it does not occupy the same array slot as open PR #102 (`jackyma-info`, `agent-mind-en`). No Coolify uuid, no credential or prod env change. Not deployed.
 
 Poe integration was subsequently removed on `main` (#106); use Orbita Chat — see `docs/personal-steward/multi-ai-access.md#poe` and `docs/implementation-notes.md`.
 
@@ -56,8 +58,8 @@ Cron harness tick no longer wedges after one failed slot: `next_run_at` advances
 
 | Item | Value |
 |------|--------|
-| Branch | `cursor/orbita-portfolio-coverage-for-autoorbit-agent-system-book-4b13` |
-| Commit | merge `origin/main` into PR #102 (portfolio registry + collector) |
+| Branch | `cursor/orbita-add-mynote-charter-tier-1-portfolio-coverage-7827` |
+| Commit | merge `origin/main` into mynote charter PR (keep mynote seed/registry; absorb WSL runner + admin insights from main) |
 | Prod API | https://api.get-orbita.com — **`0.0.1-w36`** |
 | Marketing site | https://get-orbita.com |
 | Autopilot | Maker/Checker twice daily — see `docs/autopilot/` |

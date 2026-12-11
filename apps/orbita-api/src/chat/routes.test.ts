@@ -9,6 +9,7 @@ import type { SessionRow } from "@orbita/sessions";
 import { describe, expect, it, vi } from "vitest";
 import { createChatConsoleRoutes } from "./console.js";
 import { createChatRoutes, type ChatDeps } from "./routes.js";
+import { chatTurnProgress } from "./turn.js";
 
 const TOKEN = "admin-token";
 const SECRETS = "secrets-key-16chars";
@@ -132,5 +133,78 @@ describe("Orbita Chat budget cap", () => {
     const body = (await res.json()) as { error: { code: string } };
     expect(body.error.code).toBe("quota_exceeded");
     expect(postMessage).not.toHaveBeenCalled();
+  });
+});
+
+describe("Orbita Chat progress stream", () => {
+  const posted = {
+    execution_meta: {
+      model_used: "claude-sonnet-4-6",
+      provider: "anthropic",
+      failover_occurred: false,
+    },
+    user_message: {
+      id: "u",
+      role: "user",
+      input: { type: "text" as const, text: "今日重點" },
+      created_at: "2026-12-11T12:00:00.000Z",
+    },
+    assistant_message: {
+      id: "a",
+      role: "assistant",
+      output: { natural_language: "三句重點。", structured: { reply: "三句重點。" } },
+      created_at: "2026-12-11T12:00:01.000Z",
+    },
+  };
+
+  it("streams tool events and then the final answer", async () => {
+    const res = await buildApp(
+      deps({
+        postMessage: async () => {
+          await chatTurnProgress.getStore()?.onTool?.({ name: "portfolio_brief", success: false });
+          await chatTurnProgress.getStore()?.onTool?.({ name: "memory_get", success: true });
+          return posted;
+        },
+      }),
+    ).request(`/v1/chat/conversations/${CONV}/messages`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "text/event-stream",
+        "x-orbita-admin-token": TOKEN,
+      },
+      body: JSON.stringify({ text: "今日重點" }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("content-type")).toContain("text/event-stream");
+    const body = await res.text();
+    expect(body).toContain("event: status");
+    expect(body).toContain("portfolio_brief");
+    expect(body).toContain("event: done");
+    expect(body).toContain("三句重點。");
+    const script = await buildApp(deps()).request("/chat/sse-parse.js");
+    expect(script.status).toBe(200);
+  });
+
+  it("streams an error event when the turn fails", async () => {
+    const res = await buildApp(
+      deps({
+        postMessage: async () => {
+          throw new Error("模型沒有回應");
+        },
+      }),
+    ).request(`/v1/chat/conversations/${CONV}/messages`, {
+      method: "POST",
+      headers: {
+        "content-type": "application/json",
+        accept: "text/event-stream",
+        "x-orbita-admin-token": TOKEN,
+      },
+      body: JSON.stringify({ text: "今日重點" }),
+    });
+    expect(res.status).toBe(200);
+    const body = await res.text();
+    expect(body).toContain("event: error");
+    expect(body).toContain("模型沒有回應");
   });
 });

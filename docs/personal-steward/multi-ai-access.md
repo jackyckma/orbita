@@ -24,7 +24,7 @@ Claude app 在香港開不了、Gemini 自訂 MCP 又限美國時，用瀏覽器
 
 `https://api.get-orbita.com/chat`
 
-這是 orbita-api 上的一頁（手機優先），也是之後 UI（E-18）的起點。對話存在 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）。模型看得到的工具跟這個 MCP 的 hub 能力同一套（`orbita_start_here`、記憶、筆記、`project_list` / `project_get` / `project_update`、`portfolio_brief`、GitHub 唯讀、`trigger_automation`），另外加上既有的 `web_search`。系統提示會要求 `portfolio_brief` 用 compact，只有鑽進單一專案才傳 `detail=full`，並先用 `project_list` 看 tier 與自主權。預設繁體中文。主模型是 `ANTHROPIC_MODEL`，失敗才改 MiniMax；`ORBITA_CHAT_PROVIDER=minimax` 可以把順序對調。
+這是 orbita-api 上的一頁（手機優先），也是之後 UI（E-18）的起點。對話存在 hub tenant（`ORBITA_HUB_CLIENT_ID`，沒設就是 `personal-jacky`）。模型看得到的工具跟這個 MCP 的 hub 能力同一套（`orbita_start_here`、記憶、筆記、`project_list` / `project_get` / `project_update`、`portfolio_brief`、GitHub 唯讀、`trigger_automation`），另外加上既有的 `web_search`。系統提示會要求 `portfolio_brief` 用 compact，只有鑽進單一專案才傳 `detail=full`，並先用 `project_list` 看 tier 與自主權。預設繁體中文。主模型是 `ANTHROPIC_MODEL`，失敗才改 MiniMax；`ORBITA_CHAT_PROVIDER=minimax` 可以把順序對調。簡短問題優先讀 `hub/start-here` 或 `hub/latest-brief`，工具最多 12 步。步數用盡或模型沒有文字時，會再呼叫一次且關掉工具；仍沒有文字就回「已執行 N 個工具但未能完成回答，請再試或把問題縮窄」。送出後頁面立刻顯示「處理中…」和經過秒數，並隨著工具完成更新清單。送出鈕在這段時間不能再按。失敗或超過 5 分鐘會顯示錯誤。
 
 手機登入：
 

@@ -1,7 +1,7 @@
 import type { SessionRow } from "@orbita/sessions";
 import { describe, expect, it } from "vitest";
 import { estimateCostEur } from "./budget.js";
-import { attachChatUsage } from "./turn.js";
+import { attachChatUsage, chatEmptyAnswer, CHAT_MAX_TOOL_STEPS } from "./turn.js";
 
 function session(): SessionRow {
   return {
@@ -28,6 +28,11 @@ function session(): SessionRow {
 }
 
 describe("chat turn usage", () => {
+  it("caps tool steps and names the Traditional Chinese empty answer", () => {
+    expect(CHAT_MAX_TOOL_STEPS).toBe(12);
+    expect(chatEmptyAnswer(16)).toBe("已執行 16 個工具但未能完成回答，請再試或把問題縮窄");
+  });
+
   it("prices the summed provider tokens instead of only the final answer", async () => {
     const runner = attachChatUsage(
       async () => ({

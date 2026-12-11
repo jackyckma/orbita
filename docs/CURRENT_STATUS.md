@@ -38,21 +38,22 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 | Project charters | Postgres `project_charters` (drizzle `0001`); `project_list` / `project_get` / `project_update` |
 | Portfolio repo reports | `jackyma-info` (`jackyckma/AutoOrbit`) and `agent-mind-en` (`jackyckma/agent_system_book`) are enabled in `portfolio-registry.json`. After this is on main, the 06:00 UTC git collect writes their repo reports; `portfolio_brief` then lists `jackyma-info` (tier 2). PR listing HTTP 403 degrades the report instead of failing it. Not deployed until merge. |
 | Executor capability table | seed for `personal-jacky` in `packages/lane-portfolio`; `executor_update` is hub-only and writes before/after history. Not a production flag. |
-| Orbita Chat `GET /chat` | code on this branch — phone browser, hub tools + `web_search`, monthly EUR cap |
+| Orbita Chat `GET /chat` | phone browser, hub tools + `web_search`, monthly EUR cap. A turn that ends without text gets one tools-off closing call (12 tool steps). The page shows 「處理中…」 and live tool names over SSE. Not deployed until this merges. |
 | Poe | removed (server bot + API); use Orbita Chat — see `docs/personal-steward/multi-ai-access.md#poe` |
 | PA1.5 Claude Custom Connector | ✅ OAuth + DCR (user connected) |
 | Notes export `GET /v1/notes/export` | ✅ w36 (see `memory-conventions.md`) |
 | D-001 notes seed | ✅ manual / Claude Desktop (not Autopilot-invented) |
+| MyNote charter | seed slug `mynote` (tier 1, autonomy high). Direction B: articles and knowledge live in Orbita; MyNote is the viewer and editor. `jackyckma/mynote` is enabled for the 06:00 UTC repo report. Not deployed until merge. |
 | WSL home runner | planned executor `wsl-home-runner` (pull, code/docs). Guide: [`wsl-home-runner.md`](personal-steward/wsl-home-runner.md). Heartbeat `runner/wsl-home/heartbeat`; 45 minutes stale = offline. Engine `ORBITA_RUNNER_ENGINE=codex` (default) or `antigravity`; ticket `data.engine` overrides |
 
 ## E-17 — Agent principals
 
-Lane: [`packages/lane-agent-principals`](../packages/lane-agent-principals/INTERFACE.md). Per-agent identity, scope vocabulary, and append-only audit. The code default stays off; production has principals **on** and scopes in **shadow** since 2026-12-08 ([D-006](autopilot/decisions.json) still open).
+Lane: [`packages/lane-agent-principals`](../packages/lane-agent-principals/INTERFACE.md). Per-agent identity, scope vocabulary, and append-only audit. The code default stays off; production has principals **on** since 2026-12-08 and scopes in **enforce** since 2026-12-10T15:27Z ([D-006](autopilot/decisions.json) decided).
 
 | Piece | Status |
 |-------|--------|
-| `ORBITA_AGENT_PRINCIPALS_ENABLED` | **on** on prod since 2026-12-08 ([D-006](autopilot/decisions.json) still open; option A in progress) |
-| `ORBITA_AGENT_SCOPES_MODE` | **shadow** since 2026-12-08 (`off` \| `shadow` \| `enforce`; review would-deny audit ~2026-12-15, then founder decides enforce — [D-006](autopilot/decisions.json)) |
+| `ORBITA_AGENT_PRINCIPALS_ENABLED` | **on** on prod since 2026-12-08 ([D-006](autopilot/decisions.json) decided) |
+| `ORBITA_AGENT_SCOPES_MODE` | **enforce** on prod since 2026-12-10T15:27Z (`off` \| `shadow` \| `enforce`; revert = `shadow` — [D-006](autopilot/decisions.json) option B enforce early) |
 | T-0107 contracts + INTERFACE | ✅ |
 | T-0109 API key suspension | ✅ |
 | T-0114 monorepo build graph | ✅ |

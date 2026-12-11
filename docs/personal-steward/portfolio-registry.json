@@ -108,6 +108,17 @@
       "expected_cadence_hours": 24,
       "enabled": false,
       "notes": "Hub visibility only — no collectors expected. Personal/pet project — rule-engine tango composition + piano learning webapp. Registered 2026-08-10. docs/autopilot/ scaffolding present but Maker/Checker Cursor Automations NOT configured — direct interactive sessions only. Deployed at https://tangoatelier.zeabur.app/atelier."
+    },
+    {
+      "slug": "mynote",
+      "display_name": "MyNote",
+      "github": "jackyckma/mynote",
+      "github_default_branch": "main",
+      "zeabur_project_name": null,
+      "runtime_report_url": null,
+      "expected_cadence_hours": 24,
+      "enabled": true,
+      "notes": "Charter slug mynote (tier 1). Markdown knowledge base and viewer for Orbita. Direction B: articles and knowledge live in Orbita; MyNote is the viewer and editor. Host mynote.prismstudio.cc on Coolify. No Coolify application uuid in this registry — deploy line skipped (not_configured)."
     }
   ]
 }

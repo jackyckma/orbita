@@ -101,7 +101,7 @@
           "repo": {
             "type": "string",
             "minLength": 1,
-            "description": "owner/repo"
+            "description": "owner/name, for example jackyckma/orbita. A github.com URL is accepted. A project slug without a slash is rejected."
           },
           "path": {
             "type": "string",
@@ -126,7 +126,7 @@
           "repo": {
             "type": "string",
             "minLength": 1,
-            "description": "owner/repo"
+            "description": "owner/name, for example jackyckma/orbita. A github.com URL is accepted. A project slug without a slash is rejected."
           },
           "branch": {
             "type": "string"
@@ -154,7 +154,7 @@
           "repo": {
             "type": "string",
             "minLength": 1,
-            "description": "owner/repo"
+            "description": "owner/name, for example jackyckma/orbita. A github.com URL is accepted. A project slug without a slash is rejected."
           },
           "state": {
             "type": "string",
@@ -162,7 +162,8 @@
               "open",
               "closed",
               "all"
-            ]
+            ],
+            "description": "open, closed, or all. Omit for open."
           }
         },
         "required": [
@@ -393,7 +394,7 @@
           "since": {
             "type": "string",
             "minLength": 1,
-            "description": "ISO-8601 inclusive lower bound on report updated_at"
+            "description": "ISO-8601 inclusive lower bound on report updated_at. Omit for the last 7 days. Example: 2026-12-04T00:00:00.000Z. Words like today or 7d are rejected."
           },
           "until": {
             "type": "string",
@@ -411,10 +412,7 @@
             ],
             "description": "compact (default) or full. full is for drilling into one project and is much larger."
           }
-        },
-        "required": [
-          "since"
-        ]
+        }
       }
     },
     {
@@ -574,22 +572,47 @@
       "inputSchema": {
         "type": "object",
         "properties": {
+          "executor": {
+            "type": "string",
+            "enum": [
+              "cursor",
+              "grok"
+            ],
+            "description": "Default cursor; use grok for Grok bot webhooks"
+          },
           "lane": {
             "type": "string",
             "enum": [
               "maker",
               "checker"
-            ]
+            ],
+            "description": "Required for cursor automations"
           },
           "reason": {
             "type": "string",
             "minLength": 1
+          },
+          "repo": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Repo slug for cursor automations (default orbita)"
+          },
+          "target": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Grok bot target slug when executor is grok"
           }
         },
         "required": [
-          "lane",
           "reason"
         ]
+      }
+    },
+    {
+      "name": "wake_targets",
+      "inputSchema": {
+        "type": "object",
+        "properties": {}
       }
     }
   ]

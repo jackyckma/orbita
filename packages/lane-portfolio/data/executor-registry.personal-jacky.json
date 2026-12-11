@@ -28,7 +28,7 @@
       "cost_model": "plan-included",
       "trust": "internal",
       "status": "active",
-      "notes": "Pulls on each repo's Maker/Checker schedule and exits when that repo has nothing to do."
+      "notes": "Pulls on each repo's Maker/Checker schedule and exits when that repo has nothing to do. On-demand wake: MCP trigger_automation (cursor_webhook_<repo>_<lane> credentials) or wake_targets to list configured webhooks."
     },
     {
       "id": "grok-bot",
@@ -42,7 +42,7 @@
       "cost_model": "plan-included",
       "trust": "external-untrusted",
       "status": "planned",
-      "notes": "Pilot executor on a shared computer. One API key per bot. Do not connect to untrusted web until E-17 enforce is on."
+      "notes": "Pilot executor on a shared computer. One API key per bot. Do not connect to untrusted web until E-17 enforce is on. On-demand wake via trigger_automation with executor=grok and grok_webhook_<target> credentials."
     },
     {
       "id": "chatgpt-tasks",

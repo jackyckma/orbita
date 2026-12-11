@@ -30,6 +30,22 @@ export const personalJackyCharterSeeds: CharterSeed[] = [
       "Research item: agent infrastructure: agent email, agent password/credential manager, separate brand accounts.",
   },
   {
+    slug: "mynote",
+    name: "MyNote",
+    kind: "product",
+    goal: "Markdown knowledge base and viewer for Orbita: saved articles, notes, visualisation.",
+    constraints: STOP,
+    autonomy_level: "high",
+    priority_tier: 1,
+    budget_eur_month: null,
+    repos: ["jackyckma/mynote"],
+    domains: ["mynote.prismstudio.cc"],
+    status: "active",
+    temp_boost: null,
+    notes:
+      "Direction B (founder 2026-12-09): articles and knowledge live in Orbita; MyNote is the viewer and editor. Knowledge/data track, note 2ef63b07-c4f0-4a4c-8c60-3780b357d609. Hosted at mynote.prismstudio.cc on Coolify. prismstudio.cc itself stays a shared domain, not a project; this hostname belongs on this charter.",
+  },
+  {
     slug: "jackyma-info",
     name: "jackyma.info",
     kind: "product",
