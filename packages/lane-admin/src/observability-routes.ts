@@ -1,6 +1,8 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { notFound } from "@orbita/platform";
 import { buildTrajectoryReplay } from "@orbita/trajectory";
+import { loadAttentionSignals } from "./attention-signals.js";
+import { buildAttentionInsights } from "./insights.js";
 import type { AdminDb } from "./settings.js";
 import {
   getAdminSession,
@@ -236,6 +238,40 @@ export function createAdminObservabilityRoutes(
       throw notFound("Scheduler job not found");
     }
     return c.json({ job }, 200);
+  });
+
+  const attentionRoute = createRoute({
+    method: "get",
+    path: "/attention",
+    tags: ["Admin"],
+    summary: "Founder attention summary (read-only)",
+    responses: {
+      200: {
+        description: "Attention insights. Empty list means nothing needs action.",
+        content: {
+          "application/json": {
+            schema: z.object({
+              generated_at: z.string(),
+              insights: z.array(
+                z.object({
+                  id: z.string(),
+                  severity: z.enum(["red", "amber", "info"]),
+                  sentence: z.string(),
+                  hint: z.string(),
+                }),
+              ),
+            }),
+          },
+        },
+      },
+    },
+  });
+
+  app.openapi(attentionRoute, async (c) => {
+    const now = new Date();
+    const signals = await loadAttentionSignals(adminDb, { now });
+    const insights = buildAttentionInsights(signals, now);
+    return c.json({ generated_at: now.toISOString(), insights }, 200);
   });
 
   return app;

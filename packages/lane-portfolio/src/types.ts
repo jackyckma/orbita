@@ -119,6 +119,15 @@ export type GithubCommit = {
   date: string | null;
 };
 
+/** Open pull request. Work on a branch counts even when the default branch is quiet. */
+export type GithubOpenPullRequest = {
+  number: number;
+  title: string;
+  branch: string;
+  draft: boolean;
+  updatedAt: string | null;
+};
+
 export type FetchedAutopilotFiles = {
   backlog: AutopilotBacklog | null;
   roadmap: unknown | null;
@@ -137,6 +146,13 @@ export type NormalizeRepoReportInput = {
   sourceSha: string | null;
   files: FetchedAutopilotFiles;
   commits: GithubCommit[];
+  /** Open pull requests. Omitted means the caller did not list them. */
+  pullRequests?: GithubOpenPullRequest[];
+  /**
+   * Set when PR listing did not succeed. The report stays non-failed and
+   * this string is appended to risks (403 uses the Pull requests:read line).
+   */
+  prListingRisk?: string | null;
   /** Previous period report's ask body, if any. */
   previousAsk: string | null;
   /** Hard failure (e.g. private repo 404 / no access). */

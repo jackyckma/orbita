@@ -33,6 +33,21 @@ describe("parseNoteListFilters", () => {
     expect(filters.since?.toISOString()).toBe("2026-01-01T00:00:00.000Z");
     expect(filters.until).toBeUndefined();
   });
+
+  it("parses updated_since alias and extra frontmatter keys", () => {
+    const filters = parseNoteListFilters({
+      updated_since: "2026-02-01T00:00:00.000Z",
+      kind: "doc",
+      read_status: "unread",
+      status: "active",
+    });
+    expect(filters.since?.toISOString()).toBe("2026-02-01T00:00:00.000Z");
+    expect(filters).toMatchObject({
+      kind: "doc",
+      read_status: "unread",
+      status: "active",
+    });
+  });
 });
 
 describe("noteMatchesListFilters", () => {
@@ -53,6 +68,27 @@ describe("noteMatchesListFilters", () => {
   it("filters by type case-insensitively", () => {
     expect(noteMatchesListFilters(base, { type: "report" })).toBe(true);
     expect(noteMatchesListFilters(base, { type: "decision" })).toBe(false);
+  });
+
+  it("filters by kind, read_status, and status", () => {
+    const rich = note({
+      frontmatter: {
+        project: "mynote",
+        type: "chapter",
+        kind: "doc",
+        read_status: "unread",
+        status: "draft",
+      },
+      updated_at: base.updated_at,
+    });
+    expect(
+      noteMatchesListFilters(rich, {
+        kind: "doc",
+        read_status: "unread",
+        status: "draft",
+      }),
+    ).toBe(true);
+    expect(noteMatchesListFilters(rich, { status: "published" })).toBe(false);
   });
 
   it("applies since inclusive and until exclusive on updated_at", () => {

@@ -1,9 +1,12 @@
-import { and, eq } from "drizzle-orm";
+import { and, eq, like } from "drizzle-orm";
 import type { SessionsDb } from "./db/client.js";
 import { usageLedger } from "./db/schema.js";
 
 /** Chat turns use this source. Other callers pick their own. */
 export const CHAT_USAGE_SOURCE = "chat";
+
+/** MyNote assist rows use `assist:<caller>`. */
+export const ASSIST_USAGE_PREFIX = "assist:";
 
 export type UsageLedgerInput = {
   clientId: string;
@@ -46,14 +49,27 @@ export async function recordUsage(db: SessionsDb, input: UsageLedgerInput): Prom
   await db.db.insert(usageLedger).values(usageLedgerValues(input));
 }
 
+export async function sumAssistUsageEur(
+  db: SessionsDb,
+  clientId: string,
+  month: string,
+): Promise<number> {
+  return sumUsageEur(db, clientId, month, ASSIST_USAGE_PREFIX, { prefix: true });
+}
+
 export async function sumUsageEur(
   db: SessionsDb,
   clientId: string,
   month: string,
   source?: string,
+  options?: { prefix?: boolean },
 ): Promise<number> {
   const conditions = [eq(usageLedger.clientId, clientId), eq(usageLedger.month, month)];
-  if (source) conditions.push(eq(usageLedger.source, source));
+  if (source) {
+    conditions.push(
+      options?.prefix ? like(usageLedger.source, `${source}%`) : eq(usageLedger.source, source),
+    );
+  }
   const rows = await db.db
     .select({ eur: usageLedger.eur })
     .from(usageLedger)

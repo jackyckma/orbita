@@ -46,7 +46,7 @@ Google 公開的資格：個人 Google 帳號、18 歲以上、人在美國、�
 5. **Next**，照畫面完成登入。瀏覽器會開 Orbita 同意頁：API key + `personal-jacky`。
 6. 聊天時輸入 `@`，選這個 app，Gemini 才會用它。寫入類工具 Google 會再要你確認一次。
 
-Gemini 能做的事就是 MCP 工具：記憶、筆記、搜尋、`project_list` / `project_get` / `project_update`、`portfolio_brief`（預設 compact；`detail=full` 只用於單一專案）、GitHub 唯讀、`trigger_automation`，以及 tickets 有打開時的 `ticket_*`。它不代替 Claude hub 去執行決定。`project_update` 只在 hub tenant 成功，而且要寫 who（`updated_by`）和 why（`reason`）。完整報告約數十萬字時，自訂 MCP 會停在 “Connecting to Orbita”。
+Gemini 能做的事就是 MCP 工具：記憶、筆記、搜尋、`project_list` / `project_get` / `project_update`、`portfolio_brief`（預設 compact；`detail=full` 只用於單一專案）、GitHub 唯讀、`trigger_automation`，以及 tickets 有打開時的 `ticket_*`。它不代替 Claude hub 去執行決定。`project_update` 只在 hub tenant 成功，而且要寫 who（`updated_by`）和 why（`reason`）。完整報告約數十萬字時，自訂 MCP 會停在 “Connecting to Orbita”。筆記清單 **`note_list`** 現支援 frontmatter 篩選（`type`、`kind`、`project`、`read_status`、`status`）、`updated_since`、`limit`／`cursor` 分頁，以及 `include_frontmatter`（MyNote vault 用）；細節見 `packages/lane-mcp/INTERFACE.md` 與 `memory-conventions.md`。
 
 ## ChatGPT
 
@@ -71,8 +71,10 @@ Grok 當 MCP 呼叫端時，能做的事與上面相同。Grok **bot** 當 ticke
 Dispatch 是 ticket queue 加上 executor capability table（方向 note `a73c856d-aecd-44a4-b741-c179d165735e`）。
 
 1. 先 `orbita_whoami`，看自己的 `ticket_role` 和綁定的 mandate。
-2. `ticket_list` 只列那些 mandate 裡的工作。清單是空的就**立刻結束**，不要空等。Pull 的執行者（Grok Bot、Cursor Automations、ChatGPT tasks、Gemini）靠自己的節奏來拉；push 的（Cursor cloud agents、Antigravity）由 `how_to_push` 起動。
+2. `ticket_list` 只列那些 mandate 裡的工作。清單是空的就**立刻結束**，不要空等。Pull 的執行者（Grok Bot、Cursor Automations、ChatGPT tasks、Gemini、WSL home runner）靠自己的節奏來拉；push 的（Cursor cloud agents、Antigravity）由 `how_to_push` 起動。
 3. `executor_list` / `executor_get` 讀能力表：誰、push 還是 pull、能力、容量、信任、狀態。personal-jacky 的種子在 `packages/lane-portfolio/data/executor-registry.personal-jacky.json`。Hub 的 `executor_update`（只在 Orbita Chat，不在 MCP）會改一列並留下 before/after，跟 charter 變更一樣。MCP 上的執行者不能改這張表。
+
+每日 chief-of-staff（claude-hub）要多看一筆 memory：`memory_get` key `runner/wsl-home/heartbeat`。沒有這筆，或 JSON 裡的 `at` 比現在早超過 **45 分鐘**，家裡那台 WSL 電腦就是離線，告訴 founder 去開遠端桌面看。不要從雲端改那台電腦。裝機步驟在 [wsl-home-runner.md](wsl-home-runner.md)。
 
 生產環境的 `hub/start-here` 會蓋過工具預設文案。請把上面第 2 點補進那筆 memory，否則已連上的客戶端看不到預設句。伺服器的 MCP instructions 與 Orbita Chat 系統提示也寫了同一句，不依賴那筆 memory。
 

@@ -3,12 +3,15 @@ import type { CredentialsDb } from "@orbita/credentials";
 import type { MemoryDb, MemoryEnv } from "@orbita/memory";
 import { upsertNote } from "@orbita/memory";
 import { OrbitaError } from "@orbita/platform";
-import { findLastTriggeredByCredential } from "./wake-targets.js";
 import {
-  checkWakeRateLimit,
+  countSuccessfulWakesTodayForCredential,
+  findLastTriggeredByCredential,
+} from "./wake-targets.js";
+import {
   createInMemoryWakeRateLimitStore,
   normalizeWakeSlug,
   type WakeRateLimitStore,
+  wakeDailyCapFromEnv,
   wakeRateLimitSecondsFromEnv,
 } from "./wake-rate-limit.js";
 
@@ -179,6 +182,7 @@ export type TriggerAutomationDeps = {
   writeNote?: WriteAuditNote;
   rateLimitStore?: WakeRateLimitStore;
   wakeRateLimitSeconds?: number;
+  wakeDailyCap?: number;
   nowMs?: number;
 };
 
@@ -190,11 +194,20 @@ export type TriggerAutomationInput = {
   reason: string;
 };
 
-export type TriggerAutomationSuccess = {
+export type TriggerAutomationSent = {
   ok: true;
   outcome: "sent";
   note_id: string;
   credential_name: string;
+};
+
+export type TriggerAutomationDailyCapReached = {
+  ok: true;
+  outcome: "daily_cap_reached";
+  note_id: string;
+  credential_name: string;
+  daily_cap: number;
+  wakes_today: number;
 };
 
 export type TriggerAutomationCredentialMissing = {
@@ -228,7 +241,8 @@ export type TriggerAutomationRateLimited = {
 };
 
 export type TriggerAutomationResult =
-  | TriggerAutomationSuccess
+  | TriggerAutomationSent
+  | TriggerAutomationDailyCapReached
   | TriggerAutomationCredentialMissing
   | TriggerAutomationWebhookFailed
   | TriggerAutomationInvalidInput
@@ -272,27 +286,79 @@ export async function executeTriggerAutomation(
   const rateLimitStore = deps.rateLimitStore ?? createInMemoryWakeRateLimitStore();
   const limitSeconds =
     deps.wakeRateLimitSeconds ?? wakeRateLimitSecondsFromEnv();
+  const dailyCap = deps.wakeDailyCap ?? wakeDailyCapFromEnv();
+  const nowMs = deps.nowMs ?? Date.now();
 
   const lastTriggeredMap = await findLastTriggeredByCredential(
     deps.memoryDb,
     deps.clientId,
   );
-  const rateCheck = checkWakeRateLimit({
+  const wakesTodayFromAudit = await countSuccessfulWakesTodayForCredential(
+    deps.memoryDb,
+    deps.clientId,
+    credentialName,
+    nowMs,
+  );
+  const reserve = rateLimitStore.tryReserveWake({
+    clientId: deps.clientId,
     credentialName,
     limitSeconds,
-    store: rateLimitStore,
-    nowMs: deps.nowMs,
+    dailyCap,
+    nowMs,
     lastTriggeredAtIso: lastTriggeredMap.get(credentialName) ?? null,
+    wakesTodayFromAudit,
   });
-  if (!rateCheck.ok) {
-    return {
-      ok: false,
-      kind: "rate_limited",
+  if (!reserve.ok) {
+    if (reserve.kind === "rate_limited") {
+      return {
+        ok: false,
+        kind: "rate_limited",
+        credential_name: credentialName,
+        retry_after_seconds: reserve.retry_after_seconds,
+        message: `Wake rate limit: wait ${reserve.retry_after_seconds}s before triggering ${credentialName} again`,
+      };
+    }
+    const frontmatter: Record<string, unknown> = {
+      type: "instruction",
+      project:
+        wakeTarget.executor === "cursor" ? wakeTarget.repo : wakeTarget.target,
+      reason: input.reason,
       credential_name: credentialName,
-      retry_after_seconds: rateCheck.retry_after_seconds,
-      message: `Wake rate limit: wait ${rateCheck.retry_after_seconds}s before triggering ${credentialName} again`,
+      executor: wakeTarget.executor,
+      triggered_at: triggeredAt,
+      outcome: "daily_cap_reached",
+      daily_cap: reserve.daily_cap,
+      wakes_today: reserve.wakes_today,
+      ...(wakeTarget.executor === "cursor" ? { lane: wakeTarget.lane } : {}),
+      ...(wakeTarget.executor === "grok"
+        ? { grok_target: wakeTarget.target }
+        : {}),
+    };
+    const laneLabel =
+      wakeTarget.executor === "cursor"
+        ? `${wakeTarget.repo} ${wakeTarget.lane}`
+        : `grok:${wakeTarget.target}`;
+    const body = `Skipped wake for ${laneLabel}: daily cap reached (${reserve.wakes_today}/${reserve.daily_cap} UTC today). Reason: ${input.reason}.`;
+    const note = await writeNote(
+      deps.memoryDb,
+      deps.clientId,
+      {
+        title: auditTitle(wakeTarget),
+        body,
+        frontmatter,
+      },
+      deps.memoryEnv,
+    );
+    return {
+      ok: true,
+      outcome: "daily_cap_reached",
+      note_id: note.id,
+      credential_name: credentialName,
+      daily_cap: reserve.daily_cap,
+      wakes_today: reserve.wakes_today,
     };
   }
+  const reservedAtMs = reserve.reservedAtMs;
 
   let webhookSecret: string;
   try {
@@ -304,6 +370,11 @@ export async function executeTriggerAutomation(
     );
   } catch (err) {
     if (err instanceof OrbitaError && err.code === "not_found") {
+      rateLimitStore.releaseReservation({
+        clientId: deps.clientId,
+        credentialName,
+        reservedAtMs,
+      });
       return {
         ok: false,
         kind: "credential_missing",
@@ -342,8 +413,13 @@ export async function executeTriggerAutomation(
       err instanceof Error ? err.message : "Webhook request failed";
   }
 
-  const nowMs = deps.nowMs ?? Date.now();
-  rateLimitStore.recordWake(credentialName, nowMs);
+  if (outcome === "failed") {
+    rateLimitStore.releaseReservation({
+      clientId: deps.clientId,
+      credentialName,
+      reservedAtMs,
+    });
+  }
 
   const frontmatter: Record<string, unknown> = {
     type: "instruction",

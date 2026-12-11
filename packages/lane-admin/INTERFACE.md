@@ -13,6 +13,7 @@ Single-user admin UI and deployment settings.
 - `GET /v1/admin/usage/keys` — per API key metering + RPM (W17 prep)
 - `GET /v1/admin/sessions` — recent sessions (all clients)
 - `GET /v1/admin/scheduler/jobs` — scheduler jobs (all clients)
+- `GET /v1/admin/attention` — read-only founder summary (`insights[]` with `severity`, `sentence`, `hint`). Empty `insights` means nothing needs action. Same admin auth as the other observability routes. No secret values.
 
 ## See also
 

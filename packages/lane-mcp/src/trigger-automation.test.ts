@@ -158,9 +158,47 @@ describe("trigger_automation tool", () => {
       expect(webhookFetch).not.toHaveBeenCalled();
     });
 
+    it("isolates per-target rate limit by client_id", async () => {
+      const store = createInMemoryWakeRateLimitStore();
+      const now = Date.now();
+      store.tryReserveWake({
+        clientId: "other-client",
+        credentialName: "cursor_webhook_orbita_maker",
+        limitSeconds: 600,
+        dailyCap: 6,
+        nowMs: now,
+      });
+      const webhookFetch = vi.fn(async () => new Response(null, { status: 200 }));
+      const writeNote = vi.fn(async () => ({ id: "note-other" }));
+
+      const result = await executeTriggerAutomation(
+        {
+          ...baseDeps(),
+          clientId: "personal-jacky",
+          rateLimitStore: store,
+          wakeRateLimitSeconds: 600,
+          nowMs: now + 1000,
+          resolveCredential: async () => JSON_SECRET,
+          writeNote,
+          webhookFetch,
+        },
+        { lane: "maker", reason: "still ok for other client" },
+      );
+
+      expect(result).toMatchObject({ ok: true, outcome: "sent" });
+      expect(webhookFetch).toHaveBeenCalledTimes(1);
+    });
+
     it("enforces per-target rate limit without writing a note", async () => {
       const store = createInMemoryWakeRateLimitStore();
-      store.recordWake("cursor_webhook_orbita_maker", Date.now());
+      const now = Date.now();
+      store.tryReserveWake({
+        clientId: "personal-jacky",
+        credentialName: "cursor_webhook_orbita_maker",
+        limitSeconds: 600,
+        dailyCap: 6,
+        nowMs: now,
+      });
       const writeNote = vi.fn();
       const webhookFetch = vi.fn();
 
@@ -169,6 +207,7 @@ describe("trigger_automation tool", () => {
           ...baseDeps(),
           rateLimitStore: store,
           wakeRateLimitSeconds: 600,
+          nowMs: now + 1000,
           resolveCredential: async () => JSON_SECRET,
           writeNote,
           webhookFetch,
@@ -179,6 +218,87 @@ describe("trigger_automation tool", () => {
       expect(result).toMatchObject({ ok: false, kind: "rate_limited" });
       expect(writeNote).not.toHaveBeenCalled();
       expect(webhookFetch).not.toHaveBeenCalled();
+    });
+
+    it("allows only one overlapping webhook when two calls race", async () => {
+      const store = createInMemoryWakeRateLimitStore();
+      const now = 1_700_000_000_000;
+      let inFlight = 0;
+      let maxInFlight = 0;
+      const webhookFetch = vi.fn(async () => {
+        inFlight += 1;
+        maxInFlight = Math.max(maxInFlight, inFlight);
+        await new Promise((resolve) => setTimeout(resolve, 30));
+        inFlight -= 1;
+        return new Response(null, { status: 200 });
+      });
+      const writeNote = vi.fn(async () => ({ id: "note-race" }));
+      const deps = {
+        ...baseDeps(),
+        rateLimitStore: store,
+        wakeRateLimitSeconds: 600,
+        nowMs: now,
+        resolveCredential: async () => JSON_SECRET,
+        webhookFetch,
+        writeNote,
+      };
+
+      const [a, b] = await Promise.all([
+        executeTriggerAutomation(deps, { lane: "maker", reason: "race-a" }),
+        executeTriggerAutomation(deps, { lane: "maker", reason: "race-b" }),
+      ]);
+
+      const outcomes = [a, b];
+      expect(outcomes.filter((r) => r.ok && r.outcome === "sent")).toHaveLength(
+        1,
+      );
+      expect(outcomes.filter((r) => !r.ok && r.kind === "rate_limited")).toHaveLength(
+        1,
+      );
+      expect(webhookFetch).toHaveBeenCalledTimes(1);
+      expect(maxInFlight).toBe(1);
+    });
+
+    it("returns daily_cap_reached with an audit note and no webhook", async () => {
+      const store = createInMemoryWakeRateLimitStore();
+      const dayStart = Date.UTC(2026, 11, 11, 8, 0, 0);
+      for (let i = 0; i < 6; i++) {
+        store.tryReserveWake({
+          clientId: "personal-jacky",
+          credentialName: "cursor_webhook_orbita_maker",
+          limitSeconds: 0,
+          dailyCap: 6,
+          nowMs: dayStart + i * 1000,
+        });
+      }
+      const webhookFetch = vi.fn();
+      let captured: Record<string, unknown> | undefined;
+      const writeNote = vi.fn(async (_db, _clientId, input) => {
+        captured = input.frontmatter;
+        return { id: "note-cap" };
+      });
+
+      const result = await executeTriggerAutomation(
+        {
+          ...baseDeps(),
+          rateLimitStore: store,
+          wakeRateLimitSeconds: 0,
+          wakeDailyCap: 6,
+          nowMs: dayStart + 10_000,
+          resolveCredential: async () => JSON_SECRET,
+          webhookFetch,
+          writeNote,
+        },
+        { lane: "maker", reason: "over cap" },
+      );
+
+      expect(result).toMatchObject({
+        ok: true,
+        outcome: "daily_cap_reached",
+        credential_name: "cursor_webhook_orbita_maker",
+      });
+      expect(webhookFetch).not.toHaveBeenCalled();
+      expect(captured).toMatchObject({ outcome: "daily_cap_reached" });
     });
 
     it("posts JSON reason payload with Bearer auth for {url,key} credentials", async () => {

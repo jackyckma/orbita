@@ -101,7 +101,7 @@ Tools once connected (**20**, from `registerOrbitaTools` in `packages/lane-mcp/s
 | Start | `orbita_start_here` |
 | Identity | `orbita_whoami` |
 | Flat memory | `memory_list`, `memory_get`, `memory_put` |
-| Notes graph | `note_list`, `note_get`, `note_put`, `note_link`, `note_search`, `note_neighbors`, `note_links` |
+| Notes graph | `note_list` (optional frontmatter filters + `limit`/`cursor`; see `memory-conventions.md` / `packages/lane-mcp/INTERFACE.md`), `note_get`, `note_put`, `note_link`, `note_search`, `note_neighbors`, `note_links` |
 | Project charters | `project_list`, `project_get`, `project_update` |
 | Portfolio hub | `portfolio_brief` |
 | Ops | `trigger_automation`, `wake_targets`（見 [webhook-wake.md](./webhook-wake.md)） |

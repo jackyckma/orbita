@@ -14,7 +14,10 @@ import {
   getNoteNeighbors,
   listMemories,
   listNoteLinksFrom,
-  listNotes,
+  decodeNoteListCursor,
+  listNotesPage,
+  noteListHasFrontmatterFilters,
+  parseNoteListFilters,
   searchNotesDetailed,
   upsertMemory,
   upsertNote,
@@ -243,8 +246,22 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
   },
   {
     name: "note_list",
-    description: "List note ids and titles for the authenticated client.",
-    parameters: { type: "object", properties: {} },
+    description:
+      "List notes for the authenticated client (id, title, updated_at). Optional filters: frontmatter type, kind, project, read_status, status (equality, case-insensitive); updated_since (ISO, inclusive on updated_at). Pagination: limit (default 50, max 200) and opaque cursor; response includes next_cursor when more rows exist. Pass include_frontmatter=true to return each note's frontmatter (not body). Ordered by updated_at desc, id tiebreak.",
+    parameters: {
+      type: "object",
+      properties: {
+        type: { type: "string" },
+        kind: { type: "string" },
+        project: { type: "string" },
+        read_status: { type: "string" },
+        status: { type: "string" },
+        updated_since: { type: "string", description: "ISO-8601 inclusive lower bound on updated_at" },
+        limit: { type: "integer", minimum: 1, maximum: 200 },
+        cursor: { type: "string" },
+        include_frontmatter: { type: "boolean" },
+      },
+    },
   },
   {
     name: "note_search",
@@ -482,16 +499,67 @@ export async function executeHubTool(
         await upsertMemory(memoryDb, clientId, key, input.content, memoryEnv);
         return ok({ key, updated: true });
       }
-      case "note_list":
-        return ok({
-          notes: await listNotes(
-            memoryDb,
-            clientId,
-            50,
-            undefined,
-            deps.externalAgentKeyIds,
-          ),
+      case "note_list": {
+        const fmString = (key: string): string | undefined =>
+          typeof input[key] === "string" ? input[key] : undefined;
+        const filters = parseNoteListFilters({
+          type: fmString("type"),
+          kind: fmString("kind"),
+          project: fmString("project"),
+          read_status: fmString("read_status"),
+          status: fmString("status"),
+          updated_since: fmString("updated_since"),
         });
+        if (input.limit !== undefined) {
+          if (
+            typeof input.limit !== "number" ||
+            !Number.isInteger(input.limit) ||
+            input.limit < 1 ||
+            input.limit > 200
+          ) {
+            return fail("limit must be an integer from 1 to 200");
+          }
+        }
+        const cursor = optString(input, "cursor");
+        if (input.cursor !== undefined && input.cursor !== null && cursor === null) {
+          return fail("cursor must be a string");
+        }
+        if (cursor && !decodeNoteListCursor(cursor)) {
+          return fail("cursor is invalid");
+        }
+        if (
+          input.include_frontmatter !== undefined &&
+          typeof input.include_frontmatter !== "boolean"
+        ) {
+          return fail("include_frontmatter must be a boolean");
+        }
+        const includeFrontmatter = input.include_frontmatter === true;
+        const page = await listNotesPage(
+          memoryDb,
+          clientId,
+          {
+            limit: typeof input.limit === "number" ? input.limit : undefined,
+            cursor: cursor ?? undefined,
+            filters,
+            includeFrontmatter,
+          },
+          deps.externalAgentKeyIds,
+        );
+        const legacyShape =
+          input.limit === undefined &&
+          !cursor &&
+          !includeFrontmatter &&
+          !filters.since &&
+          !filters.until &&
+          !noteListHasFrontmatterFilters(filters);
+        if (legacyShape) {
+          return ok({ notes: page.notes });
+        }
+        if (page.next_cursor) {
+          return ok({ notes: page.notes, next_cursor: page.next_cursor });
+        }
+        return ok({ notes: page.notes });
+      }
       case "note_get": {
         const id = reqUuid(input, "id");
         if (isFail(id)) return id;
@@ -694,6 +762,20 @@ export async function executeHubTool(
             ),
             isError: true,
           };
+        }
+        if (result.outcome === "daily_cap_reached") {
+          return ok({
+            outcome: result.outcome,
+            note_id: result.note_id,
+            credential_name: result.credential_name,
+            daily_cap: result.daily_cap,
+            wakes_today: result.wakes_today,
+            lane,
+            repo: optString(input, "repo") ?? "orbita",
+            executor: executor ?? "cursor",
+            target: optString(input, "target"),
+            reason,
+          });
         }
         return ok({
           outcome: result.outcome,

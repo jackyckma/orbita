@@ -223,6 +223,16 @@ function shippedShas(sections: Record<string, string>): string[] {
   return [...new Set(shas)];
 }
 
+/** Task ids on merged commit lines only. Open pull-request lines are not on this sha. */
+function shippedCommitTaskIds(shipped: string): string[] {
+  const ids: string[] = [];
+  for (const line of shipped.split("\n")) {
+    if (!/^- [0-9a-f]{7,40}\b/i.test(line)) continue;
+    ids.push(...extractTaskIds(line));
+  }
+  return [...new Set(ids)];
+}
+
 function normalizeSha(sha: string): string {
   return sha.trim().toLowerCase();
 }
@@ -313,7 +323,7 @@ function buildShaChains(
     const parsed = note.parsed_report;
     const sections = sectionBodies(parsed);
     const shipped = sections.shipped ?? "";
-    const taskIds = extractTaskIds(shipped);
+    const taskIds = shippedCommitTaskIds(shipped);
     const shas = shippedShas(sections);
     const headSha = reportSourceSha(note, parsed);
     if (headSha && !shas.some((sha) => shaMatches(sha, headSha))) {

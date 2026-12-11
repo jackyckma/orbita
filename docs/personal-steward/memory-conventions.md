@@ -14,6 +14,7 @@ created: 2026-07-07
 | `projects/{slug}/status` | `{ "pace": "active|background|paused", "next": "…" }` |
 | `inbox/unsorted` | Quick captures before steward organizes |
 | `steward/last-sync` | ISO timestamp of last cross-tool ingest |
+| `runner/wsl-home/heartbeat` | JSON `{ at, hostname, runner_version, codex_version, last_result }`. Daily chief-of-staff: `at` older than 45 minutes means the home PC is offline |
 
 ## Notes (markdown + frontmatter)
 
@@ -50,8 +51,13 @@ it for date/project filters.
 
 `GET /v1/notes` on the authenticated client (`personal-jacky` for the steward).
 Auth is the same Bearer + `x-orbita-client-id` pattern as other PA0 REST calls.
-Results are scoped to that client only; ordered by `updated_at` descending;
-default page size is 50 (no extra pagination params in this contract).
+Results are scoped to that client only; ordered by `updated_at` descending with
+`id` tiebreak (same order on REST and MCP `note_list`).
+
+Default page size is **50**. With **no** optional list params, the response is
+still `{ "notes": [...] }` only (legacy shape, at most 50 rows). When you pass
+filters or pagination params, the response may include `next_cursor` when more
+rows exist.
 
 ### Query params (exact names)
 
@@ -59,12 +65,22 @@ default page size is 50 (no extra pagination params in this contract).
 |-------|-----------|
 | `project` | Match frontmatter `project` **exactly** (case-insensitive). Omit = no project constraint. |
 | `type` | Match frontmatter `type` **exactly** (case-insensitive). Omit = no type constraint. |
+| `kind` | Match frontmatter `kind` (case-insensitive). |
+| `read_status` | Match frontmatter `read_status` (case-insensitive). |
+| `status` | Match frontmatter `status` (case-insensitive). |
 | `since` | ISO-8601 timestamp; filter on note `updated_at`, **inclusive** lower bound. Invalid/empty → ignored (no constraint). |
+| `updated_since` | Same as `since` (MCP `note_list` name). |
 | `until` | ISO-8601 timestamp; filter on note `updated_at`, **exclusive** upper bound. Invalid/empty → ignored. |
+| `limit` | Page size, default 50, max 200. |
+| `cursor` | Opaque token from a previous `next_cursor`. |
+| `include_frontmatter` | `true` to return each note's `frontmatter` (not `body`). |
 
 Omitted params mean no constraint. Unknown query keys are ignored (not errors).
-`project` / `type` match string frontmatter fields only — non-string or missing
-fields fail the filter.
+Allow-listed frontmatter filters match **string** fields only — non-string or
+missing fields fail the filter.
+
+MCP tool **`note_list`** uses the same semantics (`updated_since` instead of
+`since`). See `packages/lane-mcp/INTERFACE.md`.
 
 ### Frontmatter required to be findable
 
@@ -101,7 +117,9 @@ curl -sS "${AUTH[@]}" \
 ```
 
 Optional upper bound (exclusive): add `&until=2026-08-08T00:00:00.000Z`.
-Response shape: `{ "notes": [{ "id", "title", "updated_at" }, ...] }`.
+Response shape: `{ "notes": [{ "id", "title", "updated_at" }, ...] }` (legacy, no
+args). With pagination: optional `next_cursor`, optional `frontmatter` per note
+when `include_frontmatter=true`.
 
 ## Export notes (Obsidian-friendly Markdown)
 

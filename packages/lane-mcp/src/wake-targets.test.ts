@@ -66,10 +66,14 @@ describe("wake_targets", () => {
       {
         credential_name: "cursor_webhook_mynote_maker",
         last_triggered_at: "2026-12-09T10:00:00.000Z",
+        wakes_today: 0,
+        wakes_last_7d: 0,
       },
       {
         credential_name: "grok_webhook_pilot",
         last_triggered_at: null,
+        wakes_today: 0,
+        wakes_last_7d: 0,
       },
     ]);
     expect(JSON.stringify(result)).not.toContain("http");
