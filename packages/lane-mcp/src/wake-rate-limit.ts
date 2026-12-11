@@ -7,6 +7,11 @@ const wakeStateByKey = new Map<
   { lastWakeMs?: number; wakeTimestampsMs: number[] }
 >();
 
+/** Clears in-process wake state (unit tests only). */
+export function resetInMemoryWakeRateLimitStateForTests(): void {
+  wakeStateByKey.clear();
+}
+
 export function wakeRateLimitSecondsFromEnv(
   env: NodeJS.ProcessEnv = process.env,
 ): number {

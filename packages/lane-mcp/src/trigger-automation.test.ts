@@ -1,4 +1,4 @@
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { OrbitaError } from "@orbita/platform";
 import {
   credentialNameForCursorAutomation,
@@ -8,12 +8,21 @@ import {
   resolveWakeTarget,
   type TriggerAutomationDeps,
 } from "./trigger-automation.js";
-import { createInMemoryWakeRateLimitStore } from "./wake-rate-limit.js";
+import {
+  createInMemoryWakeRateLimitStore,
+  resetInMemoryWakeRateLimitStateForTests,
+} from "./wake-rate-limit.js";
+
+afterEach(() => {
+  resetInMemoryWakeRateLimitStateForTests();
+});
 
 const baseDeps = (): TriggerAutomationDeps => ({
   clientId: "personal-jacky",
   credentialsDb: {} as TriggerAutomationDeps["credentialsDb"],
   secretsKey: "test-secrets-key",
+  rateLimitStore: createInMemoryWakeRateLimitStore(),
+  wakeDailyCap: 100,
   memoryDb: {
     db: {
       select: () => ({
@@ -237,6 +246,7 @@ describe("trigger_automation tool", () => {
         ...baseDeps(),
         rateLimitStore: store,
         wakeRateLimitSeconds: 600,
+        wakeDailyCap: 100,
         nowMs: now,
         resolveCredential: async () => JSON_SECRET,
         webhookFetch,

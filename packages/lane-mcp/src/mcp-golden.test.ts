@@ -22,7 +22,7 @@ describe("MCP tool golden (tickets flag off)", () => {
     expect(listed).toEqual(
       baseline.tools,
     );
-    expect(tools).toHaveLength(23);
+    expect(tools).toHaveLength(24);
     expect(tools.some((tool) => tool.name === "project_list")).toBe(true);
     expect(tools.some((tool) => tool.name === "project_get")).toBe(true);
     expect(tools.some((tool) => tool.name === "project_update")).toBe(true);

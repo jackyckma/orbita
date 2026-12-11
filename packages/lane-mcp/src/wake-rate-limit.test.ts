@@ -1,11 +1,15 @@
-import { describe, expect, it } from "vitest";
+import { afterEach, describe, expect, it } from "vitest";
 import {
   createInMemoryWakeRateLimitStore,
+  resetInMemoryWakeRateLimitStateForTests,
   utcDayId,
   wakeRateLimitKey,
 } from "./wake-rate-limit.js";
 
 describe("wake rate limit store", () => {
+  afterEach(() => {
+    resetInMemoryWakeRateLimitStateForTests();
+  });
   it("isolates rate limits by client_id and credential_name", () => {
     const store = createInMemoryWakeRateLimitStore();
     const now = Date.now();
