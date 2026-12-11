@@ -2717,10 +2717,11 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
-        "REPLAN 2026-12-07: E-28 first pass (1/6); fix backlog.json parse error (missing comma after T-0126 id) unblocked queue-status and accurate READY counts."
+        "REPLAN 2026-12-07: E-28 first pass (1/6); fix backlog.json parse error (missing comma after T-0126 id) unblocked queue-status and accurate READY counts.",
+        "Maker 2026-12-11: lease on main; implementing T-0129."
       ]
     },
     {
