@@ -1,8 +1,11 @@
 /**
  * One pull tick for executor wsl-home-runner.
  * Heartbeat via MCP memory_put, then ticket_list. Empty list exits 0.
- * Otherwise claim one task, run Codex in an isolated git worktree, push
- * runner/<ticket-id>, open a PR, and complete the ticket.
+ * Otherwise claim one task, run Codex or Antigravity in an isolated git
+ * worktree, push runner/<ticket-id>, open a PR, and complete the ticket.
+ * Engine: ORBITA_RUNNER_ENGINE=codex|antigravity (default codex). A ticket
+ * data.engine or engine field overrides it. Heartbeat engines.* is a
+ * version string, or null when that CLI is not installed.
  * Node 22 stdlib only. The API key is never written to stdout or stderr.
  *
  * defer: exclusive lock file plus a dead-pid steal. upgrade: flock(2) if two ticks overlap often.
@@ -15,7 +18,7 @@ import path from "node:path";
 import { fileURLToPath } from "node:url";
 
 const EXECUTOR_ID = "wsl-home-runner";
-const RUNNER_VERSION = "0.1.0";
+const RUNNER_VERSION = "0.1.1";
 const HEARTBEAT_KEY = "runner/wsl-home/heartbeat";
 function mcpUrl() {
   return process.env.ORBITA_MCP_URL || "https://api.get-orbita.com/v1/mcp";
@@ -182,9 +185,16 @@ function childEnv() {
   return env;
 }
 
+function commandLabel(cmd, args) {
+  const base = path.basename(cmd);
+  if (base === "codex") return "codex exec";
+  if (base === "agy") return "agy -p";
+  return [cmd, ...args.slice(0, 4)].join(" ");
+}
+
 function run(cmd, args, options = {}) {
   const timeout = options.timeout ?? GIT_TIMEOUT_MS;
-  const display = cmd === "codex" ? "codex exec" : [cmd, ...args.slice(0, 4)].join(" ");
+  const display = commandLabel(cmd, args);
   return new Promise((resolve, reject) => {
     const child = spawn(cmd, args, {
       cwd: options.cwd,
@@ -220,14 +230,72 @@ function run(cmd, args, options = {}) {
   });
 }
 
-async function codexVersion() {
+function agyBinary() {
+  const candidate = path.join(os.homedir(), ".local", "bin", "agy");
   try {
-    const { stdout } = await run("codex", ["--version"], { timeout: 10_000, env: childEnv() });
-    const line = stdout.trim().split("\n")[0] || "";
-    return line.slice(0, 120) || "unknown";
+    fs.accessSync(candidate, fs.constants.X_OK);
+    return candidate;
   } catch {
-    return "unavailable";
+    return "agy";
   }
+}
+
+function readTicketEngine(ticket) {
+  if (!ticket || typeof ticket !== "object") return null;
+  const data =
+    ticket.data && typeof ticket.data === "object" && !Array.isArray(ticket.data)
+      ? ticket.data
+      : null;
+  const candidates = [];
+  if (data && Object.prototype.hasOwnProperty.call(data, "engine")) candidates.push(data.engine);
+  if (Object.prototype.hasOwnProperty.call(ticket, "engine")) candidates.push(ticket.engine);
+  for (const value of candidates) {
+    if (value == null) continue;
+    if (typeof value !== "string") throw new Error("engine must be codex or antigravity");
+    const trimmed = value.trim();
+    if (!trimmed) continue;
+    return trimmed;
+  }
+  return null;
+}
+
+function selectEngine(ticket, env = process.env) {
+  const chosen = readTicketEngine(ticket);
+  const raw = (chosen ?? (env.ORBITA_RUNNER_ENGINE || "codex")).trim().toLowerCase();
+  if (raw !== "codex" && raw !== "antigravity") {
+    throw new Error("engine must be codex or antigravity");
+  }
+  return raw;
+}
+
+function engineInvocation(engine, tree, prompt) {
+  if (engine === "antigravity") {
+    return { cmd: agyBinary(), args: ["-p", prompt], cwd: tree };
+  }
+  return {
+    cmd: "codex",
+    args: ["exec", "--full-auto", "--skip-git-repo-check", "--cd", tree, prompt],
+    cwd: tree,
+  };
+}
+
+async function toolVersion(cmd, args) {
+  try {
+    const { stdout, stderr } = await run(cmd, args, { timeout: 10_000, env: childEnv() });
+    const line = (stdout.trim() || stderr.trim()).split("\n").find((row) => row.trim()) || "";
+    const text = redact(line.trim()).slice(0, 120);
+    return text || null;
+  } catch {
+    return null;
+  }
+}
+
+async function installedEngines() {
+  const [codex, antigravity] = await Promise.all([
+    toolVersion("codex", ["--version"]),
+    toolVersion(agyBinary(), ["--version"]),
+  ]);
+  return { codex, antigravity };
 }
 
 function parseMcpMessage(text) {
@@ -294,11 +362,16 @@ async function toolsCall(name, args) {
 }
 
 async function writeHeartbeat(lastResult) {
+  const installed = await installedEngines();
   const content = JSON.stringify({
     at: new Date().toISOString(),
     hostname: os.hostname(),
     runner_version: RUNNER_VERSION,
-    codex_version: await codexVersion(),
+    codex_version: installed.codex ?? "unavailable",
+    engines: {
+      codex: installed.codex,
+      antigravity: installed.antigravity,
+    },
     last_result: lastResult,
   });
   await toolsCall("memory_put", { key: HEARTBEAT_KEY, content });
@@ -484,7 +557,7 @@ function promptFor(ticket, commands) {
 
 async function commitAndPullRequest(tree, ticket, repo, branch) {
   const branchNow = (await run("git", ["-C", tree, "branch", "--show-current"])).stdout.trim();
-  if (branchNow !== branch) throw new Error(`codex left branch ${branchNow || "(detached)"}`);
+  if (branchNow !== branch) throw new Error(`engine left branch ${branchNow || "(detached)"}`);
   const dirty = (await run("git", ["-C", tree, "status", "--porcelain"])).stdout.trim();
   if (dirty) {
     const message = `runner: ${oneLine(ticket.title, 120) || ticket.id}`;
@@ -587,6 +660,7 @@ async function blockTicket(ticketId, message) {
 
 async function runOne(ticket) {
   const ticketId = safeTicketId(ticket.id);
+  const engine = selectEngine(ticket);
   let status = ticket.status;
   if (status === "approved") {
     await toolsCall("ticket_claim", {
@@ -612,18 +686,12 @@ async function runOne(ticket) {
   if (!repo) throw new Error("ticket needs data.repo (owner/name or https://github.com/owner/name)");
   const commands = acceptanceCommands(ticket);
   const { tree, branch } = await prepareWorktree(repo, ticketId);
-  await run(
-    "codex",
-    [
-      "exec",
-      "--full-auto",
-      "--skip-git-repo-check",
-      "--cd",
-      tree,
-      redact(promptFor(ticket, commands)),
-    ],
-    { cwd: tree, timeout: CODEX_TIMEOUT_MS },
-  );
+  const invocation = engineInvocation(engine, tree, redact(promptFor(ticket, commands)));
+  log(`engine ${engine}`);
+  await run(invocation.cmd, invocation.args, {
+    cwd: invocation.cwd,
+    timeout: CODEX_TIMEOUT_MS,
+  });
   for (const command of commands) {
     await run("bash", ["-c", command], { cwd: tree, timeout: ACCEPT_TIMEOUT_MS });
   }
@@ -689,4 +757,4 @@ if (isDirectRun) {
   });
 }
 
-export { prepareWorktree };
+export { engineInvocation, prepareWorktree, selectEngine };

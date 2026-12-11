@@ -4,6 +4,8 @@
 
 ## Latest change (2026-12-11)
 
+WSL home runner can use Antigravity CLI (`agy`) as a second engine. Default stays Codex. `ORBITA_RUNNER_ENGINE=codex|antigravity`, and ticket `data.engine` (or a top-level `engine`) overrides it. Non-interactive invocation, confirmed from Google's headless docs, is `agy -p` in the worktree directory. Heartbeat `engines.codex` and `engines.antigravity` are a version string or `null`. `codex_version` remains. Founder steps are in `docs/personal-steward/wsl-home-runner.md`. No API, auth, or prod change. Pluto still needs `git pull` and `install.sh` after this merges, plus a one-time human `agy` login.
+
 Orbita Chat no longer stores an empty assistant reply when the tool loop hits its cap or the model returns no text. Chat stops after 12 tool calls, then makes one tools-off model call. If that call is empty or throws, the reply is 「已執行 N 個工具但未能完成回答，請再試或把問題縮窄」. The phone page shows 「處理中…」 and elapsed seconds immediately, and lists tools over SSE. Short questions are steered to `hub/start-here` or `hub/latest-brief`. `portfolio_brief` treats a missing `since` as the last 7 days. GitHub `repo` accepts a github.com URL and rejects a bare slug. Not deployed until this merges.
 
 ## Previous change (2026-12-10)

@@ -6,7 +6,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { prepareWorktree } from "../orbita-runner.mjs";
+import { engineInvocation, prepareWorktree, selectEngine } from "../orbita-runner.mjs";
 
 const runnerDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const runner = path.join(runnerDir, "orbita-runner.mjs");
@@ -123,11 +123,19 @@ test("no tickets exits 0, writes a Bearer heartbeat, and does not print the key"
     assert.equal(heartbeat.msg.method, "tools/call");
     assert.equal(heartbeat.msg.params.arguments.key, "runner/wsl-home/heartbeat");
     const content = JSON.parse(heartbeat.msg.params.arguments.content);
-    assert.equal(content.runner_version, "0.1.0");
+    assert.equal(content.runner_version, "0.1.1");
     assert.equal(typeof content.hostname, "string");
     assert.ok(content.hostname.length > 0);
     assert.equal(typeof content.codex_version, "string");
     assert.ok(content.codex_version.length > 0);
+    assert.ok(content.engines && typeof content.engines === "object");
+    for (const name of ["codex", "antigravity"]) {
+      const value = content.engines[name];
+      assert.ok(value === null || (typeof value === "string" && value.length > 0), name);
+      if (typeof value === "string") assert.equal(value.includes(KEY), false);
+    }
+    if (content.engines.codex === null) assert.equal(content.codex_version, "unavailable");
+    else assert.equal(content.codex_version, content.engines.codex);
     assert.equal(content.last_result, null);
     assert.match(content.at, /^\d{4}-\d{2}-\d{2}T/);
     assert.equal(content.at.includes(KEY), false);
@@ -256,6 +264,100 @@ test("a page of finished tickets does not hide a later approved task", async () 
     const claim = fake.calls.find((call) => call.msg?.params?.name === "ticket_claim");
     assert.equal(claim.msg.params.arguments.ticket_id, taskId);
     assert.ok(fake.calls.some((call) => call.msg?.params?.name === "ticket_block"));
+  } finally {
+    await new Promise((resolve) => fake.server.close(resolve));
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("ticket engine overrides the env default and selects the CLI invocation", () => {
+  assert.equal(selectEngine({}, {}), "codex");
+  assert.equal(
+    selectEngine({ data: { engine: "  " } }, { ORBITA_RUNNER_ENGINE: "antigravity" }),
+    "antigravity",
+  );
+  assert.equal(selectEngine({}, { ORBITA_RUNNER_ENGINE: "antigravity" }), "antigravity");
+  assert.equal(
+    selectEngine({ data: { engine: "codex" } }, { ORBITA_RUNNER_ENGINE: "antigravity" }),
+    "codex",
+  );
+  assert.equal(
+    selectEngine({ data: { engine: "Antigravity" } }, { ORBITA_RUNNER_ENGINE: "codex" }),
+    "antigravity",
+  );
+  assert.equal(
+    selectEngine({ engine: "antigravity" }, { ORBITA_RUNNER_ENGINE: "codex" }),
+    "antigravity",
+  );
+  assert.equal(
+    selectEngine({ data: { engine: "codex" }, engine: "antigravity" }, {}),
+    "codex",
+  );
+  assert.throws(() => selectEngine({ data: { engine: "gpt" } }, {}), /codex or antigravity/);
+  assert.throws(
+    () => selectEngine({}, { ORBITA_RUNNER_ENGINE: "gemini" }),
+    /codex or antigravity/,
+  );
+
+  const tree = "/tmp/orbita-runner-tree";
+  const prompt = "do the work";
+  const agy = engineInvocation("antigravity", tree, prompt);
+  assert.ok(agy.cmd === "agy" || agy.cmd.endsWith(`${path.sep}agy`));
+  assert.deepEqual(agy.args, ["-p", prompt]);
+  assert.equal(agy.cwd, tree);
+  const codex = engineInvocation("codex", tree, prompt);
+  assert.equal(codex.cmd, "codex");
+  assert.deepEqual(codex.args, [
+    "exec",
+    "--full-auto",
+    "--skip-git-repo-check",
+    "--cd",
+    tree,
+    prompt,
+  ]);
+  assert.equal(codex.cwd, tree);
+});
+
+test("an unknown ticket engine is blocked before claim and does not print the key", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "orbita-runner-"));
+  const taskId = "dddddddd-dddd-4ddd-8ddd-dddddddddddd";
+  const fake = await listen(() => ({
+    tickets: [
+      {
+        id: taskId,
+        kind: "task",
+        status: "approved",
+        owner: "wsl-home-runner",
+        title: "wrong engine",
+        data: { engine: "gpt", repo: "jackyckma/orbita" },
+      },
+    ],
+    next_cursor: null,
+  }));
+  try {
+    const result = await runTick({
+      ...baseEnv(home),
+      ORBITA_API_KEY: KEY,
+      ORBITA_CLIENT_ID: "personal-jacky",
+      ORBITA_MCP_URL: fake.url,
+      ORBITA_RUNNER_HOME: home,
+      ORBITA_RUNNER_ENV: path.join(home, "missing-env"),
+      ORBITA_RUNNER_ENGINE: "codex",
+    });
+    const combined = result.stdout + result.stderr;
+    assert.equal(result.code, 0, combined);
+    assert.equal(combined.includes(KEY), false);
+    assert.match(result.stderr, /engine must be codex or antigravity/);
+    assert.equal(
+      fake.calls.some((call) => call.msg?.params?.name === "ticket_claim"),
+      false,
+    );
+    const block = fake.calls.find((call) => call.msg?.params?.name === "ticket_block");
+    assert.equal(block.msg.params.arguments.ticket_id, taskId);
+    assert.match(block.msg.params.arguments.blocked_on, /engine must be codex or antigravity/);
+    assert.equal(String(block.msg.params.arguments.blocked_on).includes(KEY), false);
+    assert.equal(String(block.msg.params.arguments.reason).includes(KEY), false);
+    assert.equal(String(block.msg.params.arguments.comment).includes(KEY), false);
   } finally {
     await new Promise((resolve) => fake.server.close(resolve));
     await rm(home, { recursive: true, force: true });

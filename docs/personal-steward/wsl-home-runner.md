@@ -8,7 +8,7 @@ created: 2026-12-10
 
 這是家裡那台**一直開著**的 Windows 電腦。你用遠端桌面連進去，螢幕平常不接。它以前會自己悄悄斷線。這份說明讓它每 10 分鐘自己問 Orbita「有沒有派給我的工作」；沒有就立刻結束。另外每 15 分鐘寫一筆心跳，讓每天的 chief-of-staff 知道這台電腦還活著。
 
-程式在 repo 的 `runners/wsl/`。它只用 bash 和 Node.js 22 自帶的功能，不要在這台電腦上為了 runner 再裝一套 npm 套件。真正寫程式的是已經登入的 Codex CLI。
+程式在 repo 的 `runners/wsl/`。它只用 bash 和 Node.js 22 自帶的功能，不要在這台電腦上為了 runner 再裝一套 npm 套件。真正寫程式的預設是已經登入的 Codex CLI。Antigravity CLI 是可選的第二個引擎，哪邊的額度還有就用哪邊。
 
 執行者 id 是 `wsl-home-runner`（pull、能力 code/docs、狀態 planned）。種子在 `packages/lane-portfolio/data/executor-registry.personal-jacky.json`。
 
@@ -179,6 +179,103 @@ codex login
 
 它會給一個網址。用這台電腦的瀏覽器打開，登入你的 ChatGPT / Codex 帳號。完成後再跑一次 `codex --version`，要能印出版本。
 
+## 安裝 Antigravity CLI（可選）
+
+這不是 npm 套件，也不用這台機器上的 Node.js 22。Node 22（`/usr/bin/node`）仍然只給 runner 用。Antigravity CLI 是 Google 的一支程式，指令名稱是 `agy`，裝好後放在 `~/.local/bin/agy`。
+
+下面四份是官方說明，步驟以它們為準：
+
+- 安裝與檢查版本：[Get started](https://antigravity.google/docs/getting-started)（Linux：`curl -fsSL https://antigravity.google/cli/install.sh | bash`，然後 `agy --version`）
+- 同一支安裝腳本的下載頁：[antigravity.google/download](https://antigravity.google/download)（頁面上的 CLI 版號會改，以你機器印出的為準。2026-12-11 查文件時下載頁寫 CLI v1.5.16）
+- 登入（人做一次）：[Authenticate](https://antigravity.google/docs/install)
+- 跑一句提示、印出回答、然後結束：[Headless mode](https://antigravity.google/docs/cli/headless)。參數表在 [CLI commands](https://antigravity.google/docs/cli/reference)（`-p` 就是 `--print` / `--prompt`）
+
+PyPI 上的 `google-antigravity` 是另一套 Python SDK。這台電腦不要裝它。
+
+在 **Ubuntu** 貼上：
+
+```bash
+curl -fsSL https://antigravity.google/cli/install.sh | bash
+export PATH="$HOME/.local/bin:$PATH"
+agy --version
+```
+
+要印出版本號。若說找不到指令，看檔案在不在：
+
+```bash
+ls -l "$HOME/.local/bin/agy"
+```
+
+新開的 Ubuntu 視窗若還是找不到，把下面這行加進 `~/.bashrc`，存檔後再開一個視窗：
+
+```bash
+export PATH="$HOME/.local/bin:$PATH"
+```
+
+登入只做一次，而且要人在這台電腦前操作。在 Ubuntu 貼上：
+
+```bash
+agy
+```
+
+畫面上選 **Google OAuth**（個人 Google 帳號）。瀏覽器若自己打開，就在這台電腦登入。WSL 有時會被當成遠端：畫面改印一個網址。把網址貼到 **Windows 的瀏覽器**，登入後把畫面上的碼貼回 Ubuntu。官方說明是：這台機器上若鑰匙圈裡還沒有登入，執行 `agy`，選 Google OAuth，在自動打開的瀏覽器完成；透過 SSH 時則印出網址，瀏覽器登入後把授權碼貼回來。登出是在 `agy` 裡面打 `/logout`，不是另一支指令。
+
+登入過之後，憑證留在系統鑰匙圈。之後的非互動指令用這份憑證，不會再打開瀏覽器。
+
+確認「在這個目錄跑一句話，然後結束」：
+
+```bash
+cd "$HOME"
+agy -p "Reply with the single word ok"
+```
+
+應印出回答，然後回到命令列，不會停在互動畫面。回答在 stdout，其他訊息在 stderr。沒登入就跑這行，會直接結束並說明要先登入，不會一直等。出處是上面的 Headless mode。
+
+官方從 CLI v1.5.7 起，沒有另外設定時，`agy -p` 會在 auto 模式可用的情況下，自行修改**目前這個目錄**裡的檔。還是需要你點頭的動作，在沒有人看著的時候會被跳過，程式仍會結束。Runner 不會加上 `--dangerously-skip-permissions`。
+
+若之後 `agy -p` 說鑰匙圈鎖住，看官方排錯：[CLI troubleshooting](https://antigravity.google/docs/cli/troubleshooting)。Linux 要有解鎖的鑰匙圈；沒有桌面時要有 D-Bus。
+
+Runner 預設仍用 Codex。要讓之後的票改用 Antigravity，在 `~/.config/orbita-runner/env` 加一行（不要改 API key 那行，不要加引號）：
+
+```bash
+ORBITA_RUNNER_ENGINE=antigravity
+```
+
+單張票可以蓋過這一行：票的 `data.engine` 寫 `codex` 或 `antigravity`。沒寫就用這一行；這一行也沒寫就用 Codex。
+
+心跳多了 `engines`。`engines.codex` 和 `engines.antigravity` 是版本字串，沒裝就是 `null`。舊欄位 `codex_version` 還在；沒裝 Codex 時它是 `unavailable`。
+
+Timer 的 PATH 沒有 `~/.local/bin`。Runner 會直接執行 `~/.local/bin/agy`，所以裝好、登入過，不必為了 timer 再改 PATH。
+
+這份更新進了 main 之後，在 Ubuntu 再裝一次 runner（不會蓋掉 API key）：
+
+```bash
+cd ~/orbita && git pull
+bash ~/orbita/runners/wsl/install.sh
+```
+
+## 由 Claude Code（Windows）呼叫 WSL 內的 Codex / Antigravity
+
+在 **Windows** 的 PowerShell，或 Claude Code 的終端機，貼下面的指令。`Ubuntu` 是 WSL 的發行版名稱；第 1 節的 `wsl -l -v` 若不是這個名字，換成那一行的名字。
+
+這些指令只跑**已經登入過**的非互動模式。登入不要從這裡做。`codex login` 和 `agy` 要人在 Ubuntu 視窗裡做一次。
+
+看版本：
+
+```powershell
+wsl.exe -d Ubuntu -- bash -lc 'codex --version'
+wsl.exe -d Ubuntu -- bash -lc 'export PATH="$HOME/.local/bin:$PATH"; agy --version'
+```
+
+在某個目錄裡跑一句話，然後結束（把 `~/orbita` 換成要看的目錄）：
+
+```powershell
+wsl.exe -d Ubuntu -- bash -lc 'cd ~/orbita && codex exec --full-auto --skip-git-repo-check "用三句話說明這個 repo"'
+wsl.exe -d Ubuntu -- bash -lc 'export PATH="$HOME/.local/bin:$PATH"; cd ~/orbita && agy -p "用三句話說明這個 repo"'
+```
+
+`agy -p` 用的目錄，就是這行 `cd` 進去的目錄。不要把 API key 或 `~/.config/orbita-runner/env` 的內容貼進這些指令。
+
 ## 8. 在 Orbita 建立 API key
 
 1. 瀏覽器打開 https://api.get-orbita.com/admin
@@ -271,7 +368,7 @@ journalctl --user -u orbita-runner.service -n 40 --no-pager
 journalctl --user -u orbita-heartbeat.service -n 20 --no-pager
 ```
 
-請 chief-of-staff（或你自己用已連上的 Claude）讀 memory key `runner/wsl-home/heartbeat`。內容是 JSON：`at`（時間）、`hostname`、`runner_version`、`codex_version`、`last_result`。剛跑完時 `at` 應是剛剛，`last_result` 在下一筆心跳會變成 `no_tickets`。
+請 chief-of-staff（或你自己用已連上的 Claude）讀 memory key `runner/wsl-home/heartbeat`。內容是 JSON：`at`（時間）、`hostname`、`runner_version`、`codex_version`、`engines`、`last_result`。`engines.codex` 和 `engines.antigravity` 是版本字串，沒裝就是 `null`。剛跑完時 `at` 應是剛剛，`last_result` 在下一筆心跳會變成 `no_tickets`。
 
 同一時間若有一輪還在跑，再手動跑一次會印 `tick already running` 然後結束，不會兩輪一起改同一個 repo。
 
@@ -295,16 +392,19 @@ Hub 派工作時，票要是：
 | kind | `task` |
 | status | `approved`（runner 才會 claim） |
 | owner | `wsl-home-runner` |
-| description | 要做的事。Codex 只看這段和驗收指令 |
+| description | 要做的事。選中的引擎只看這段和驗收指令 |
 | acceptance_criteria | 每一條是一條 bash 指令，在 worktree 裡跑。全部通過才會開 PR |
 | data.repo | `owner/name`，或 `https://github.com/owner/name` |
 | data.base_branch | 可不填，預設 `main` |
+| data.engine | 可不填。`codex` 或 `antigravity`。有寫就蓋過 `ORBITA_RUNNER_ENGINE` |
 
-Runner 一次只做一張。它會依 `in_review`、`in_progress`、`claimed`、`approved` 各查一輪，並跟著 `next_cursor` 往後翻，所以舊的已完成票不會擋住新工作。流程是：claim → 在 `~/orbita-runner/work/trees/<ticket-id>` 開獨立 worktree → `codex exec --full-auto` → 跑驗收指令 → commit → push 分支 `runner/<ticket-id>` → `gh` 開 PR → `ticket_progress` 兩次（claimed → in_progress → in_review）→ `ticket_complete`，`result_refs.pr_url` 是 PR 連結。若上一輪在 push 之前停住，下一輪會沿用同一個 worktree，不會清掉還沒推上去的修改。
+Runner 一次只做一張。它會依 `in_review`、`in_progress`、`claimed`、`approved` 各查一輪，並跟著 `next_cursor` 往後翻，所以舊的已完成票不會擋住新工作。流程是：claim → 在 `~/orbita-runner/work/trees/<ticket-id>` 開獨立 worktree → 在那個目錄跑引擎 → 跑驗收指令 → commit → push 分支 `runner/<ticket-id>` → `gh` 開 PR → `ticket_progress` 兩次（claimed → in_progress → in_review）→ `ticket_complete`，`result_refs.pr_url` 是 PR 連結。若上一輪在 push 之前停住，下一輪會沿用同一個 worktree，不會清掉還沒推上去的修改。
+
+引擎預設是 Codex：`codex exec --full-auto --skip-git-repo-check`。`ORBITA_RUNNER_ENGINE=antigravity`，或這張票的 `data.engine` 是 `antigravity` 時，改在同一個 worktree 執行 `agy -p`（官方的非互動模式，跑完這一句就結束）。Codex、Antigravity、git、gh、驗收指令的環境裡都沒有 `ORBITA_API_KEY`。
 
 中途失敗會 `ticket_block`，`blocked_on` 是錯誤摘要。已經 claim 過、狀態停在 `claimed` / `in_progress` / `in_review` 的票，下一輪會接著做，不會另外開一張。
 
-Commit 的作者名稱是 `Orbita WSL Runner`。Codex、git、gh、驗收指令的環境裡沒有 `ORBITA_API_KEY`。
+Commit 的作者名稱是 `Orbita WSL Runner`。
 
 ## 還沒做的事（不要自己把 scope 加寬）
 
