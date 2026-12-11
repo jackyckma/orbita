@@ -66,6 +66,28 @@
       "notes": "Private / slow background. No Coolify application mapped — deploy line skipped (not_configured)."
     },
     {
+      "slug": "jackyma-info",
+      "display_name": "jackyma.info",
+      "github": "jackyckma/AutoOrbit",
+      "github_default_branch": "main",
+      "zeabur_project_name": null,
+      "runtime_report_url": null,
+      "expected_cadence_hours": 24,
+      "enabled": true,
+      "notes": "Charter slug jackyma-info (tier 2). Personal site and book commerce on jackyma.info. No Coolify application mapped — deploy line skipped (not_configured)."
+    },
+    {
+      "slug": "agent-mind-en",
+      "display_name": "Agent Mind (EN)",
+      "github": "jackyckma/agent_system_book",
+      "github_default_branch": "main",
+      "zeabur_project_name": null,
+      "runtime_report_url": null,
+      "expected_cadence_hours": 24,
+      "enabled": true,
+      "notes": "Charter slug agent-mind-en. English Agent Mindset book. Day-to-day work is on branches and open pull requests, so a quiet main branch still counts when a pull request is open. No Coolify application mapped — deploy line skipped (not_configured)."
+    },
+    {
       "slug": "kongstory",
       "display_name": "Kong Story",
       "github": "jackyckma/kongstory",

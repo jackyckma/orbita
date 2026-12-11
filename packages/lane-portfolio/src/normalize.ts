@@ -1,6 +1,7 @@
 import type {
   AutopilotTask,
   GithubCommit,
+  GithubOpenPullRequest,
   HubReportSection,
   HubRepoReport,
   NormalizeRepoReportInput,
@@ -38,8 +39,8 @@ function countByStatus(tasks: AutopilotTask[]): Record<string, number> {
   return counts;
 }
 
-function formatShipped(commits: GithubCommit[]): string {
-  if (commits.length === 0) return "none";
+function formatCommitLines(commits: GithubCommit[]): string[] {
+  if (commits.length === 0) return [];
   const lines = commits.slice(0, 40).map((c) => {
     const ids = extractTaskIds(c.message);
     const idPart = ids.length ? ` [${ids.join(", ")}]` : "";
@@ -49,26 +50,68 @@ function formatShipped(commits: GithubCommit[]): string {
   if (commits.length > 40) {
     lines.push(`- …and ${commits.length - 40} more commits`);
   }
+  return lines;
+}
+
+function formatPullRequestLines(pullRequests: GithubOpenPullRequest[]): string[] {
+  if (pullRequests.length === 0) return [];
+  const lines = ["Open pull requests:"];
+  for (const pr of pullRequests.slice(0, 20)) {
+    const draft = pr.draft ? " draft" : "";
+    const branch = pr.branch ? ` \`${pr.branch}\`` : "";
+    const updated = pr.updatedAt ? ` (updated ${pr.updatedAt.slice(0, 10)})` : "";
+    lines.push(`- #${pr.number}${draft}${branch}${updated}: ${pr.title}`);
+  }
+  if (pullRequests.length > 20) {
+    lines.push(`- …and ${pullRequests.length - 20} more open pull requests`);
+  }
+  return lines;
+}
+
+function formatShipped(
+  commits: GithubCommit[],
+  pullRequests: GithubOpenPullRequest[],
+): string {
+  const commitLines = formatCommitLines(commits);
+  const prLines = formatPullRequestLines(pullRequests);
+  if (commitLines.length === 0 && prLines.length === 0) return "none";
+  const lines: string[] = [];
+  if (commitLines.length === 0) {
+    lines.push("No commits on the default branch in this period.");
+  } else {
+    lines.push(...commitLines);
+  }
+  lines.push(...prLines);
   return lines.join("\n");
 }
 
 function formatIntentVsActual(
   previousAsk: string | null,
   commits: GithubCommit[],
+  pullRequests: GithubOpenPullRequest[],
 ): string {
   if (!previousAsk || previousAsk === "none") return "none";
-  const shippedIds = new Set(
-    commits.flatMap((c) => extractTaskIds(c.message)),
-  );
+  const shippedIds = new Set([
+    ...commits.flatMap((c) => extractTaskIds(c.message)),
+    ...pullRequests.flatMap((pr) => extractTaskIds(`${pr.title}\n${pr.branch}`)),
+  ]);
   const askIds = extractTaskIds(previousAsk);
   if (askIds.length === 0) {
-    return `Previous ask: ${previousAsk}\nShipped this period: ${commits.length} commit(s).`;
+    const prPart =
+      pullRequests.length > 0
+        ? ` ${pullRequests.length} open pull request(s).`
+        : "";
+    return `Previous ask: ${previousAsk}\nShipped this period: ${commits.length} commit(s).${prPart}`;
   }
   const hit = askIds.filter((id) => shippedIds.has(id));
   const miss = askIds.filter((id) => !shippedIds.has(id));
   const parts = [`Previous ask: ${previousAsk}`];
-  if (hit.length) parts.push(`Matched in shipped commits: ${hit.join(", ")}`);
-  if (miss.length) parts.push(`Not seen in shipped commits: ${miss.join(", ")}`);
+  if (hit.length) {
+    parts.push(`Matched in commits or open pull requests: ${hit.join(", ")}`);
+  }
+  if (miss.length) {
+    parts.push(`Not seen in commits or open pull requests: ${miss.join(", ")}`);
+  }
   return parts.join("\n");
 }
 
@@ -156,6 +199,16 @@ function formatRisks(
   return lines.length ? lines.join("\n") : "none";
 }
 
+function withPrListingRisk(
+  risks: string,
+  prListingRisk: string | null | undefined,
+): string {
+  const extra = prListingRisk?.trim();
+  if (!extra) return risks;
+  if (risks === "none") return extra;
+  return `${risks}\n${extra}`;
+}
+
 function formatAsk(
   tasks: AutopilotTask[],
   decisions: { id?: string; status?: string; title?: string }[],
@@ -209,25 +262,31 @@ export function normalizeRepoReport(
   const tasks = input.files.backlog?.tasks ?? [];
   const decisions = input.files.decisions?.decisions ?? [];
   const locks = input.files.locks?.locks;
+  const pullRequests = input.pullRequests ?? [];
+  const prListingRisk = input.prListingRisk?.trim() || null;
   const readyStaleMs = input.readyStaleMs ?? 7 * 24 * 3600 * 1000;
   const nowMs = input.nowMs ?? Date.now();
 
   const sections: HubReportSection[] = [
     section(
       "intent_vs_actual",
-      formatIntentVsActual(input.previousAsk, input.commits),
+      formatIntentVsActual(input.previousAsk, input.commits, pullRequests),
     ),
-    section("shipped", formatShipped(input.commits)),
+    section("shipped", formatShipped(input.commits, pullRequests)),
     section("needs_founder", formatNeedsFounder(tasks, decisions)),
     section(
       "autopilot",
       formatAutopilot(tasks, locks, input.files.pauseState),
     ),
-    section("risks", formatRisks(tasks, readyStaleMs, nowMs)),
+    section(
+      "risks",
+      withPrListingRisk(formatRisks(tasks, readyStaleMs, nowMs), prListingRisk),
+    ),
     section("ask", formatAsk(tasks, decisions)),
   ];
 
   const degraded =
+    prListingRisk != null ||
     input.files.backlog == null ||
     input.files.missingOptional.includes("docs/autopilot/backlog.json");
 

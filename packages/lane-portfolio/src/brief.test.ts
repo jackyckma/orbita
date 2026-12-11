@@ -218,6 +218,56 @@ describe("buildPortfolioBrief", () => {
     expect(chain?.deploy_report?.status.value).toBe("failed");
   });
 
+  it("does not attach an open pull request's task id to the default-branch sha", () => {
+    const notes = [
+      repoNote("undeployed", "2026-08-18T08:00:00.000Z", {
+        schema_version: "1.1",
+        edge: "repo",
+        project: "undeployed",
+        generated_at: "2026-08-18T08:00:00.000Z",
+        status: "ok",
+        source_sha: "deadbeef9999",
+        period,
+        sections: [
+          {
+            id: "shipped",
+            title: "Shipped",
+            body: [
+              "- deadbee [T-0002]: merge task",
+              "Open pull requests:",
+              "- #12 draft `chapter`: T-0099 still open",
+            ].join("\n"),
+          },
+        ],
+      }),
+      deployNote("undeployed", "2026-08-18T08:30:00.000Z", {
+        schema_version: "1.1",
+        edge: "deploy",
+        project: "undeployed",
+        generated_at: "2026-08-18T08:30:00.000Z",
+        status: "ok",
+        source_sha: "deadbeef9999",
+        period,
+        sections: [],
+      }),
+    ];
+
+    const brief = buildPortfolioBrief({
+      registry,
+      notes,
+      period,
+      referenceTime,
+      projectFilter: "undeployed",
+    });
+
+    const taskIds = brief.projects[0]!.sha_chains.flatMap((chain) => chain.task_ids.value);
+    expect(taskIds).toContain("T-0002");
+    expect(taskIds).not.toContain("T-0099");
+    expect(brief.projects[0]!.lines.find((line) => line.edge === "repo")?.reports_in_period[0]?.sections.value.shipped).toContain(
+      "T-0099",
+    );
+  });
+
   it("never omits enabled projects even with zero notes", () => {
     const brief = buildPortfolioBrief({
       registry,
