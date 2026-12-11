@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-11T23:02:00.000Z",
       "branch": "cursor/t-0129-postgresql16-client-docker",
-      "pr": 119
+      "pr": 119,
+      "reviewAttempts": 1
     }
   }
 }
