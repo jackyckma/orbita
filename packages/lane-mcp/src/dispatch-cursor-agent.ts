@@ -10,7 +10,7 @@ import {
   type ProjectCharter,
   type ProjectCharterStore,
 } from "@orbita/portfolio";
-import { desc, eq } from "drizzle-orm";
+import { and, desc, eq, sql } from "drizzle-orm";
 import {
   createInMemoryDispatchRateLimitStore,
   DISPATCH_MIN_INTERVAL_SECONDS,
@@ -350,7 +350,13 @@ export async function listDispatchAuditsFromDb(
       updatedAt: notes.updatedAt,
     })
     .from(notes)
-    .where(eq(notes.clientId, clientId))
+    .where(
+      and(
+        eq(notes.clientId, clientId),
+        sql`${notes.frontmatter}->>'type' = 'dispatch'`,
+        sql`${notes.updatedAt} >= now() - interval '2 days'`,
+      ),
+    )
     .orderBy(desc(notes.updatedAt))
     .limit(2000);
 

@@ -553,8 +553,25 @@ describe("dispatch_status", () => {
   });
 });
 
+/** Drizzle SQL objects point at table columns, so JSON.stringify loops. */
+function drizzleSqlText(value: unknown, seen = new Set<unknown>()): string {
+  if (typeof value === "string") return value;
+  if (!value || typeof value !== "object" || seen.has(value)) return "";
+  seen.add(value);
+  if (Array.isArray(value)) return value.map((item) => drizzleSqlText(item, seen)).join("");
+  const record = value as { value?: unknown; queryChunks?: unknown };
+  if (
+    Array.isArray(record.value) &&
+    record.value.every((part) => typeof part === "string")
+  ) {
+    return record.value.join("");
+  }
+  return record.queryChunks ? drizzleSqlText(record.queryChunks, seen) : "";
+}
+
 describe("dispatch audit query", () => {
-  it("keeps dispatch notes and drops other types", async () => {
+  it("filters type=dispatch and the last 2 days in SQL before the limit", async () => {
+    let whereArg: unknown;
     const chain = {
       select() {
         return chain;
@@ -562,7 +579,8 @@ describe("dispatch audit query", () => {
       from() {
         return chain;
       },
-      where() {
+      where(predicate: unknown) {
+        whereArg = predicate;
         return chain;
       },
       orderBy() {
@@ -586,6 +604,9 @@ describe("dispatch audit query", () => {
       PERSONAL_JACKY_CLIENT_ID,
     );
     expect(audits.map((audit) => audit.id)).toEqual(["keep"]);
+    const sqlText = drizzleSqlText(whereArg);
+    expect(sqlText).toContain("->>'type' = 'dispatch'");
+    expect(sqlText).toContain("interval '2 days'");
   });
 });
 
