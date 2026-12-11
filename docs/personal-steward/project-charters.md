@@ -87,6 +87,10 @@ DATABASE_URL=... ./scripts/seed-project-charters.sh
 
 既有 registry 裡 `enabled: false` 的（kongstory、tango-atelier）章程為 `paused`。powerhouse 依這次決定標 `paused`。ViOS 的 registry 仍是啟用、慢速背景，章程為 `active`、tier 5。
 
+`mynote`（MyNote，`jackyckma/mynote`，`mynote.prismstudio.cc`）是 2026-12-09 的 tier 1 章程，自主權 high、狀態 active。方向 B：文章與知識存在 Orbita，MyNote 是閱讀與編輯器。知識軌筆記 `2ef63b07-c4f0-4a4c-8c60-3780b357d609`。`prismstudio.cc` 本身仍不是專案；這個 hostname 記在 `mynote`，不記在 `ai-money-experiments`。
+
+API 啟動與 `./scripts/seed-project-charters.sh` 都呼叫 `seedProjectCharters`。租戶裡已經有章程時，仍會插入缺少的 slug。已存在的列留在庫裡，不會蓋過後來的修改。生產上的 `personal-jacky` 因此會在下次 API 啟動收到 `mynote`，不必先清空章程。
+
 ## 生產環境的開場記憶
 
 `hub/start-here` 若已寫入，會蓋過工具預設文案。請在那筆 memory 加上：先 `project_list` / `project_get`；改章程要 who 與 why。沒有這筆 memory 時，預設文案已經包含這句。

@@ -211,7 +211,13 @@ describe("hub chat tool wiring", () => {
     };
     const life = listPayload.projects.find((project) => project.slug === "life-assistant");
     expect(life).toMatchObject({ priority_tier: 3, effective_tier: 2, autonomy_level: "normal" });
-    expect(listPayload.projects[0]?.slug).toBe("orbita");
+    expect(listPayload.projects[0]?.slug).toBe("mynote");
+    expect(listPayload.projects.find((project) => project.slug === "mynote")).toMatchObject({
+      priority_tier: 1,
+      effective_tier: 1,
+      autonomy_level: "high",
+    });
+    expect(listPayload.projects.find((project) => project.slug === "orbita")?.priority_tier).toBe(1);
 
     const got = await executeHubTool("project_get", { slug: "jackyma-info" }, hub);
     expect(got.isError).toBe(false);

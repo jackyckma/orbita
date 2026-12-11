@@ -1,6 +1,6 @@
 # Current status
 
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
 **Navigation:** `docs/DEVELOPMENT_LANES.md` · `docs/development-plan.md` · `docs/at-editorial-poll.md` · `docs/autopilot/`
 
@@ -43,6 +43,7 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 | PA1.5 Claude Custom Connector | ✅ OAuth + DCR (user connected) |
 | Notes export `GET /v1/notes/export` | ✅ w36 (see `memory-conventions.md`) |
 | D-001 notes seed | ✅ manual / Claude Desktop (not Autopilot-invented) |
+| MyNote charter | seed slug `mynote` (tier 1, autonomy high). Direction B: articles and knowledge live in Orbita; MyNote is the viewer and editor. `jackyckma/mynote` is enabled for the 06:00 UTC repo report. Not deployed until merge. |
 | WSL home runner | planned executor `wsl-home-runner` (pull, code/docs). Guide: [`wsl-home-runner.md`](personal-steward/wsl-home-runner.md). Heartbeat `runner/wsl-home/heartbeat`; 45 minutes stale = offline |
 
 ## E-17 — Agent principals

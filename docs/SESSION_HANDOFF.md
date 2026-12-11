@@ -1,6 +1,6 @@
 # Session handoff
 
-**Last updated:** 2026-12-10
+**Last updated:** 2026-12-11
 
 ## Latest change (2026-12-10)
 
@@ -8,7 +8,7 @@ WSL home runner, first version, under `runners/wsl/`. Pull executor `wsl-home-ru
 
 ## Previous change (2026-12-09)
 
-Poe server bot: `POST /v1/poe` calls a Poe-hosted model (default `Claude-Sonnet-5.5`, `ORBITA_POE_MODEL_BOT`) and runs the hub tool set in-process. It does not spend Orbita Anthropic/MiniMax keys or the chat EUR cap. At most 8 tool rounds, then a final text call. Flag `ORBITA_POE_BOT_ENABLED` defaults off. Founder runbook: `docs/personal-steward/multi-ai-access.md` section Poe. Not deployed. Do not put `ORBITA_POE_ACCESS_KEY` in chat or git. Enabling the flag and setting the key on Coolify needs founder review. First live message should be checked against Poe point usage.
+MyNote charter slug `mynote` for `personal-jacky`: product, tier 1, autonomy high, active, repo `jackyckma/mynote`, domain `mynote.prismstudio.cc`. Direction B: articles and knowledge live in Orbita; MyNote is the viewer and editor. `seedProjectCharters` already inserts missing slugs into a tenant that has rows, and leaves edited charters alone; API boot uses that path, so production `personal-jacky` receives `mynote` on the next start. `portfolio-registry.json` enables the repo for the 06:00 UTC collect. The row is appended after existing projects so it does not occupy the same array slot as open PR #102 (`jackyma-info`, `agent-mind-en`). No Coolify uuid, no credential or prod env change. Not deployed.
 
 Poe integration was subsequently removed on `main` (#106); use Orbita Chat — see `docs/personal-steward/multi-ai-access.md#poe` and `docs/implementation-notes.md`.
 
@@ -52,8 +52,8 @@ Cron harness tick no longer wedges after one failed slot: `next_run_at` advances
 
 | Item | Value |
 |------|--------|
-| Branch | `cursor/orbita-portfolio-coverage-for-autoorbit-agent-system-book-4b13` |
-| Commit | merge `origin/main` into PR #102 (portfolio registry + collector) |
+| Branch | `cursor/orbita-add-mynote-charter-tier-1-portfolio-coverage-7827` |
+| Commit | merge `origin/main` into mynote charter PR (keep mynote seed/registry; absorb WSL runner + admin insights from main) |
 | Prod API | https://api.get-orbita.com — **`0.0.1-w36`** |
 | Marketing site | https://get-orbita.com |
 | Autopilot | Maker/Checker twice daily — see `docs/autopilot/` |
