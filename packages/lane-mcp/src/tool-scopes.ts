@@ -41,6 +41,8 @@ export const MCP_TOOL_SCOPES: Record<string, ScopeRule> = {
   executor_get: { kind: "scope", scope: "sessions:use" },
   trigger_automation: { kind: "scope", scope: "automation:trigger" },
   wake_targets: { kind: "scope", scope: "automation:trigger" },
+  dispatch_cursor_agent: { kind: "scope", scope: "dispatch:cursor" },
+  dispatch_status: { kind: "scope", scope: "notes:read" },
   github_get_file: { kind: "scope", scope: "github:read" },
   github_list_commits: { kind: "scope", scope: "github:read" },
   github_list_pull_requests: { kind: "scope", scope: "github:read" },

@@ -23,6 +23,7 @@ describe("Orbita Chat model and tools", () => {
     expect(prompt).toContain("hub/latest-brief");
     expect(prompt).toContain("工具最多 12 步");
     expect(prompt).toContain("owner/name");
+    expect(prompt).toContain("dispatch_cursor_agent");
   });
 
   it("uses Anthropic first unless ORBITA_CHAT_PROVIDER=minimax", () => {
