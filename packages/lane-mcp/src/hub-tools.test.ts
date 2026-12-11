@@ -69,6 +69,7 @@ const REQUIRED_TOOLS = [
   "github_list_commits",
   "github_list_pull_requests",
   "trigger_automation",
+  "wake_targets",
   "executor_list",
   "executor_get",
   "executor_update",

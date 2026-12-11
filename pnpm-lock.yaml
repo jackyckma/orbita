@@ -353,6 +353,9 @@ importers:
       '@orbita/tickets':
         specifier: workspace:*
         version: link:../lane-tickets
+      drizzle-orm:
+        specifier: ^0.44.2
+        version: 0.44.7(@cloudflare/workers-types@4.20260623.1)(postgres@3.4.9)
       zod:
         specifier: ^3.25.56
         version: 3.25.76

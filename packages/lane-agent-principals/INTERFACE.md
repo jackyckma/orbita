@@ -60,7 +60,7 @@ A key with no `agent_principals` row is unrestricted. Founder and integrator key
 | `notes:read` | Note get/list |
 | `notes:write` | Note put (restricted by mandate/project in T-0112) |
 | `github:read` | `github_*` MCP tools |
-| `automation:trigger` | `trigger_automation` |
+| `automation:trigger` | `trigger_automation`, `wake_targets` |
 | `admin` | Admin token routes |
 | `sessions:use` | Legacy OAuth scope; retained for existing connectors |
 
