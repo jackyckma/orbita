@@ -1,4 +1,10 @@
 import { shouldSendOnEnter } from "./composer-guard.js";
+import { consumeSseBuffer } from "./sse-parse.js";
+
+const TURN_TIMEOUT_MS = 5 * 60 * 1000;
+const TURN_TIMEOUT_MESSAGE =
+  "等候逾時（超過 5 分鐘）。請重新整理對話；若沒有回答，把問題縮窄後再試。";
+const TURN_DROPPED_MESSAGE = "連線中斷，沒有收到回答。請再試或把問題縮窄。";
 
 const app = document.getElementById("app");
 let conversations = [];
@@ -170,9 +176,98 @@ function bindConvoButtons() {
 function syncComposer() {
   const draft = document.getElementById("draft");
   const button = document.querySelector("#composer button[type=submit]");
+  const form = document.getElementById("composer");
   const locked = sending || !activeId;
   if (draft) draft.disabled = locked;
   if (button) button.disabled = locked;
+  if (form) form.setAttribute("aria-busy", locked ? "true" : "false");
+}
+
+function showPending(thread) {
+  const started = Date.now();
+  thread.insertAdjacentHTML(
+    "beforeend",
+    `<article class="bubble assistant pending" id="pending-turn">
+      <div class="who">Orbita</div>
+      <p class="pending-status">處理中… <span id="pending-elapsed">0</span> 秒</p>
+      <ul class="live-tools" id="live-tools"></ul>
+    </article>`,
+  );
+  thread.scrollTop = thread.scrollHeight;
+  const timer = setInterval(() => {
+    const elapsed = document.getElementById("pending-elapsed");
+    if (!elapsed) return;
+    elapsed.textContent = String(Math.floor((Date.now() - started) / 1000));
+  }, 1000);
+  return {
+    stop() {
+      clearInterval(timer);
+    },
+    tool(call) {
+      const list = document.getElementById("live-tools");
+      if (!list) return;
+      const item = document.createElement("li");
+      item.textContent = call.success ? call.name : `${call.name}（失敗）`;
+      list.appendChild(item);
+      thread.scrollTop = thread.scrollHeight;
+    },
+  };
+}
+
+async function readEventStream(res, onTool) {
+  const reader = res.body?.getReader();
+  if (!reader) throw new Error(TURN_DROPPED_MESSAGE);
+  const decoder = new TextDecoder();
+  let buffer = "";
+  let doneEvent = null;
+  while (true) {
+    const chunk = await reader.read();
+    if (chunk.done) break;
+    buffer += decoder.decode(chunk.value, { stream: true });
+    const parsed = consumeSseBuffer(buffer);
+    buffer = parsed.rest;
+    for (const event of parsed.events) {
+      let data = {};
+      try {
+        data = event.data ? JSON.parse(event.data) : {};
+      } catch {
+        throw new Error(TURN_DROPPED_MESSAGE);
+      }
+      if (event.event === "tool") onTool(data);
+      if (event.event === "error") throw new Error(data.message || "送出失敗");
+      if (event.event === "done") doneEvent = data;
+    }
+  }
+  if (!doneEvent) throw new Error(TURN_DROPPED_MESSAGE);
+  return doneEvent;
+}
+
+async function postTurn(conversationId, text, onTool, signal) {
+  const res = await fetch(`/v1/chat/conversations/${conversationId}/messages`, {
+    method: "POST",
+    credentials: "same-origin",
+    headers: {
+      "Content-Type": "application/json",
+      Accept: "text/event-stream",
+    },
+    body: JSON.stringify({ text }),
+    signal,
+  });
+  if (!res.ok) {
+    const raw = await res.text();
+    let body = null;
+    try {
+      body = raw ? JSON.parse(raw) : null;
+    } catch {
+      body = null;
+    }
+    throw new Error(body?.error?.message || res.statusText || `HTTP ${res.status}`);
+  }
+  const contentType = res.headers.get("content-type") || "";
+  if (contentType.includes("text/event-stream")) {
+    return readEventStream(res, onTool);
+  }
+  return res.json();
 }
 
 function ensureShell() {
@@ -226,25 +321,39 @@ function ensureShell() {
     sending = true;
     syncComposer();
     const thread = document.getElementById("thread");
+    thread.querySelector(".empty")?.remove();
     thread.insertAdjacentHTML(
       "beforeend",
       bubbleHtml([{ role: "user", text, tool_calls: [] }]),
     );
-    thread.scrollTop = thread.scrollHeight;
+    const pending = showPending(thread);
+    const controller = new AbortController();
+    const timeout = setTimeout(() => controller.abort(), TURN_TIMEOUT_MS);
     try {
-      await api(`/v1/chat/conversations/${activeId}/messages`, {
-        method: "POST",
-        body: JSON.stringify({ text }),
-      });
+      await postTurn(activeId, text, (call) => pending.tool(call), controller.signal);
+      pending.stop();
       sending = false;
       syncComposer();
       await refreshList();
       await openConversation(activeId);
     } catch (error) {
+      pending.stop();
       sending = false;
       draft.value = previous;
       syncComposer();
-      await openConversation(activeId, error.message);
+      const message =
+        error.name === "AbortError" ? TURN_TIMEOUT_MESSAGE : error.message || "送出失敗";
+      try {
+        await openConversation(activeId, message);
+      } catch {
+        const err = document.getElementById("chat-error");
+        if (err) {
+          err.textContent = message;
+          err.style.display = "block";
+        }
+      }
+    } finally {
+      clearTimeout(timeout);
     }
   };
 }

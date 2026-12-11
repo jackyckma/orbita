@@ -38,7 +38,7 @@ Orbita **W0–W36 shipped** on prod; API **`0.0.1-w36`** includes `GET /v1/notes
 | Project charters | Postgres `project_charters` (drizzle `0001`); `project_list` / `project_get` / `project_update` |
 | Portfolio repo reports | `jackyma-info` (`jackyckma/AutoOrbit`) and `agent-mind-en` (`jackyckma/agent_system_book`) are enabled in `portfolio-registry.json`. After this is on main, the 06:00 UTC git collect writes their repo reports; `portfolio_brief` then lists `jackyma-info` (tier 2). PR listing HTTP 403 degrades the report instead of failing it. Not deployed until merge. |
 | Executor capability table | seed for `personal-jacky` in `packages/lane-portfolio`; `executor_update` is hub-only and writes before/after history. Not a production flag. |
-| Orbita Chat `GET /chat` | code on this branch — phone browser, hub tools + `web_search`, monthly EUR cap |
+| Orbita Chat `GET /chat` | phone browser, hub tools + `web_search`, monthly EUR cap. A turn that ends without text gets one tools-off closing call (12 tool steps). The page shows 「處理中…」 and live tool names over SSE. Not deployed until this merges. |
 | Poe | removed (server bot + API); use Orbita Chat — see `docs/personal-steward/multi-ai-access.md#poe` |
 | PA1.5 Claude Custom Connector | ✅ OAuth + DCR (user connected) |
 | Notes export `GET /v1/notes/export` | ✅ w36 (see `memory-conventions.md`) |

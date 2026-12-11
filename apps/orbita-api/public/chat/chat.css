@@ -165,6 +165,17 @@ input, textarea {
 
 .tools { margin-top: 0.45rem; color: var(--muted); font-size: 0.82rem; }
 
+.bubble.pending { border-style: dashed; }
+
+.pending-status { color: var(--accent); margin: 0.2rem 0 0; }
+
+.live-tools {
+  margin: 0.45rem 0 0;
+  padding-left: 1.1rem;
+  color: var(--muted);
+  font-size: 0.82rem;
+}
+
 .meta { margin-top: 0.35rem; color: var(--muted); font-size: 0.75rem; }
 
 .composer {
@@ -177,5 +188,7 @@ input, textarea {
 }
 
 .composer textarea { min-height: 2.8rem; max-height: 8rem; resize: vertical; }
+
+.composer button { flex: 0 0 auto; white-space: nowrap; }
 
 .empty { color: var(--muted); margin: auto; text-align: center; }

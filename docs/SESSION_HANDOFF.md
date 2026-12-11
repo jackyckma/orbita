@@ -2,7 +2,11 @@
 
 **Last updated:** 2026-12-11
 
-## Latest change (2026-12-10)
+## Latest change (2026-12-11)
+
+Orbita Chat no longer stores an empty assistant reply when the tool loop hits its cap or the model returns no text. Chat stops after 12 tool calls, then makes one tools-off model call. If that call is empty or throws, the reply is 「已執行 N 個工具但未能完成回答，請再試或把問題縮窄」. The phone page shows 「處理中…」 and elapsed seconds immediately, and lists tools over SSE. Short questions are steered to `hub/start-here` or `hub/latest-brief`. `portfolio_brief` treats a missing `since` as the last 7 days. GitHub `repo` accepts a github.com URL and rejects a bare slug. Not deployed until this merges.
+
+## Previous change (2026-12-10)
 
 WSL home runner, first version, under `runners/wsl/`. Pull executor `wsl-home-runner` (planned, code/docs) is in the personal-jacky seed. One tick heartbeats `runner/wsl-home/heartbeat`, lists tickets owned by that id, and exits when the list is empty. A ticket is claimed, done with `codex exec --full-auto` in a git worktree, pushed as `runner/<ticket-id>`, and completed with the PR URL. systemd user timers: work every 10 minutes, heartbeat every 15 minutes. Daily chief-of-staff treats a heartbeat older than 45 minutes as offline. Founder guide: `docs/personal-steward/wsl-home-runner.md`. The documented API key scopes stay `sessions:use, notes:read`. Ticket tools need `tickets:read`, `tickets:claim`, and `tickets:write:dev`; that is an open item, scopes were not widened. API, auth, and prod config were not changed.
 
