@@ -23,4 +23,18 @@ describe("admin API keys UI", () => {
     expect(adminJs).toContain("Suspend");
     expect(adminJs).toContain("Resume");
   });
+
+  it("puts a needs-attention panel above the long tables", () => {
+    const panel = adminJs.indexOf('id="attention-panel"');
+    const usage = adminJs.indexOf('id="usage-summary"');
+    expect(panel).toBeGreaterThan(-1);
+    expect(panel).toBeLessThan(usage);
+    expect(adminJs).toContain("需要留意");
+    expect(adminJs).toContain("一切正常");
+    expect(adminJs).toContain('api("/attention")');
+    expect(adminJs).toContain('lang="zh-Hant"');
+    expect(adminJs).toContain('aria-labelledby="attention-heading"');
+    expect(adminJs).toContain("<summary>Show table</summary>");
+    expect(adminJs).not.toMatch(/<details[^>]*\sopen/);
+  });
 });

@@ -192,30 +192,48 @@ async function renderDashboard() {
       </div>
       <div id="flash"></div>
 
-      <div class="panel">
+      <section class="panel" id="attention-panel" lang="zh-Hant" aria-labelledby="attention-heading">
+        <h2 id="attention-heading">需要留意</h2>
+        <p class="hint">先看這裡。下面的長表格預設收合。</p>
+        <div id="attention-summary">載入中…</div>
+      </section>
+
+      <section class="panel">
         <h2>Usage</h2>
-        <p class="hint">Deployment-wide counts from Postgres (sessions, messages, trajectory, scheduler).</p>
-        <div id="usage-summary">Loading…</div>
-      </div>
+        <details>
+          <summary>Show table</summary>
+          <p class="hint">Deployment-wide counts from Postgres (sessions, messages, trajectory, scheduler).</p>
+          <div id="usage-summary">Loading…</div>
+        </details>
+      </section>
 
-      <div class="panel">
+      <section class="panel">
         <h2>Recent sessions</h2>
-        <p class="hint">Read-only view across all client IDs. Trajectory replay for debugging.</p>
-        <div id="sessions-table">Loading…</div>
-        <pre id="session-replay" class="replay hidden"></pre>
-      </div>
+        <details>
+          <summary>Show table</summary>
+          <p class="hint">Read-only view across all client IDs. Trajectory replay for debugging.</p>
+          <div id="sessions-table">Loading…</div>
+          <pre id="session-replay" class="replay hidden"></pre>
+        </details>
+      </section>
 
-      <div class="panel">
+      <section class="panel">
         <h2>Scheduler jobs</h2>
-        <p class="hint">Cron / interval jobs across all clients (read-only).</p>
-        <div id="scheduler-table">Loading…</div>
-      </div>
+        <details>
+          <summary>Show table</summary>
+          <p class="hint">Cron / interval jobs across all clients (read-only).</p>
+          <div id="scheduler-table">Loading…</div>
+        </details>
+      </section>
 
-      <div class="panel">
+      <section class="panel">
         <h2>Harnesses</h2>
-        <div id="harness-help"></div>
-        <div id="harness-table">Loading…</div>
-      </div>
+        <details>
+          <summary>Show table</summary>
+          <div id="harness-help"></div>
+          <div id="harness-table">Loading…</div>
+        </details>
+      </section>
 
       <div class="panel">
         <h2>HTTP allowed domains</h2>
@@ -251,10 +269,13 @@ async function renderDashboard() {
         <div id="new-key" class="flash hidden"></div>
       </div>
 
-      <div class="panel">
+      <section class="panel">
         <h2>API keys</h2>
-        <div id="keys-table">Loading…</div>
-      </div>
+        <details>
+          <summary>Show table</summary>
+          <div id="keys-table">Loading…</div>
+        </details>
+      </section>
 
       <div class="panel">
         <h2>Add credential</h2>
@@ -267,10 +288,13 @@ async function renderDashboard() {
         <button id="add-cred">Store credential</button>
       </div>
 
-      <div class="panel">
+      <section class="panel">
         <h2>Credentials</h2>
-        <div id="creds-table">Loading…</div>
-      </div>
+        <details>
+          <summary>Show table</summary>
+          <div id="creds-table">Loading…</div>
+        </details>
+      </section>
     </div>`;
 
   document.getElementById("logout-btn").onclick = async () => {
@@ -363,6 +387,7 @@ async function renderDashboard() {
     }
   };
 
+  await loadAttention();
   await loadUsage();
   await loadSessions();
   await loadScheduler();
@@ -370,6 +395,42 @@ async function renderDashboard() {
   await loadSettings();
   await loadKeys();
   await loadCreds();
+}
+
+function attentionSeverity(value) {
+  if (value === "red" || value === "amber" || value === "info") return value;
+  return "info";
+}
+
+const ATTENTION_SEVERITY_LABEL = {
+  red: "緊急",
+  amber: "留意",
+  info: "參考",
+};
+
+async function loadAttention() {
+  const el = document.getElementById("attention-summary");
+  if (!el) return;
+  try {
+    const { insights } = await api("/attention");
+    if (!Array.isArray(insights) || insights.length === 0) {
+      el.innerHTML = `<p class="attention-ok">一切正常</p>`;
+      return;
+    }
+    const items = insights
+      .map((item) => {
+        const severity = attentionSeverity(item.severity);
+        return `<li class="attention-item attention-${severity}">
+          <p class="attention-sev">${ATTENTION_SEVERITY_LABEL[severity]}</p>
+          <p class="attention-sentence">${esc(item.sentence || "")}</p>
+          <p class="attention-hint">${esc(item.hint || "")}</p>
+        </li>`;
+      })
+      .join("");
+    el.innerHTML = `<ul class="attention-list">${items}</ul>`;
+  } catch (e) {
+    el.innerHTML = `<div class="error">${esc(e.message)}</div>`;
+  }
 }
 
 function flash(message, isError = false) {
