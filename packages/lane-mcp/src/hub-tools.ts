@@ -30,6 +30,7 @@ import {
   executeGithubGetFile,
   executeGithubListCommits,
   executeGithubListPullRequests,
+  GITHUB_REPO_ARG_DESCRIPTION,
 } from "./github-read.js";
 import { executeTriggerAutomation } from "./trigger-automation.js";
 import { executeWakeTargets } from "./wake-targets.js";
@@ -196,7 +197,11 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
-        since: { type: "string", description: "ISO-8601 inclusive lower bound on report updated_at" },
+        since: {
+          type: "string",
+          description:
+            "ISO-8601 inclusive lower bound on report updated_at. Omit for the last 7 days. Example: 2026-12-04T00:00:00.000Z. Words like today or 7d are rejected.",
+        },
         until: { type: "string", description: "ISO-8601 exclusive upper bound (default: now UTC)" },
         project: { type: "string", description: "Optional project slug filter (enabled registry projects only)" },
         detail: {
@@ -206,7 +211,6 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
             "compact (default) or full. full is for drilling into one project and is much larger.",
         },
       },
-      required: ["since"],
     },
   },
   {
@@ -332,7 +336,7 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
-        repo: { type: "string", description: "owner/repo" },
+        repo: { type: "string", description: GITHUB_REPO_ARG_DESCRIPTION },
         path: { type: "string" },
         ref: { type: "string", description: "Branch, tag, or sha (default: repo default branch)" },
       },
@@ -345,7 +349,7 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
     parameters: {
       type: "object",
       properties: {
-        repo: { type: "string", description: "owner/repo" },
+        repo: { type: "string", description: GITHUB_REPO_ARG_DESCRIPTION },
         branch: { type: "string" },
         limit: { type: "integer", minimum: 1, maximum: 50 },
         since: { type: "string", description: "ISO-8601 date filter" },
@@ -355,12 +359,17 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
   },
   {
     name: "github_list_pull_requests",
-    description: "List pull requests for a GitHub repo. Uses the github_read credential.",
+    description:
+      "List pull requests for a GitHub repo. repo is owner/name (example jackyckma/orbita), not a project slug. state is open, closed, or all; omit for open. Uses the github_read credential.",
     parameters: {
       type: "object",
       properties: {
-        repo: { type: "string", description: "owner/repo" },
-        state: { type: "string", enum: ["open", "closed", "all"] },
+        repo: { type: "string", description: GITHUB_REPO_ARG_DESCRIPTION },
+        state: {
+          type: "string",
+          enum: ["open", "closed", "all"],
+          description: "open, closed, or all. Omit for open.",
+        },
       },
       required: ["repo"],
     },
@@ -687,8 +696,7 @@ export async function executeHubTool(
         return ok({ changed: result.changed, charter: result.charter, event: result.event });
       }
       case "portfolio_brief": {
-        const since = reqString(input, "since");
-        if (isFail(since)) return since;
+        const since = optString(input, "since");
         const detailRaw = input.detail;
         let detail: "compact" | "full" | undefined;
         if (detailRaw === undefined) {

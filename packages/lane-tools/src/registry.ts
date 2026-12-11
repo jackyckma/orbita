@@ -39,7 +39,7 @@ export type ToolExecutionContext = {
   searchNotes?: (query: string, topK?: number) => Promise<
     Array<{ id: string; title: string | null; body: string; updated_at: string }>
   >;
-  onToolTrace?: (event: ToolTraceEvent) => void;
+  onToolTrace?: (event: ToolTraceEvent) => void | Promise<void>;
 };
 
 export type ToolDefinition = {
@@ -512,34 +512,37 @@ export async function executeToolCall(
 
   const traceArgs = sanitizeArgsForTrace(args);
   const started = Date.now();
-  if (ctx.onToolTrace) {
-    ctx.onToolTrace({ phase: "start", tool_name: name, args: traceArgs });
-  }
+  const emit = async (event: ToolTraceEvent) => {
+    if (!ctx.onToolTrace) return;
+    try {
+      await ctx.onToolTrace(event);
+    } catch {
+      // A progress listener must not change the tool result.
+    }
+  };
+
+  await emit({ phase: "start", tool_name: name, args: traceArgs });
 
   try {
     const result = await tool.execute(args, ctx);
-    if (ctx.onToolTrace) {
-      ctx.onToolTrace({
-        phase: "complete",
-        tool_name: name,
-        args: traceArgs,
-        success: true,
-        duration_ms: Date.now() - started,
-      });
-    }
+    await emit({
+      phase: "complete",
+      tool_name: name,
+      args: traceArgs,
+      success: true,
+      duration_ms: Date.now() - started,
+    });
     return { success: true, result };
   } catch (err) {
     const error = err instanceof Error ? err.message : String(err);
-    if (ctx.onToolTrace) {
-      ctx.onToolTrace({
-        phase: "complete",
-        tool_name: name,
-        args: traceArgs,
-        success: false,
-        error,
-        duration_ms: Date.now() - started,
-      });
-    }
+    await emit({
+      phase: "complete",
+      tool_name: name,
+      args: traceArgs,
+      success: false,
+      error,
+      duration_ms: Date.now() - started,
+    });
     return { success: false, result: null, error };
   }
 }

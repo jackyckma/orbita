@@ -4,6 +4,7 @@ import type { CredentialsDb } from "@orbita/credentials";
 import type { MemoryDb, MemoryEnv } from "@orbita/memory";
 import { z } from "zod";
 import type { ProjectCharterStore } from "@orbita/portfolio";
+import { GITHUB_REPO_ARG_DESCRIPTION } from "./github-read.js";
 import { PORTFOLIO_BRIEF_TOOL_DESCRIPTION } from "./portfolio-brief.js";
 import { ORBITA_MCP_SERVER_INSTRUCTIONS } from "./mcp-instructions.js";
 import type { StartHereToolBrief } from "./start-here.js";
@@ -343,7 +344,10 @@ function registerOrbitaTools(
         since: z
           .string()
           .min(1)
-          .describe("ISO-8601 inclusive lower bound on report updated_at"),
+          .optional()
+          .describe(
+            "ISO-8601 inclusive lower bound on report updated_at. Omit for the last 7 days. Example: 2026-12-04T00:00:00.000Z. Words like today or 7d are rejected.",
+          ),
         until: z
           .string()
           .optional()
@@ -412,7 +416,7 @@ function registerOrbitaTools(
       description:
         "Read a file from a GitHub repo (base64-decoded). Uses the github_read credential.",
       inputSchema: z.object({
-        repo: z.string().min(1).describe("owner/repo"),
+        repo: z.string().min(1).describe(GITHUB_REPO_ARG_DESCRIPTION),
         path: z.string().min(1),
         ref: z
           .string()
@@ -430,7 +434,7 @@ function registerOrbitaTools(
       description:
         "List recent commits for a GitHub repo. Uses the github_read credential.",
       inputSchema: z.object({
-        repo: z.string().min(1).describe("owner/repo"),
+        repo: z.string().min(1).describe(GITHUB_REPO_ARG_DESCRIPTION),
         branch: z.string().optional(),
         limit: z.number().int().min(1).max(50).optional(),
         since: z.string().optional().describe("ISO-8601 date filter"),
@@ -444,10 +448,13 @@ function registerOrbitaTools(
     {
       title: "List GitHub pull requests",
       description:
-        "List pull requests for a GitHub repo. Uses the github_read credential.",
+        "List pull requests for a GitHub repo. repo is owner/name (example jackyckma/orbita), not a project slug. state is open, closed, or all; omit for open. Uses the github_read credential.",
       inputSchema: z.object({
-        repo: z.string().min(1).describe("owner/repo"),
-        state: z.enum(["open", "closed", "all"]).optional(),
+        repo: z.string().min(1).describe(GITHUB_REPO_ARG_DESCRIPTION),
+        state: z
+          .enum(["open", "closed", "all"])
+          .optional()
+          .describe("open, closed, or all. Omit for open."),
       }),
     },
     async (args) => hub("github_list_pull_requests", args),

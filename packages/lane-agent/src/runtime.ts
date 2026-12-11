@@ -20,7 +20,101 @@ import {
 } from "@orbita/tools";
 import type { AgentEnv } from "./config.js";
 
-const MAX_TOOL_ITERATIONS = 8;
+/** Model rounds that may request tools, when a caller does not set its own cap. */
+export const DEFAULT_MAX_TOOL_ITERATIONS = 8;
+
+export const CLOSING_ANSWER_NUDGE =
+  "工具已停用。請只根據上面已取得的對話與工具結果，直接回答使用者最後的問題，不要再呼叫工具。使用使用者最後一則訊息的語言。資料不夠就簡短說明缺什麼。";
+
+export type ToolLoopLimits = {
+  /** Model rounds that may request tools. Default 8. */
+  maxIterations?: number;
+  /** Executed tool calls before a tools-off closing call. Default unlimited. */
+  maxSteps?: number;
+  /** Used when the closing call returns empty text or throws. */
+  emptyAnswer?: (toolCallsMade: number) => string;
+};
+
+export function defaultEmptyAnswer(toolCallsMade: number): string {
+  return `Completed ${toolCallsMade} tool calls but produced no final answer.`;
+}
+
+export type ToolLoopStep = {
+  id: string;
+  name: string;
+  arguments: string;
+};
+
+export type ToolLoopTurn = {
+  text: string;
+  toolCalls: ToolLoopStep[];
+  rawAssistant?: unknown;
+  usage?: { input_tokens?: number | null; output_tokens?: number | null } | null;
+  usageFallback?: BilledTokens;
+};
+
+/**
+ * Run tools until the model answers, the iteration cap, or the step cap.
+ * A final call with tools disabled covers a cap or an empty completion.
+ */
+export async function completeToolLoop(args: {
+  maxIterations: number;
+  maxSteps: number;
+  invoke: (toolsEnabled: boolean) => Promise<ToolLoopTurn>;
+  execute: (step: ToolLoopStep) => Promise<unknown>;
+  recordToolUse: (turn: ToolLoopTurn, results: Array<{ id: string; output: unknown }>) => void;
+  nudgeClosing: () => void;
+  emptyAnswer?: (toolCallsMade: number) => string;
+}): Promise<ModelCallResult> {
+  const emptyAnswer = args.emptyAnswer ?? defaultEmptyAnswer;
+  const usage = emptyBilledTokens();
+  let toolCallsMade = 0;
+  let text = "";
+
+  const bill = (turn: ToolLoopTurn) => {
+    addBilledTokens(usage, turn.usage, turn.usageFallback);
+  };
+
+  for (let i = 0; i < args.maxIterations; i++) {
+    const turn = await args.invoke(true);
+    bill(turn);
+    if (turn.toolCalls.length === 0) {
+      text = stripThinkingContent(turn.text);
+      break;
+    }
+    const results: Array<{ id: string; output: unknown }> = [];
+    for (const step of turn.toolCalls) {
+      if (toolCallsMade >= args.maxSteps) {
+        results.push({
+          id: step.id,
+          output: {
+            success: false,
+            error: "tool step cap reached; answer from the results you already have",
+          },
+        });
+        continue;
+      }
+      results.push({ id: step.id, output: await args.execute(step) });
+      toolCallsMade += 1;
+    }
+    args.recordToolUse(turn, results);
+    if (toolCallsMade >= args.maxSteps) break;
+  }
+
+  if (!text.trim()) {
+    args.nudgeClosing();
+    try {
+      const closing = await args.invoke(false);
+      bill(closing);
+      text = stripThinkingContent(closing.text);
+    } catch {
+      text = "";
+    }
+    if (!text.trim()) text = emptyAnswer(toolCallsMade);
+  }
+
+  return { text, tool_calls_made: toolCallsMade, usage };
+}
 
 export type BilledTokens = {
   input_tokens: number;
@@ -87,7 +181,7 @@ export type CredentialResolver = (
 
 export type ToolTraceCallback = (
   event: ToolTraceEvent & { sessionId: string; clientId: string },
-) => void;
+) => void | Promise<void>;
 
 export type AgentTurnRunnerDeps = {
   resolveCredential?: CredentialResolver;
@@ -126,6 +220,8 @@ export type AgentTurnRunnerDeps = {
   onToolTrace?: ToolTraceCallback;
   /** Same-named tools override the shared registry for this runner only. */
   extraTools?: readonly ToolDefinition[];
+  /** Chat sets a step cap and a Traditional Chinese empty-answer line. */
+  toolLoop?: ToolLoopLimits;
 };
 
 function classifyError(provider: string, err: unknown): ProviderCallError {
@@ -184,6 +280,7 @@ async function callAnthropicWithTools(
   allowedTools: string[],
   toolCtx: ToolExecutionContext,
   extraTools?: readonly ToolDefinition[],
+  limits?: ToolLoopLimits,
 ): Promise<ModelCallResult> {
   if (!env.ANTHROPIC_API_KEY) {
     throw new ProviderCallError("anthropic", "provider_error", "ANTHROPIC_API_KEY not set");
@@ -194,61 +291,66 @@ async function callAnthropicWithTools(
   const messages: Anthropic.MessageParam[] = chatMessages
     .filter((m) => m.role !== "system")
     .map((m) => ({ role: m.role as "user" | "assistant", content: m.content }));
-
-  let toolCallsMade = 0;
-  const usage = emptyBilledTokens();
+  let closing = false;
 
   try {
-    for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
-      const response = await client.messages.create({
-        model,
-        max_tokens: 4096,
-        system,
-        messages,
-        tools: tools.length > 0 ? (tools as Anthropic.Tool[]) : undefined,
-      });
-
-      const toolUses = response.content.filter((b) => b.type === "tool_use");
-      if (toolUses.length === 0) {
-        const text = response.content
-          .filter((b) => b.type === "text")
-          .map((b) => (b.type === "text" ? b.text : ""))
-          .join("");
-        addBilledTokens(
-          usage,
-          response.usage,
-          estimateCallTokens(system, messages, text),
-        );
-        return { text: stripThinkingContent(text), tool_calls_made: toolCallsMade, usage };
-      }
-
-      addBilledTokens(
-        usage,
-        response.usage,
-        estimateCallTokens(system, messages, JSON.stringify(response.content)),
-      );
-      messages.push({ role: "assistant", content: response.content });
-      const toolResults: Anthropic.ToolResultBlockParam[] = [];
-      for (const toolUse of toolUses) {
-        if (toolUse.type !== "tool_use") continue;
-        const outcome = await executeToolCall(
-          toolUse.name,
-          JSON.stringify(toolUse.input),
-          allowedTools,
-          toolCtx,
-          extraTools,
-        );
-        toolCallsMade++;
-        toolResults.push({
-          type: "tool_result",
-          tool_use_id: toolUse.id,
-          content: JSON.stringify(outcome),
+    return await completeToolLoop({
+      maxIterations: limits?.maxIterations ?? DEFAULT_MAX_TOOL_ITERATIONS,
+      maxSteps: limits?.maxSteps ?? Number.POSITIVE_INFINITY,
+      emptyAnswer: limits?.emptyAnswer,
+      nudgeClosing: () => {
+        closing = true;
+      },
+      invoke: async (toolsEnabled) => {
+        const systemForCall = closing ? `${system}\n\n${CLOSING_ANSWER_NUDGE}` : system;
+        const response = await client.messages.create({
+          model,
+          max_tokens: 4096,
+          system: systemForCall,
+          messages,
+          ...(toolsEnabled && tools.length > 0 ? { tools: tools as Anthropic.Tool[] } : {}),
         });
-      }
-      messages.push({ role: "user", content: toolResults });
-    }
-
-    return { text: "", tool_calls_made: toolCallsMade, usage };
+        const blocks = response.content;
+        const text = blocks
+          .filter((block) => block.type === "text")
+          .map((block) => (block.type === "text" ? block.text : ""))
+          .join("");
+        const toolCalls = toolsEnabled
+          ? blocks.flatMap((block) =>
+              block.type === "tool_use"
+                ? [{ id: block.id, name: block.name, arguments: JSON.stringify(block.input) }]
+                : [],
+            )
+          : [];
+        return {
+          text,
+          toolCalls,
+          rawAssistant: blocks,
+          usage: response.usage,
+          usageFallback: estimateCallTokens(
+            systemForCall,
+            messages,
+            text || JSON.stringify(blocks),
+          ),
+        };
+      },
+      execute: (step) =>
+        executeToolCall(step.name, step.arguments, allowedTools, toolCtx, extraTools),
+      recordToolUse: (turn, results) => {
+        messages.push({
+          role: "assistant",
+          content: turn.rawAssistant as Anthropic.ContentBlockParam[],
+        });
+        messages.push({
+          role: "user",
+          content: results.map((row) => ({
+            type: "tool_result" as const,
+            tool_use_id: row.id,
+            content: JSON.stringify(row.output),
+          })),
+        });
+      },
+    });
   } catch (err) {
     throw classifyError("anthropic", err);
   }
@@ -261,6 +363,7 @@ async function callMinimaxWithTools(
   allowedTools: string[],
   toolCtx: ToolExecutionContext,
   extraTools?: readonly ToolDefinition[],
+  limits?: ToolLoopLimits,
 ): Promise<ModelCallResult> {
   if (!env.MINIMAX_API_KEY) {
     throw new ProviderCallError("minimax", "provider_error", "MINIMAX_API_KEY not set");
@@ -274,61 +377,73 @@ async function callMinimaxWithTools(
     role: m.role,
     content: m.content,
   }));
-
-  let toolCallsMade = 0;
-  const usage = emptyBilledTokens();
+  let closing = false;
 
   try {
-    for (let i = 0; i < MAX_TOOL_ITERATIONS; i++) {
-      const response = await client.chat.completions.create({
-        model,
-        messages,
-        ...(tools.length > 0 ? { tools } : {}),
-      });
-      const reported = response.usage
-        ? {
-            input_tokens: response.usage.prompt_tokens,
-            output_tokens: response.usage.completion_tokens,
-          }
-        : undefined;
-      const choice = response.choices[0]?.message;
-      if (!choice) {
-        addBilledTokens(usage, reported, estimateCallTokens("", messages, ""));
-        return { text: "", tool_calls_made: toolCallsMade, usage };
-      }
-
-      const toolCalls = choice.tool_calls ?? [];
-      if (toolCalls.length === 0) {
-        const text = stripThinkingContent(choice.content ?? "");
-        addBilledTokens(usage, reported, estimateCallTokens("", messages, text));
-        return { text, tool_calls_made: toolCallsMade, usage };
-      }
-
-      addBilledTokens(
-        usage,
-        reported,
-        estimateCallTokens("", messages, JSON.stringify(choice)),
-      );
-      messages.push(choice);
-      for (const toolCall of toolCalls) {
-        if (toolCall.type !== "function") continue;
-        const outcome = await executeToolCall(
-          toolCall.function.name,
-          toolCall.function.arguments,
-          allowedTools,
-          toolCtx,
-          extraTools,
-        );
-        toolCallsMade++;
-        messages.push({
-          role: "tool",
-          tool_call_id: toolCall.id,
-          content: JSON.stringify(outcome),
+    return await completeToolLoop({
+      maxIterations: limits?.maxIterations ?? DEFAULT_MAX_TOOL_ITERATIONS,
+      maxSteps: limits?.maxSteps ?? Number.POSITIVE_INFINITY,
+      emptyAnswer: limits?.emptyAnswer,
+      nudgeClosing: () => {
+        closing = true;
+        const last = messages.at(-1);
+        if (last && last.role === "user" && typeof last.content === "string") {
+          last.content = `${last.content}\n\n${CLOSING_ANSWER_NUDGE}`;
+          return;
+        }
+        messages.push({ role: "user", content: CLOSING_ANSWER_NUDGE });
+      },
+      invoke: async (toolsEnabled) => {
+        const response = await client.chat.completions.create({
+          model,
+          messages,
+          ...(toolsEnabled && tools.length > 0 ? { tools } : {}),
         });
-      }
-    }
-
-    return { text: "", tool_calls_made: toolCallsMade, usage };
+        const reported = response.usage
+          ? {
+              input_tokens: response.usage.prompt_tokens,
+              output_tokens: response.usage.completion_tokens,
+            }
+          : undefined;
+        const choice = response.choices[0]?.message;
+        const text = choice?.content ?? "";
+        const toolCalls =
+          toolsEnabled && choice
+            ? (choice.tool_calls ?? []).flatMap((toolCall) =>
+                toolCall.type === "function"
+                  ? [
+                      {
+                        id: toolCall.id,
+                        name: toolCall.function.name,
+                        arguments: toolCall.function.arguments,
+                      },
+                    ]
+                  : [],
+              )
+            : [];
+        return {
+          text,
+          toolCalls,
+          rawAssistant: choice,
+          usage: reported,
+          usageFallback: estimateCallTokens("", messages, text || JSON.stringify(choice ?? "")),
+        };
+      },
+      execute: (step) =>
+        executeToolCall(step.name, step.arguments, allowedTools, toolCtx, extraTools),
+      recordToolUse: (turn, results) => {
+        if (turn.rawAssistant) {
+          messages.push(turn.rawAssistant as OpenAI.ChatCompletionAssistantMessageParam);
+        }
+        for (const row of results) {
+          messages.push({
+            role: "tool",
+            tool_call_id: row.id,
+            content: JSON.stringify(row.output),
+          });
+        }
+      },
+    });
   } catch (err) {
     throw classifyError("minimax", err);
   }
@@ -371,6 +486,7 @@ async function dispatchWithTools(
   allowedTools: string[],
   toolCtx: ToolExecutionContext,
   extraTools?: readonly ToolDefinition[],
+  limits?: ToolLoopLimits,
 ): Promise<ModelCallResult> {
   if (provider === "minimax") {
     if (allowedTools.length > 0) {
@@ -381,6 +497,7 @@ async function dispatchWithTools(
         allowedTools,
         toolCtx,
         extraTools,
+        limits,
       );
     }
     return callMinimaxPlain(env, model, chatMessages);
@@ -394,6 +511,7 @@ async function dispatchWithTools(
         allowedTools,
         toolCtx,
         extraTools,
+        limits,
       );
     }
     return callAnthropicPlain(env, model, chatMessages);
@@ -477,6 +595,7 @@ export function createAgentTurnRunner(
         allowedTools,
         toolCtx,
         deps.extraTools,
+        deps.toolLoop,
       );
       assistantText = result.text;
       toolCallsMade = result.tool_calls_made;
@@ -493,6 +612,7 @@ export function createAgentTurnRunner(
         allowedTools,
         toolCtx,
         deps.extraTools,
+        deps.toolLoop,
       );
       assistantText = result.text;
       toolCallsMade = result.tool_calls_made;

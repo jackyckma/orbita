@@ -208,6 +208,37 @@ describe("github read tools (github_get_file / github_list_commits / github_list
       expect(result).toMatchObject({ ok: true, pull_requests: [] });
       assertNoTokenLeak(result);
     });
+
+    it("accepts a github.com URL and rejects a project slug", async () => {
+      const githubFetch = vi.fn<typeof fetch>(async (input) => {
+        const url = fetchInputUrl(input);
+        expect(url).toContain("/repos/jackyckma/orbita/pulls");
+        return new Response(JSON.stringify([]), { status: 200 });
+      });
+      const ok = await executeGithubListPullRequests(
+        { ...baseDeps(), githubFetch },
+        { repo: "https://github.com/jackyckma/orbita/pull/12" },
+      );
+      expect(ok.ok).toBe(true);
+
+      await expect(
+        executeGithubListPullRequests({ ...baseDeps(), githubFetch }, { repo: "orbita" }),
+      ).rejects.toThrow(/owner\/name/);
+    });
+
+    it("includes the GitHub message when the list call fails", async () => {
+      const githubFetch = vi.fn(async () =>
+        new Response(JSON.stringify({ message: "Not Found" }), { status: 404 }),
+      );
+      const result = await executeGithubListPullRequests(
+        { ...baseDeps(), githubFetch },
+        { repo: "jackyckma/missing" },
+      );
+      expect(result.ok).toBe(false);
+      if (result.ok) throw new Error("expected failure");
+      expect(result.message).toContain("HTTP 404");
+      expect(result.message).toContain("Not Found");
+    });
   });
 
   describe("token hygiene", () => {

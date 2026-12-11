@@ -183,7 +183,9 @@ describe("tool registry", () => {
       {
         clientId: "test",
         resolveCredential: async () => "unused",
-        onToolTrace: (event) => events.push(event),
+        onToolTrace: (event) => {
+          events.push(event);
+        },
       },
     );
     expect(events.map((e) => e.phase)).toEqual(["start", "complete"]);
