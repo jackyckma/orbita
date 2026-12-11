@@ -220,9 +220,9 @@
       "opened_at": "2026-10-01",
       "sla_days": 7,
       "unblocks": ["external agent pilot"],
-      "status": "open",
-      "decided_option": null,
-      "decided_note": "shadow since 2026-12-08; review would-deny audit ~2026-12-15, then founder decides enforce"
+      "status": "decided",
+      "decided_option": "B",
+      "decided_note": "Founder 2026-12-10 option B (enforce early): ORBITA_AGENT_SCOPES_MODE=enforce on production from 2026-12-10T15:27Z; revert = set back to shadow. Only principal-bound API keys are scope-restricted (unbound keys unchanged). Creating principals for real agents (WSL runner, Grok bot, automations) proceeds as each comes online."
     },
     {
       "id": "D-007",
