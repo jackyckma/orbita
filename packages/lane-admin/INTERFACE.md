@@ -17,7 +17,7 @@ Single-user admin UI and deployment settings.
 
 ### Database backup/restore (E-28)
 
-Planned admin routes `GET /v1/admin/db/export` and `POST /v1/admin/db/import` use the PostgreSQL 16 client binaries shipped in the API runtime image (`postgresql16-client` in the Dockerfile runner stage, aligned with `pgvector/pgvector:pg16`). Implementation spawns `pg_dump` and `pg_restore` with `child_process.execFile` and an explicit argv array — never a shell (`exec` / `sh -c`).
+Planned admin routes `GET /v1/admin/db/export` and `POST /v1/admin/db/import` use the PostgreSQL 18 client binaries shipped in the API runtime image (`postgresql18-client` in the Dockerfile runner stage; prod `orbita-pg18`, local compose still uses pg16 — client major must be ≥ server). Implementation spawns `pg_dump` and `pg_restore` with `child_process.execFile` and an explicit argv array — never a shell (`exec` / `sh -c`).
 
 ## See also
 
