@@ -17,6 +17,7 @@ Claude、Gemini（MCP）、Orbita Chat 用同一套工具：
 | `project_list` | 精簡清單：slug、name、priority_tier、autonomy_level、status、temp_boost、effective_tier。附帶下面的分配規則。 |
 | `project_get` | 一筆完整章程，含 goal、constraints、budget、repos、domains、notes，以及變更紀錄。 |
 | `project_update` | 只給 hub tenant。每次真正的變更都追加一筆 who / why。不會新建未知的 slug。 |
+| `dispatch_cursor_agent` / `dispatch_status` | 派一個 Cursor Cloud Agent 去允許清單裡的 repo，或查看今天派過的與 PR。規則見 [dispatch-cursor-agent.md](dispatch-cursor-agent.md)。 |
 
 `portfolio_brief`（compact 與 full）在每個有對上的專案上帶 `priority_tier`、`autonomy_level`、`temp_boost`、`effective_tier`、`charter_status`。對不上 slug 時，改以 github repo 唯一相符者接合（所以 registry 的 `ai-transformation` 會對上 `ai-transformation-io`）。
 

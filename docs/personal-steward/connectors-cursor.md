@@ -94,7 +94,7 @@ Follow docs/personal-steward/memory-conventions.md for project slugs.
 Remote MCP at `https://api.get-orbita.com/v1/mcp` (Streamable HTTP).
 
 - Auth: same as REST — `Authorization: Bearer <api_key>` + `x-orbita-client-id: personal-jacky`
-- Tools: **23** MCP tools when tickets are off (`orbita_start_here`, `orbita_whoami`, `memory_*`, `note_*`, `project_list`, `project_get`, `project_update`, `portfolio_brief`, `trigger_automation`, `wake_targets`, `github_*`, `executor_list`, `executor_get`, `assist_complete`) — see `packages/lane-mcp/src/index.ts`. Webhook wake: [`webhook-wake.md`](./webhook-wake.md). When the server has **`ORBITA_TICKETS_ENABLED=1`**, additional **`ticket_*`** tools are registered for mandate work ([public executor guide](https://get-orbita.com/docs/ticket-executors)).
+- Tools: **26** MCP tools when tickets are off (`orbita_start_here`, `orbita_whoami`, `memory_*`, `note_*`, `project_list`, `project_get`, `project_update`, `portfolio_brief`, `trigger_automation`, `wake_targets`, `dispatch_cursor_agent`, `dispatch_status`, `github_*`, `executor_list`, `executor_get`, `assist_complete`) — see `packages/lane-mcp/src/index.ts`. Webhook wake: [`webhook-wake.md`](./webhook-wake.md). When the server has **`ORBITA_TICKETS_ENABLED=1`**, additional **`ticket_*`** tools are registered for mandate work ([public executor guide](https://get-orbita.com/docs/ticket-executors)).
 - Cursor: add to `~/.cursor/mcp.json` or project MCP config
 - No Shell/curl needed once connected
 

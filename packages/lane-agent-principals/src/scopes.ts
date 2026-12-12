@@ -8,6 +8,7 @@ const SCOPE_LITERALS = new Set([
   "notes:write",
   "github:read",
   "automation:trigger",
+  "dispatch:cursor",
   "admin",
   "sessions:use",
 ]);

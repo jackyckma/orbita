@@ -35,6 +35,15 @@ import {
 import { executeTriggerAutomation } from "./trigger-automation.js";
 import { executeWakeTargets } from "./wake-targets.js";
 import {
+  DISPATCH_CURSOR_AGENT_DESCRIPTION,
+  DISPATCH_STATUS_DESCRIPTION,
+  executeDispatchCursorAgent,
+  executeDispatchStatus,
+  type DispatchCursorAgentDeps,
+  type DispatchCursorAgentResult,
+  type DispatchStatusResult,
+} from "./dispatch-cursor-agent.js";
+import {
   HUB_START_HERE_KEY,
   buildStartHereResult,
   type StartHereToolBrief,
@@ -66,6 +75,8 @@ export type HubToolDeps = {
   allowExecutorUpdate?: boolean;
   externalAgentKeyIds?: ReadonlySet<string>;
   authorApiKeyId?: string;
+  /** API key label recorded on dispatch audit notes. Chat uses "orbita-chat". */
+  keyLabel?: string | null;
 };
 
 export type HubToolResult = {
@@ -119,6 +130,61 @@ function reqUuid(args: Record<string, unknown>, key: string): string | HubToolRe
 
 function isFail(value: string | HubToolResult): value is HubToolResult {
   return typeof value !== "string";
+}
+
+function dispatchDeps(deps: HubToolDeps): DispatchCursorAgentDeps {
+  return {
+    clientId: deps.clientId,
+    credentialsDb: deps.credentialsDb,
+    secretsKey: deps.secretsKey,
+    memoryDb: deps.memoryDb,
+    memoryEnv: deps.memoryEnv,
+    charters: deps.charters,
+    keyLabel: deps.keyLabel ?? null,
+    authorApiKeyId: deps.authorApiKeyId,
+  };
+}
+
+function fromDispatch(result: DispatchCursorAgentResult | DispatchStatusResult): HubToolResult {
+  if (!result.ok) {
+    if (result.kind === "credential_missing") {
+      return fail(
+        `Missing credential: ${result.credential_name ?? "cursor_api"}. ${result.message}`,
+      );
+    }
+    if (result.kind === "rate_limited") {
+      return fail(
+        `${result.message} (retry after ${result.retry_after_seconds ?? 0}s)`,
+      );
+    }
+    return fail(result.note_id ? `${result.message} (note ${result.note_id})` : result.message);
+  }
+  if ("outcome" in result && result.outcome === "daily_cap_reached") {
+    return ok({
+      outcome: result.outcome,
+      daily_cap: result.daily_cap,
+      dispatches_today: result.dispatches_today,
+      note_id: result.note_id,
+      repo: result.repo,
+    });
+  }
+  if ("outcome" in result && result.outcome === "dispatched") {
+    return ok({
+      outcome: result.outcome,
+      agent_id: result.agent_id,
+      run_id: result.run_id,
+      agent_url: result.agent_url,
+      model: result.model,
+      kind: result.kind,
+      repo: result.repo,
+      note_id: result.note_id,
+    });
+  }
+  if ("dispatches" in result) {
+    return ok({ dispatches: result.dispatches });
+  }
+  const { ok: _ignored, ...status } = result;
+  return ok(status);
 }
 
 function isToolResult(value: unknown): value is HubToolResult {
@@ -409,6 +475,60 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
     description:
       "List configured webhook wake credentials (names and last triggered time only; never URLs or secrets).",
     parameters: { type: "object", properties: {} },
+  },
+  {
+    name: "dispatch_cursor_agent",
+    description: DISPATCH_CURSOR_AGENT_DESCRIPTION,
+    parameters: {
+      type: "object",
+      properties: {
+        repo: {
+          type: "string",
+          minLength: 1,
+          maxLength: 80,
+          description: "Portfolio project slug, for example mynote",
+        },
+        task: {
+          type: "string",
+          minLength: 1,
+          maxLength: 4000,
+          description: "Plain-language instruction. Orbita appends guardrails and chooses the model.",
+        },
+        kind: {
+          type: "string",
+          enum: ["scoped", "research", "debug"],
+          description: "Default scoped. research and debug use grok-4.7; scoped uses composer-2.5.",
+        },
+        pr_url: {
+          type: "string",
+          minLength: 1,
+          maxLength: 300,
+          description: "Optional GitHub pull request URL. The agent works on that PR branch.",
+        },
+        reason: {
+          type: "string",
+          minLength: 1,
+          maxLength: 500,
+          description: "Optional short reason stored on the audit note.",
+        },
+      },
+      required: ["repo", "task"],
+    },
+  },
+  {
+    name: "dispatch_status",
+    description: DISPATCH_STATUS_DESCRIPTION,
+    parameters: {
+      type: "object",
+      properties: {
+        agent_id: {
+          type: "string",
+          minLength: 1,
+          maxLength: 80,
+          description: "Cursor agent id. Omit to list today's dispatches.",
+        },
+      },
+    },
   },
   {
     name: "executor_list",
@@ -804,6 +924,14 @@ export async function executeHubTool(
         });
         return ok(result);
       }
+      case "dispatch_cursor_agent":
+        return fromDispatch(await executeDispatchCursorAgent(dispatchDeps(deps), input));
+      case "dispatch_status":
+        return fromDispatch(
+          await executeDispatchStatus(dispatchDeps(deps), {
+            agent_id: input.agent_id,
+          }),
+        );
       case "github_get_file": {
         const repo = reqString(input, "repo");
         if (isFail(repo)) return repo;

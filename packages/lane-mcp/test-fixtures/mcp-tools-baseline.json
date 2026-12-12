@@ -52,6 +52,58 @@
       }
     },
     {
+      "name": "dispatch_cursor_agent",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "kind": {
+            "description": "Default scoped. research and debug use grok-4.7; scoped uses composer-2.5.",
+            "enum": ["scoped", "research", "debug"],
+            "type": "string"
+          },
+          "pr_url": {
+            "description": "Optional GitHub pull request URL. The agent works on that PR branch.",
+            "maxLength": 300,
+            "minLength": 1,
+            "type": "string"
+          },
+          "reason": {
+            "description": "Optional short reason stored on the audit note.",
+            "maxLength": 500,
+            "minLength": 1,
+            "type": "string"
+          },
+          "repo": {
+            "description": "Portfolio project slug, for example mynote",
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          },
+          "task": {
+            "description": "Plain-language instruction. Orbita appends guardrails and chooses the model.",
+            "maxLength": 4000,
+            "minLength": 1,
+            "type": "string"
+          }
+        },
+        "required": ["repo", "task"]
+      }
+    },
+    {
+      "name": "dispatch_status",
+      "inputSchema": {
+        "type": "object",
+        "properties": {
+          "agent_id": {
+            "description": "Cursor agent id. Omit to list today's dispatches.",
+            "maxLength": 80,
+            "minLength": 1,
+            "type": "string"
+          }
+        }
+      }
+    },
+    {
       "name": "executor_get",
       "inputSchema": {
         "type": "object",

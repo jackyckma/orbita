@@ -49,7 +49,7 @@ Even if a key could call a tool before E-17, a real **external-agent** principal
 |----------|------|
 | **Integrator / founder** | `ticket_approve`, `ticket_review`, `ticket_resolve`, `ticket_update_charter`, mandate pause/resume, override precheck |
 | **GitHub MCP** | `github_get_file`, `github_list_commits`, `github_list_pull_requests` (`github:read`) |
-| **Automations** | `trigger_automation` (`automation:trigger`) |
+| **Automations** | `trigger_automation` (`automation:trigger`); `dispatch_cursor_agent` (`dispatch:cursor`) |
 | **Admin** | Any `/v1/admin/*` or `/admin` surface (`admin` scope); admin token is separate from executor keys |
 | **Credentials / vault** | No credential mint, vault export, or reading other bots’ API keys from Orbita |
 | **Other mandates / clients** | No ticket or note mutations outside `mandate_ids` and `client_id` on the principal |
@@ -90,7 +90,7 @@ This doc sets the **expectation**; golden tests and persistence land in implemen
 
 - [ ] One **external-agent** principal per Grok bot; short-lived API key bound in Admin
 - [ ] `mandate_ids` = exactly the bot’s mandate; union-of-keys review on the shared VM
-- [ ] Scopes = ticket read/claim/write for allowed functions + narrow notes — **no** `github:read`, `automation:trigger`, `admin`, `tickets:approve`
+- [ ] Scopes = ticket read/claim/write for allowed functions + narrow notes — **no** `github:read`, `automation:trigger`, `dispatch:cursor`, `admin`, `tickets:approve`
 - [ ] Charter `hard_limits` include instruction-class rules for untrusted web
 - [ ] **Shadow** audit clean → founder decides **D-006** option A before **enforce**
 - [ ] After enforce: confirm reads show **`untrusted_author`** for bot-authored tickets/notes
