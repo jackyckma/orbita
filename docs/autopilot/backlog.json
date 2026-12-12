@@ -2743,10 +2743,11 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
-        "REPLAN 2026-12-07: E-28 pass (2/6) contract before routes."
+        "REPLAN 2026-12-07: E-28 pass (2/6) contract before routes.",
+        "Maker 2026-12-12: PR https://github.com/jackyckma/orbita/pull/121; acceptance rg + agent-verify green."
       ]
     },
     {
