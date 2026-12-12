@@ -17,6 +17,8 @@ WORKDIR /app
 ENV NODE_ENV=production
 ENV HOST=0.0.0.0
 ENV PORT=3000
+# pg16 client tools for lane-admin db export/import (must match pgvector/pgvector:pg16)
+RUN apk add --no-cache postgresql16-client
 RUN corepack enable && corepack prepare pnpm@10 --activate
 
 COPY package.json pnpm-workspace.yaml pnpm-lock.yaml tsconfig.base.json ./

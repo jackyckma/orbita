@@ -15,6 +15,10 @@ Single-user admin UI and deployment settings.
 - `GET /v1/admin/scheduler/jobs` — scheduler jobs (all clients)
 - `GET /v1/admin/attention` — read-only founder summary (`insights[]` with `severity`, `sentence`, `hint`). Empty `insights` means nothing needs action. Same admin auth as the other observability routes. No secret values.
 
+### Database backup/restore (E-28)
+
+Planned admin routes `GET /v1/admin/db/export` and `POST /v1/admin/db/import` use the PostgreSQL 16 client binaries shipped in the API runtime image (`postgresql16-client` in the Dockerfile runner stage, aligned with `pgvector/pgvector:pg16`). Implementation spawns `pg_dump` and `pg_restore` with `child_process.execFile` and an explicit argv array — never a shell (`exec` / `sh -c`).
+
 ## See also
 
 - `docs/admin-ui-brainstorm.md`
