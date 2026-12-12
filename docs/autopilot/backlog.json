@@ -2743,7 +2743,7 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-07: E-28 pass (2/6) contract before routes."
