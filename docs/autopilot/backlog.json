@@ -2743,11 +2743,16 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-07: E-28 pass (2/6) contract before routes.",
-        "Maker 2026-12-12: PR https://github.com/jackyckma/orbita/pull/121; acceptance rg + agent-verify green."
+        "Maker 2026-12-12: PR https://github.com/jackyckma/orbita/pull/121; acceptance rg + agent-verify green.",
+        {
+          "at": "2026-12-13T06:04:47.000Z",
+          "by": "checker",
+          "note": "REVIEW: lane-admin INTERFACE.md contract docs only, deny-list clear, unresolved threads 0; verify and e2e-tier-a SUCCESS on 27c13edb; merged PR #121 (merge sha 7247fe4)."
+        }
       ]
     },
     {
