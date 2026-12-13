@@ -4,8 +4,8 @@
     "T-0131": {
       "by": "maker",
       "since": "2026-12-13T23:01:00.000Z",
-      "branch": null,
-      "pr": null
+      "branch": "cursor/t-0131-admin-db-export",
+      "pr": 122
     }
   }
 }
