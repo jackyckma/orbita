@@ -2860,7 +2860,7 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-14: E-29 decompose (1/4) contract before brief output."
