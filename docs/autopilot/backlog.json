@@ -2844,6 +2844,91 @@
       "feedback": [
         "REPLAN 2026-12-07: E-28 pass (6/6) integration + version bump."
       ]
+    },
+    {
+      "id": "T-0135",
+      "lane": "platform",
+      "phase": "hub",
+      "title": "E-29: optional reply fields and waiting_on_external contract",
+      "description": "Epic E-29 task 1/4. Contract only. Do not change portfolio_brief output, normalisers, collectors, or emitted schema_version strings (they stay 1.1). Allowed paths: docs/autopilot/report.schema.json; docs/autopilot/report.example.json only to keep the current example valid; packages/lane-mcp/INTERFACE.md; packages/lane-portfolio/src/types.ts. Do not edit .agents/instructions/portfolio-hub-reporting.md. The report stays exactly six section ids, in this order: intent_vs_actual, shipped, needs_founder, autopilot, risks, ask (minItems and maxItems stay 6). Do NOT add waiting_on_external as a seventh section id. In report.schema.json keep additionalProperties false and keep every new field optional, so a 1.0/1.1/1.2 payload with none of the new fields still validates, including docs/autopilot/report.example.json. Add \"1.3\" to the schema_version enum and describe it as additive; do not make 1.3 required. On sections[].items[] (the object that already has text and url) add optional suggested_replies: array of strings, minItems 2, maxItems 3, each minLength 1 and maxLength 80, and optional silent_default: string, minLength 1, maxLength 80. On the report object add optional waiting_on_external: array of { item, waiting_on, since } with additionalProperties false and those three keys required on each element. waiting_on enum is exactly \"CI pending\", \"review\", \"deploy in progress\", \"third-party reply\". since is date-time. The array itself is not in the report required list. In packages/lane-portfolio/src/types.ts export the same optional shapes (HubReportSection.items optional; HubRepoReport and HubDeployReport waiting_on_external optional) and export the waiting_on union. Do not change normalizeRepoReport, normalizeDeployReport, or buildPortfolioBrief. Existing emitters that omit the new fields must still typecheck. In packages/lane-mcp/INTERFACE.md add a portfolio_brief section that documents the brief fields T-0137 will emit: needs_you at most 3, ranked by effective_tier ascending, tier 4 and 5 excluded from that list; optional suggested_replies (2 or 3) and silent_default, omitted rather than invented; waiting_on_external rows that do not consume a needs_you slot, with waiting_on one of those four strings. State that the six section ids are unchanged. Out of scope: auth, credentials, money, prod env, SQL, GitHub API, apps/orbita-api/src/index.ts, lane-admin routes.",
+      "acceptance": [
+        "pnpm --filter @orbita/portfolio typecheck",
+        "pnpm --filter @orbita/mcp typecheck",
+        "node -e \"const s=require('./docs/autopilot/report.schema.json'); const ids=s.properties.sections.items.properties.id.enum.join(','); if(ids!=='intent_vs_actual,shipped,needs_founder,autopilot,risks,ask') process.exit(1); if(s.properties.sections.maxItems!==6) process.exit(1); const v=s.properties.schema_version.enum; for (const x of ['1.0','1.1','1.2','1.3']) if(!v.includes(x)) process.exit(1); if(s.required.includes('waiting_on_external')) process.exit(1); const item=s.properties.sections.items.properties.items.items.properties; if(!item.suggested_replies||item.suggested_replies.minItems!==2||item.suggested_replies.maxItems!==3||item.suggested_replies.items.maxLength!==80) process.exit(1); if(!item.silent_default||item.silent_default.maxLength!==80) process.exit(1); const w=s.properties.waiting_on_external; if(!w||w.type!=='array') process.exit(1); const req=w.items.required; if(!req.includes('item')||!req.includes('waiting_on')||!req.includes('since')) process.exit(1); const waiting=w.items.properties.waiting_on.enum.join('|'); if(waiting!=='CI pending|review|deploy in progress|third-party reply') process.exit(1); const ex=require('./docs/autopilot/report.example.json'); if(ex.sections.length!==6) process.exit(1);\"",
+        "rg -n \"suggested_replies|waiting_on_external\" docs/autopilot/report.schema.json packages/lane-mcp/INTERFACE.md",
+        "rg -n \"CI pending\" docs/autopilot/report.schema.json packages/lane-mcp/INTERFACE.md"
+      ],
+      "deps": [],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-14: E-29 decompose (1/4) contract before brief output."
+      ]
+    },
+    {
+      "id": "T-0136",
+      "lane": "platform",
+      "phase": "hub",
+      "title": "E-29: splitNeedsYou cap and waiting_on_external classifier",
+      "description": "Epic E-29 task 2/4. Depends on T-0135. Add a pure function splitNeedsYou in packages/lane-portfolio/src/needs-you.ts, tests in packages/lane-portfolio/src/needs-you.test.ts, and export it from packages/lane-portfolio/src/index.ts. Do not call it from brief.ts or the normalisers. Allowed paths: those three files only. Reuse the waiting_on union from types.ts (\"CI pending\" | \"review\" | \"deploy in progress\" | \"third-party reply\"). Input is a list of candidate rows the caller already extracted. Each row has project, item, effective_tier (number or null), kind \"needs_you\" or \"waiting\", and when kind is waiting: waiting_on and since. needs_you rows may carry suggested_replies and silent_default. Output needs_you: at most 3 rows, kind \"needs_you\" only. Drop effective_tier 4 and 5 even when a slot is still open (weekly batch; they must not appear in needs_you). Rank the rest by effective_tier ascending (1, then 2, then 3); null tiers after every numeric tier 1–3. Tie-break by project slug, then item text, both ascending. Copy suggested_replies only when it is an array of 2 or 3 non-empty strings each at most 80 characters; otherwise omit the field (do not truncate and do not invent). Copy silent_default only when it is a non-empty string of at most 80 characters; otherwise omit it. Output waiting_on_external: every valid kind \"waiting\" row, input order, shape { project, item, waiting_on, since }. Drop a waiting row that lacks since or whose waiting_on is not one of the four strings; do not move a dropped row into needs_you. A waiting row never occupies a needs_you slot, including when needs_you has fewer than 3 rows. Do not throw on a bad row. Tests must cover: four tier-1 needs_you rows yield length 3 and omit the fourth by the tie-break; three needs_you plus one waiting yield needs_you length 3 and waiting length 1; a tier-5 row is absent even when a tier-1 slot is open; order is tier 1, then tier 2, then null; suggested_replies of length 1 or 4 is omitted and length 3 is copied; silent_default is copied when valid. No network, auth, SQL, or GitHub.",
+      "acceptance": [
+        "pnpm --filter @orbita/portfolio test -- src/needs-you.test.ts",
+        "pnpm --filter @orbita/portfolio typecheck",
+        "rg -n \"splitNeedsYou\" packages/lane-portfolio/src/needs-you.ts packages/lane-portfolio/src/index.ts"
+      ],
+      "deps": [
+        "T-0135"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-14: E-29 decompose (2/4) pure cap and split, with tests."
+      ]
+    },
+    {
+      "id": "T-0137",
+      "lane": "platform",
+      "phase": "hub",
+      "title": "E-29: portfolio_brief emits needs_you and waiting_on_external",
+      "description": "Epic E-29 task 3/4. Depends on T-0136. Wire one splitNeedsYou call into buildPortfolioBrief for the whole brief (not once per project), and copy the resulting needs_you and waiting_on_external onto CompactPortfolioBrief from compactPortfolioBrief. Do not recompute them. Do not remove or rewrite needs_founder section text: COMPACT_SECTION_IDS stays as it is, and a body of \"none\" stays \"none\". Allowed paths: packages/lane-portfolio/src/brief.ts; packages/lane-portfolio/src/brief.test.ts; packages/lane-mcp/src/portfolio-brief.ts (tool description only). Touch packages/lane-mcp/src/hub-tools.test.ts or mcp-golden.test.ts only if an existing assertion must stay true. Do not change the portfolio_brief input schema or packages/lane-mcp/test-fixtures/mcp-tools-baseline.json. Build candidates only from the latest in-period report on each edge, the same report compactPortfolioBrief already picks (latestReportInPeriod). Do not scan older reports. The test \"stays under 15k characters when many fat reports exist for 7 projects\" must still pass, and compact JSON must still not contain OLDER-REPORT-BODY-. Read reports_in_period[].report.value (the embedded JSON). The sections map is body text only and drops items. Per that latest report: (1) If waiting_on_external is an array, each element with a string item, one of the four waiting_on strings, and a string since becomes a waiting candidate (project = the brief project slug). Do not also mine that edge's body for waiting markers. (2) If that array is absent, a line in the needs_founder, risks, or shipped body is waiting when it matches, case-insensitive, the first of: \"ci pending\" or \"checks pending\" or \"waiting on ci\" → \"CI pending\"; \"awaiting review\" or \"needs review\" or \"review requested\" → \"review\"; \"in-flight:\" or \"deploy in progress\" or the status word DEPLOYING → \"deploy in progress\"; \"third party\" or \"third-party\" or \"awaiting reply\" → \"third-party reply\". since is that report's generated_at. item is the line with a leading \"- \" stripped, trimmed, and cut at 200 characters. (3) needs_founder: if items[] exists, each item with a text string is a needs_you candidate unless that text was already taken as waiting. Copy suggested_replies and silent_default onto the candidate when present. If items[] is absent, each body line that starts with \"- \" is a candidate the same way; a body that is not \"none\" and has no such lines is one candidate (text cut at 200 characters). Skip the literal body \"none\". effective_tier is project.effective_tier.value. Pass the full candidate list through splitNeedsYou once. Put needs_you and waiting_on_external on the brief root. Each needs_you element includes project and effective_tier. Update PORTFOLIO_BRIEF_TOOL_DESCRIPTION so it still contains the exact phrase \"detail=compact is the default\" (mcp-golden.test.ts matches it) and says needs_you is capped at 3 and waiting_on_external does not count toward that cap. Do not invent suggested replies. Tests in brief.test.ts, using the existing repoNote helper and a charter whose priority_tier is the tier under test (temp_boost null so effective_tier equals priority_tier): slugs a, b, c at tier 1 and d at tier 2, one needs_founder line each, needs_you length 3 in slug order a, b, c; a risks line \"in-flight: api/prod DEPLOYING\" with no structured array becomes waiting_on \"deploy in progress\" and is absent from needs_you; a needs_founder items[] entry with three suggested_replies and silent_default shows those fields on the needs_you row; compact sections.needs_founder is still present. Run the existing brief tests. No auth, credentials, GitHub calls, SQL, or prod config.",
+      "acceptance": [
+        "pnpm --filter @orbita/portfolio test -- src/brief.test.ts",
+        "pnpm --filter @orbita/portfolio typecheck",
+        "pnpm --filter @orbita/mcp test -- src/mcp-golden.test.ts src/hub-tools.test.ts",
+        "rg -n \"needs_you|waiting_on_external\" packages/lane-portfolio/src/brief.ts packages/lane-mcp/src/portfolio-brief.ts"
+      ],
+      "deps": [
+        "T-0136"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-14: E-29 decompose (3/4) wire the split into portfolio_brief."
+      ]
+    },
+    {
+      "id": "T-0138",
+      "lane": "platform",
+      "phase": "hub",
+      "title": "E-29: producers emit replies, silent_default, and waiting rows",
+      "description": "Epic E-29 task 4/4. Depends on T-0135. Merge in parallel with T-0136 and T-0137. Teach the repo and deploy normalisers to fill the optional contract fields. Do not change portfolio_brief (T-0137 reads the fields). Do not add a GitHub checks or reviews request. github.ts fetchOpenPullRequests stays number, title, branch, draft, updatedAt only: open-PR JSON has no CI state, so do not label a pull request \"CI pending\" from that list. Do not invent reply text. Keep emitted schema_version \"1.1\". Allowed paths: packages/lane-portfolio/src/types.ts (AutopilotTask and AutopilotDecision only; reuse the waiting_on union T-0135 exported); packages/lane-portfolio/src/normalize.ts; packages/lane-portfolio/src/normalize.test.ts; packages/lane-portfolio/src/normalize-deploy.ts; packages/lane-portfolio/src/normalize-deploy.test.ts; docs/autopilot/playbook.md. Do not edit docs/autopilot/decisions.json decision bodies or docs/autopilot/backlog.json task rows. Extend AutopilotTask with optional suggested_replies, silent_default, and waiting_on. Extend AutopilotDecision with optional options ({ id?, label? }[]) and default_if_silent (string or null). The decisions file already stores those; the type currently keeps only id, status, and title. normalize.ts: needs_human tasks still produce the same \"- {id}: {title} — needs founder judgment\" body line, unless waiting_on is one of the four strings, in which case omit that task from needs_founder and emit waiting_on_external (item is that line without the leading \"- \", since is input.generatedAt). in_review tasks stay out of the needs_founder body. Each becomes waiting_on_external item \"{id}: {title}\", waiting_on from task.waiting_on when it is one of the four strings, otherwise \"review\", since input.generatedAt. Open or proposed decisions stay in the body as today's \"- decision {id}: {title} (status=…)\" line. When options length is 2 or 3 and every label is a non-empty string of at most 80 characters, set that section item's suggested_replies to the labels in order. silent_default is the label of the option whose id equals default_if_silent, and only when that label is one of suggested_replies. Also attach items for needs_human tasks that already have valid suggested_replies (2 or 3 short strings) and a silent_default that is one of them. When there is nothing to attach, omit items so existing body-only tests keep passing. Do not change body strings those tests already match. ready, done, blocked, and in_progress do not become waiting rows. normalize-deploy.ts: a deployment whose status uppercases to BUILDING or DEPLOYING (Coolify queued, in_progress, building, and deploying already map to DEPLOYING in coolify.ts) becomes waiting_on_external item = the existing formatDeployLine text, waiting_on \"deploy in progress\", since = the first of startedAt, createdAt, and input.generatedAt that parses as a date. Keep today's risks \"in-flight:\" lines. Do not add in-flight deploys to needs_founder. Failed deployments stay in needs_founder and are not waiting rows. In docs/autopilot/playbook.md add a short \"Needs-you replies\" subsection after the runtime-activation acceptance block, and one sentence under CHECKER FORCE_NEEDS_HUMAN pointing at it. Say: when setting needs_human, the task may include suggested_replies (exactly 2 or 3 strings, each at most 80 characters) and silent_default (one of those strings). Omit both rather than inventing them. Optional waiting_on uses the four strings above when the item is waiting on CI, a non-founder reviewer, a deploy, or a third party, so it does not take a needs-you slot. in_review with no waiting_on means \"review\". decisions.json already has options and default_if_silent; keep 2 or 3 short option labels. The collector maps labels to suggested_replies and the default_if_silent option's label to silent_default. Do not change scripts/autopilot/apply-decision-defaults.mjs (it still stores the option id). Tests: needs_human with 3 replies and a matching silent_default appears on needs_founder items and the body line shape is unchanged; an open decision with three options and default_if_silent \"A\" yields those three labels and option A's label; a decision with one option gets no suggested_replies; an in_review task is absent from the needs_founder body and present with waiting_on \"review\"; needs_human with waiting_on \"third-party reply\" is a waiting row and not in needs_founder; a DEPLOYING deployment is waiting_on \"deploy in progress\" and needs_founder stays \"none\" when nothing failed. Existing normalize tests still pass. No auth, credentials, money, prod config, SQL, or new HTTP.",
+      "acceptance": [
+        "pnpm --filter @orbita/portfolio test -- src/normalize.test.ts src/normalize-deploy.test.ts",
+        "pnpm --filter @orbita/portfolio typecheck",
+        "rg -n \"suggested_replies|silent_default|waiting_on_external\" packages/lane-portfolio/src/normalize.ts packages/lane-portfolio/src/normalize-deploy.ts docs/autopilot/playbook.md"
+      ],
+      "deps": [
+        "T-0135"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-14: E-29 decompose (4/4) producers and playbook. Parallel with T-0136."
+      ]
     }
   ]
 }

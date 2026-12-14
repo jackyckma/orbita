@@ -425,9 +425,14 @@
       "goal": "Every needs-you item in the brief offers 2-3 suggested answers plus the default if Jacky stays silent, so he can answer from his phone in one tap; items waiting on CI, review, deploy or a third party get their own state with the reason and do not count toward the needs-you cap of 3.",
       "status": "approved",
       "phase": "hub",
-      "decomposes_into": [],
+      "decomposes_into": [
+        "T-0135",
+        "T-0136",
+        "T-0137",
+        "T-0138"
+      ],
       "decisions": [],
-      "notes": "Founder-approved 2026-12-11 (Jacky via chat, hub session; spec note cd8ae703-cee1-4f03-93cb-0812803555fb, inspired by stablyai/orca). Low-risk internal tooling: merge when green, report only. Order E-29 -> E-30 -> E-31; do not start before PR #117 (dispatch_cursor_agent) is merged and the WSL runner is stable. Acceptance: brief needs-you items each have suggested answers + silent default; waiting-on-external items are shown in a separate section with what they wait on."
+      "notes": "Founder-approved 2026-12-11 (Jacky via chat, hub session; spec note cd8ae703-cee1-4f03-93cb-0812803555fb, inspired by stablyai/orca). Low-risk internal tooling: merge when green, report only. Order E-29 -> E-30 -> E-31; do not start before PR #117 (dispatch_cursor_agent) is merged and the WSL runner is stable. Acceptance: brief needs-you items each have suggested answers + silent default; waiting-on-external items are shown in a separate section with what they wait on.\n\nDECOMPOSED 2026-12-14 into T-0135, T-0136, T-0137, T-0138. The report contract stays six section ids (portfolio-hub-reporting §4). waiting_on_external is an optional array on the report and on portfolio_brief, not a seventh section. suggested_replies (2–3 strings, max 80 chars) and silent_default are optional on needs_founder items. schema_version enum gains 1.3; emitters keep 1.1 so old reports stay valid. T-0135 is the schema, lane-mcp INTERFACE.md, and types. T-0136 is pure splitNeedsYou plus unit tests: cap 3, effective_tier ascending, tier 4 and 5 excluded, waiting rows do not consume a slot. T-0137 wires that into portfolio_brief (compact and full) from the latest report per edge; the needs_founder body stays. T-0138 fills the optional fields from decisions.json options and default_if_silent, from needs_human suggested_replies and silent_default, from in_review (waiting_on review unless the task says otherwise), and from BUILDING/DEPLOYING. No GitHub checks API. Playbook tells Maker when to set the fields. Do not invent replies the source did not provide. T-0136 and T-0138 depend only on T-0135 and can merge in parallel. T-0137 depends on T-0136. Every needs-you row having replies needs both T-0137 and T-0138. Low risk: no auth, credentials, money, prod config, or destructive SQL."
     },
     {
       "id": "E-30",
