@@ -19,3 +19,7 @@ Response: `{ "notes": [{ "id", "title", "updated_at", ... }] }`. When pagination
 Ordering: `updated_at` descending, `id` descending tiebreak.
 
 REST mirror: `GET /v1/notes` with the same filters plus optional `since` / `until` / `updated_since`.
+
+## `dispatch_cursor_agent` / `dispatch_status`
+
+`dispatch_cursor_agent` starts a Cursor Cloud Agent (`POST https://api.cursor.com/v1/agents`, `Authorization: Bearer` the vault secret `cursor_api`). Orbita picks the model, rejects unknown or paused repos, and writes a `type: dispatch` note. Over the UTC daily cap the tool returns `outcome: "daily_cap_reached"` and does not call Cursor. `dispatch_status` is read-only: one agent id returns run status and a PR link; no arguments lists today's audit notes. Secrets are never returned. See `docs/personal-steward/dispatch-cursor-agent.md`.

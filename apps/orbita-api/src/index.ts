@@ -289,6 +289,7 @@ const chatRunTurn = E2E_MOCK
           charters: charterStore,
           executorStore,
           allowExecutorUpdate: true,
+          keyLabel: "orbita-chat",
           listTools: () => [
             ...HUB_CHAT_TOOL_SPECS.map((spec) => ({
               name: spec.name,

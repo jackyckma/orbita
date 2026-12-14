@@ -57,10 +57,11 @@ A key with no `agent_principals` row is unrestricted. Founder and integrator key
 | `tickets:claim` | `ticket_claim` |
 | `tickets:write:<function>` | Create/progress tickets for function `dev` \| `infra` \| … |
 | `tickets:approve` | Human integrator/founder approvals (replaces key-id allowlists when enforce is on) |
-| `notes:read` | Note get/list |
+| `notes:read` | Note get/list, and read-only `dispatch_status` |
 | `notes:write` | Note put (restricted by mandate/project in T-0112) |
 | `github:read` | `github_*` MCP tools |
 | `automation:trigger` | `trigger_automation`, `wake_targets` |
+| `dispatch:cursor` | `dispatch_cursor_agent`. Unbound keys are not restricted; only a bound principal must hold this scope. |
 | `admin` | Admin token routes |
 | `sessions:use` | Legacy OAuth scope; retained for existing connectors |
 
