@@ -15,10 +15,31 @@ export type HubReportSectionId =
   | "risks"
   | "ask";
 
+export type HubReportSectionItem = {
+  text: string;
+  url?: string;
+  suggested_replies?: string[];
+  silent_default?: string;
+};
+
 export type HubReportSection = {
   id: HubReportSectionId;
   title: string;
   body: string;
+  items?: HubReportSectionItem[];
+};
+
+/** External wait reason on a report row (schema 1.3+). */
+export type HubReportWaitingOn =
+  | "CI pending"
+  | "review"
+  | "deploy in progress"
+  | "third-party reply";
+
+export type HubReportWaitingOnExternalRow = {
+  item: string;
+  waiting_on: HubReportWaitingOn;
+  since: string;
 };
 
 export type HubReportEdge = "repo" | "deploy" | "runtime";
@@ -32,6 +53,7 @@ export type HubRepoReport = {
   status: ReportStatus;
   source_sha: string | null;
   sections: HubReportSection[];
+  waiting_on_external?: HubReportWaitingOnExternalRow[];
   error?: string;
 };
 
@@ -47,6 +69,7 @@ export type HubDeployReport = {
   /** true when source_sha came from commitSHA; false when falling back to timestamps. */
   sha_confidence: "commit" | "timestamp" | "none";
   sections: HubReportSection[];
+  waiting_on_external?: HubReportWaitingOnExternalRow[];
   error?: string;
 };
 
