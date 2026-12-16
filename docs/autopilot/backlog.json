@@ -2887,11 +2887,16 @@
         "T-0135"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-14: E-29 decompose (2/4) pure cap and split, with tests.",
-        "MAKER 2026-12-15: IMPLEMENT complete; PR #125 opened for Checker."
+        "MAKER 2026-12-15: IMPLEMENT complete; PR #125 opened for Checker.",
+        {
+          "at": "2026-12-16T06:06:30.000Z",
+          "by": "checker",
+          "note": "REVIEW: needs-you.ts, needs-you.test.ts, and index.ts export only, deny-list clear, unresolved threads 0; verify and e2e-tier-a SUCCESS on bb63e85; PR #125 already merged (squash 9f45c0a) before this tick; marked done and cleared lock."
+        }
       ]
     },
     {
