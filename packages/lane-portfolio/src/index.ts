@@ -22,6 +22,15 @@ export type {
 } from "./types.js";
 
 export {
+  splitNeedsYou,
+  type NeedsYouCandidateKind,
+  type NeedsYouCandidateRow,
+  type SplitNeedsYouNeedsYouRow,
+  type SplitNeedsYouResult,
+  type SplitNeedsYouWaitingRow,
+} from "./needs-you.js";
+
+export {
   extractTaskIds,
   normalizeRepoReport,
   reportToNoteBody,
