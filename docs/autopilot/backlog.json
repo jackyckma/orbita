@@ -2915,10 +2915,11 @@
         "T-0136"
       ],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
-        "REPLAN 2026-12-14: E-29 decompose (3/4) wire the split into portfolio_brief."
+        "REPLAN 2026-12-14: E-29 decompose (3/4) wire the split into portfolio_brief.",
+        "Maker 2026-12-16: PR https://github.com/jackyckma/orbita/pull/126 opened; acceptance green on branch cursor/t-0137-portfolio-brief-needs-you."
       ]
     },
     {

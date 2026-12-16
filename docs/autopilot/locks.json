@@ -4,8 +4,8 @@
     "T-0137": {
       "by": "maker",
       "since": "2026-12-16T23:04:15.000Z",
-      "branch": null,
-      "pr": null
+      "branch": "cursor/t-0137-portfolio-brief-needs-you",
+      "pr": 126
     }
   }
 }
