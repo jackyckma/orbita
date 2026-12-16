@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-15T23:05:00.000Z",
       "branch": "cursor/T-0136-split-needs-you",
-      "pr": 125
+      "pr": 125,
+      "reviewAttempts": 1
     }
   }
 }
