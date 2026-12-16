@@ -2915,7 +2915,7 @@
         "T-0136"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-14: E-29 decompose (3/4) wire the split into portfolio_brief."
