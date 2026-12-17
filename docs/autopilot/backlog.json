@@ -2942,10 +2942,11 @@
         "T-0135"
       ],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
-        "REPLAN 2026-12-14: E-29 decompose (4/4) producers and playbook. Parallel with T-0136."
+        "REPLAN 2026-12-14: E-29 decompose (4/4) producers and playbook. Parallel with T-0136.",
+        "Maker 2026-12-17: PR https://github.com/jackyckma/orbita/pull/127 opened; acceptance green on branch cursor/t-0138-producers-needs-you-fields."
       ]
     }
   ]
