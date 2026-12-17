@@ -2942,7 +2942,7 @@
         "T-0135"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-14: E-29 decompose (4/4) producers and playbook. Parallel with T-0136."
