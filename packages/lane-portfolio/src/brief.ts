@@ -2,8 +2,15 @@ import { charterForRegistryProject } from "./charter/match.js";
 import type { ProjectCharter, TempBoost } from "./charter/types.js";
 import { effectiveTier } from "./charter/validate.js";
 import { extractTaskIds } from "./normalize.js";
+import {
+  splitNeedsYou,
+  type NeedsYouCandidateRow,
+  type SplitNeedsYouNeedsYouRow,
+  type SplitNeedsYouWaitingRow,
+} from "./needs-you.js";
 import { projectExpectsDeployLine } from "./registry.js";
 import type {
+  HubReportWaitingOn,
   PortfolioProject,
   PortfolioRegistry,
   ReportPeriod,
@@ -91,6 +98,8 @@ export type PortfolioBrief = {
   generated_at: WithProvenance<string>;
   period: WithProvenance<ReportPeriod>;
   projects: ProjectBrief[];
+  needs_you: SplitNeedsYouNeedsYouRow[];
+  waiting_on_external: SplitNeedsYouWaitingRow[];
 };
 
 export type BuildPortfolioBriefInput = {
@@ -526,11 +535,15 @@ export function buildPortfolioBrief(
     };
   });
 
+  const split = splitNeedsYou(collectNeedsYouCandidates(projectBriefs));
+
   return {
     schema_version: "1.0",
     generated_at: { value: generatedAt, provenance: "derived" },
     period: { value: input.period, provenance: "measured" },
     projects: projectBriefs,
+    needs_you: split.needs_you,
+    waiting_on_external: split.waiting_on_external,
   };
 }
 
@@ -592,7 +605,207 @@ export type CompactPortfolioBrief = {
   generated_at: string;
   period: ReportPeriod;
   projects: CompactProjectBrief[];
+  needs_you: SplitNeedsYouNeedsYouRow[];
+  waiting_on_external: SplitNeedsYouWaitingRow[];
 };
+
+const NEEDS_YOU_ITEM_CHAR_LIMIT = 200;
+
+const HUB_REPORT_WAITING_ON: readonly HubReportWaitingOn[] = [
+  "CI pending",
+  "review",
+  "deploy in progress",
+  "third-party reply",
+];
+
+function isHubReportWaitingOn(value: unknown): value is HubReportWaitingOn {
+  return (
+    typeof value === "string" &&
+    (HUB_REPORT_WAITING_ON as readonly string[]).includes(value)
+  );
+}
+
+function trimNeedsYouItem(raw: string): string {
+  let trimmed = raw.trim();
+  if (trimmed.startsWith("- ")) trimmed = trimmed.slice(2).trim();
+  if (trimmed.length > NEEDS_YOU_ITEM_CHAR_LIMIT) {
+    trimmed = trimmed.slice(0, NEEDS_YOU_ITEM_CHAR_LIMIT);
+  }
+  return trimmed;
+}
+
+function classifyWaitingMarker(line: string): HubReportWaitingOn | null {
+  const lower = line.toLowerCase();
+  if (
+    lower.includes("ci pending") ||
+    lower.includes("checks pending") ||
+    lower.includes("waiting on ci")
+  ) {
+    return "CI pending";
+  }
+  if (
+    lower.includes("awaiting review") ||
+    lower.includes("needs review") ||
+    lower.includes("review requested")
+  ) {
+    return "review";
+  }
+  if (
+    lower.includes("in-flight:") ||
+    lower.includes("deploy in progress") ||
+    /\bdeploying\b/i.test(line)
+  ) {
+    return "deploy in progress";
+  }
+  if (
+    lower.includes("third party") ||
+    lower.includes("third-party") ||
+    lower.includes("awaiting reply")
+  ) {
+    return "third-party reply";
+  }
+  return null;
+}
+
+function parsedSections(
+  parsed: Record<string, unknown> | null,
+): Array<Record<string, unknown>> {
+  if (!parsed || !Array.isArray(parsed.sections)) return [];
+  return parsed.sections.filter(
+    (section): section is Record<string, unknown> =>
+      section != null && typeof section === "object",
+  );
+}
+
+function parsedNeedsFounderSection(
+  parsed: Record<string, unknown> | null,
+): Record<string, unknown> | null {
+  for (const section of parsedSections(parsed)) {
+    if (section.id === "needs_founder") return section;
+  }
+  return null;
+}
+
+function collectNeedsYouCandidates(
+  projects: ProjectBrief[],
+): NeedsYouCandidateRow[] {
+  const candidates: NeedsYouCandidateRow[] = [];
+
+  for (const project of projects) {
+    const slug = project.slug.value;
+    const tier = project.effective_tier.value;
+    const waitingTexts = new Set<string>();
+
+    for (const line of project.lines) {
+      const latest = latestReportInPeriod(line.reports_in_period);
+      if (!latest) continue;
+
+      const parsed = latest.report.value;
+      const generatedAt =
+        parsedString(parsed, "generated_at") ?? latest.updated_at.value;
+      const sectionBodiesMap = latest.sections.value;
+
+      const structuredWaiting = parsed?.waiting_on_external;
+      if (Array.isArray(structuredWaiting)) {
+        for (const entry of structuredWaiting) {
+          if (!entry || typeof entry !== "object") continue;
+          const row = entry as Record<string, unknown>;
+          if (typeof row.item !== "string") continue;
+          if (typeof row.since !== "string" || row.since.length === 0) continue;
+          if (!isHubReportWaitingOn(row.waiting_on)) continue;
+          const item = trimNeedsYouItem(row.item);
+          if (!item) continue;
+          waitingTexts.add(item);
+          candidates.push({
+            project: slug,
+            item,
+            effective_tier: tier,
+            kind: "waiting",
+            waiting_on: row.waiting_on,
+            since: row.since,
+          });
+        }
+      } else {
+        for (const sectionId of ["needs_founder", "risks", "shipped"] as const) {
+          const body = sectionBodiesMap[sectionId];
+          if (typeof body !== "string") continue;
+          for (const bodyLine of body.split("\n")) {
+            const waitingOn = classifyWaitingMarker(bodyLine);
+            if (!waitingOn) continue;
+            const item = trimNeedsYouItem(bodyLine);
+            if (!item) continue;
+            waitingTexts.add(item);
+            candidates.push({
+              project: slug,
+              item,
+              effective_tier: tier,
+              kind: "waiting",
+              waiting_on: waitingOn,
+              since: generatedAt,
+            });
+          }
+        }
+      }
+
+      const needsFounderBody = sectionBodiesMap.needs_founder ?? "";
+      const needsFounderSection = parsedNeedsFounderSection(parsed);
+      const itemsByText = new Map<string, NeedsYouCandidateRow>();
+
+      const items = needsFounderSection?.items;
+      if (Array.isArray(items)) {
+        for (const entry of items) {
+          if (!entry || typeof entry !== "object") continue;
+          const text = (entry as { text?: unknown }).text;
+          if (typeof text !== "string") continue;
+          const item = trimNeedsYouItem(text);
+          if (!item || waitingTexts.has(item)) continue;
+          itemsByText.set(item, {
+            project: slug,
+            item,
+            effective_tier: tier,
+            kind: "needs_you",
+            suggested_replies: (entry as { suggested_replies?: unknown })
+              .suggested_replies,
+            silent_default: (entry as { silent_default?: unknown }).silent_default,
+          });
+        }
+      }
+
+      const bodyTrimmed = needsFounderBody.trim();
+      if (bodyTrimmed.toLowerCase() !== "none") {
+        const dashLines = bodyTrimmed
+          .split("\n")
+          .filter((bodyLine) => bodyLine.trim().startsWith("- "));
+        if (dashLines.length > 0) {
+          for (const bodyLine of dashLines) {
+            const item = trimNeedsYouItem(bodyLine);
+            if (!item || waitingTexts.has(item) || itemsByText.has(item)) continue;
+            itemsByText.set(item, {
+              project: slug,
+              item,
+              effective_tier: tier,
+              kind: "needs_you",
+            });
+          }
+        } else if (bodyTrimmed) {
+          const item = trimNeedsYouItem(bodyTrimmed);
+          if (item && !waitingTexts.has(item) && !itemsByText.has(item)) {
+            itemsByText.set(item, {
+              project: slug,
+              item,
+              effective_tier: tier,
+              kind: "needs_you",
+            });
+          }
+        }
+      }
+
+      candidates.push(...itemsByText.values());
+    }
+  }
+
+  return candidates;
+}
 
 function shortSha(sha: string | null | undefined): string | null {
   if (typeof sha !== "string") return null;
@@ -661,6 +874,8 @@ export function compactPortfolioBrief(brief: PortfolioBrief): CompactPortfolioBr
     schema_version: "1.0",
     generated_at: brief.generated_at.value,
     period: brief.period.value,
+    needs_you: brief.needs_you,
+    waiting_on_external: brief.waiting_on_external,
     projects: brief.projects.map((project) => ({
       slug: project.slug.value,
       priority_tier: project.priority_tier.value,
