@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-17T23:00:08.000Z",
       "branch": "cursor/t-0138-producers-needs-you-fields",
-      "pr": 127
+      "pr": 127,
+      "reviewAttempts": 1
     }
   }
 }
