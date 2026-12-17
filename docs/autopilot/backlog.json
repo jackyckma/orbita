@@ -2915,11 +2915,16 @@
         "T-0136"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-14: E-29 decompose (3/4) wire the split into portfolio_brief.",
-        "Maker 2026-12-16: PR https://github.com/jackyckma/orbita/pull/126 opened; acceptance green on branch cursor/t-0137-portfolio-brief-needs-you."
+        "Maker 2026-12-16: PR https://github.com/jackyckma/orbita/pull/126 opened; acceptance green on branch cursor/t-0137-portfolio-brief-needs-you.",
+        {
+          "at": "2026-12-17T06:04:31.000Z",
+          "by": "checker",
+          "note": "REVIEW: brief.ts, brief.test.ts, and portfolio-brief.ts tool description only, deny-list clear, unresolved threads 0; verify and e2e-tier-a SUCCESS on 01f2238; PR #126 already merged (squash e0820ed) before this tick; marked done and cleared lock."
+        }
       ]
     },
     {
