@@ -2942,11 +2942,16 @@
         "T-0135"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-14: E-29 decompose (4/4) producers and playbook. Parallel with T-0136.",
-        "Maker 2026-12-17: PR https://github.com/jackyckma/orbita/pull/127 opened; acceptance green on branch cursor/t-0138-producers-needs-you-fields."
+        "Maker 2026-12-17: PR https://github.com/jackyckma/orbita/pull/127 opened; acceptance green on branch cursor/t-0138-producers-needs-you-fields.",
+        {
+          "at": "2026-12-17T23:10:45.000Z",
+          "by": "checker",
+          "note": "REVIEW: types.ts, normalize.ts, normalize.test.ts, normalize-deploy.ts, normalize-deploy.test.ts, and playbook Needs-you replies only, deny-list clear, unresolved threads 0; verify and e2e-tier-a SUCCESS on d8d5a97; merged PR #127 (merge 87d6889); marked done and cleared lock."
+        }
       ]
     }
   ]
