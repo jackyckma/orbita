@@ -80,6 +80,20 @@ When decomposing or reviewing tasks, apply this rule. Full pattern and
 examples: [`planner-preferences.md`](planner-preferences.md) →
 *runtime-activation tasks*.
 
+#### Needs-you replies
+
+When setting a task to `needs_human`, the backlog row may include
+`suggested_replies` (exactly 2 or 3 strings, each at most 80 characters) and
+`silent_default` (one of those strings). Omit both fields rather than
+inventing reply text. Optional `waiting_on` is one of `CI pending`, `review`,
+`deploy in progress`, or `third-party reply` when the item is waiting on CI, a
+non-founder reviewer, a deploy, or a third party — so it does not consume a
+needs-you slot. `in_review` with no `waiting_on` is treated as `review`.
+`docs/autopilot/decisions.json` already stores `options` and `default_if_silent`;
+keep 2 or 3 short option labels. Repo/deploy collectors map labels to
+`suggested_replies` and the `default_if_silent` option's label to
+`silent_default` (defaults script still stores the option id).
+
 ### `REPLAN`
 
 Edit **only** `docs/autopilot/*`. No app code / flags / PR merges.
@@ -135,6 +149,10 @@ read the diff, CI on **this** head is green, and unresolved threads are 0,
 you may merge. A deny-list hit means `needs_human` even when `autoMerge` is true.
 
 ### `FORCE_NEEDS_HUMAN` (payload: `taskId`, `pr`, `ageHours`, `reason`)
+
+When escalating a task to `needs_human`, see **Needs-you replies** under MAKER
+`IMPLEMENT` — optional `suggested_replies`, `silent_default`, and `waiting_on`
+on the backlog row (do not invent them).
 
 Use this only when the dispatcher returned it (high risk, broken work that
 already failed review, or an unreviewed lock past the grace window). On **main**:

@@ -109,6 +109,9 @@ export type AutopilotTask = {
   status?: string;
   retries?: number;
   feedback?: unknown[];
+  suggested_replies?: string[];
+  silent_default?: string;
+  waiting_on?: HubReportWaitingOn;
 };
 
 export type AutopilotBacklog = {
@@ -126,10 +129,17 @@ export type AutopilotPauseState = {
   [key: string]: unknown;
 };
 
+export type AutopilotDecisionOption = {
+  id?: string;
+  label?: string;
+};
+
 export type AutopilotDecision = {
   id?: string;
   status?: string;
   title?: string;
+  options?: AutopilotDecisionOption[];
+  default_if_silent?: string | null;
 };
 
 export type AutopilotDecisionsFile = {

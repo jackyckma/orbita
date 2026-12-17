@@ -1,11 +1,83 @@
 import type {
+  AutopilotDecision,
   AutopilotTask,
   GithubCommit,
   GithubOpenPullRequest,
   HubReportSection,
+  HubReportSectionItem,
+  HubReportWaitingOn,
+  HubReportWaitingOnExternalRow,
   HubRepoReport,
   NormalizeRepoReportInput,
 } from "./types.js";
+
+const WAITING_ON_VALUES: readonly HubReportWaitingOn[] = [
+  "CI pending",
+  "review",
+  "deploy in progress",
+  "third-party reply",
+];
+
+function isHubReportWaitingOn(value: unknown): value is HubReportWaitingOn {
+  return (
+    typeof value === "string" &&
+    (WAITING_ON_VALUES as readonly string[]).includes(value)
+  );
+}
+
+function normalizeSuggestedReplies(value: unknown): string[] | undefined {
+  if (!Array.isArray(value)) return undefined;
+  if (value.length !== 2 && value.length !== 3) return undefined;
+  const out: string[] = [];
+  for (const entry of value) {
+    if (typeof entry !== "string" || entry.length === 0 || entry.length > 80) {
+      return undefined;
+    }
+    out.push(entry);
+  }
+  return out;
+}
+
+function normalizeSilentDefault(
+  value: unknown,
+  replies: string[] | undefined,
+): string | undefined {
+  if (!replies) return undefined;
+  if (typeof value !== "string" || value.length === 0 || value.length > 80) {
+    return undefined;
+  }
+  return replies.includes(value) ? value : undefined;
+}
+
+function decisionReplyFields(
+  d: AutopilotDecision,
+): { suggested_replies?: string[]; silent_default?: string } {
+  const options = d.options;
+  if (!options || options.length < 2 || options.length > 3) return {};
+  const labels: string[] = [];
+  for (const opt of options) {
+    const label = typeof opt.label === "string" ? opt.label.trim() : "";
+    if (!label || label.length > 80) return {};
+    labels.push(label);
+  }
+  const silentDefaultId = d.default_if_silent;
+  let silent_default: string | undefined;
+  if (silentDefaultId != null && silentDefaultId !== "") {
+    const match = options.find((o) => o.id === silentDefaultId);
+    const label =
+      typeof match?.label === "string" ? match.label.trim() : undefined;
+    if (label && labels.includes(label)) silent_default = label;
+  }
+  return { suggested_replies: labels, silent_default };
+}
+
+function taskNeedsHumanLine(task: AutopilotTask): string {
+  return `${task.id ?? "?"}: ${task.title ?? "(no title)"} — needs founder judgment`;
+}
+
+function decisionBodyLine(d: AutopilotDecision): string {
+  return `- decision ${d.id ?? "?"}: ${d.title ?? "(untitled)"} (status=${d.status})`;
+}
 
 const SECTION_TITLES = {
   intent_vs_actual: "Intent vs last period",
@@ -115,24 +187,76 @@ function formatIntentVsActual(
   return parts.join("\n");
 }
 
-function formatNeedsFounder(
+type NeedsFounderBuild = {
+  body: string;
+  items?: HubReportSectionItem[];
+  waiting_on_external?: HubReportWaitingOnExternalRow[];
+};
+
+function buildNeedsFounder(
   tasks: AutopilotTask[],
-  decisions: { id?: string; status?: string; title?: string }[],
-): string {
+  decisions: AutopilotDecision[],
+  generatedAt: string,
+): NeedsFounderBuild {
   const lines: string[] = [];
-  for (const task of tasks.filter((t) => t.status === "needs_human")) {
-    lines.push(
-      `- ${task.id ?? "?"}: ${task.title ?? "(no title)"} — needs founder judgment`,
-    );
+  const items: HubReportSectionItem[] = [];
+  const waiting_on_external: HubReportWaitingOnExternalRow[] = [];
+
+  for (const task of tasks) {
+    if (task.status === "in_review") {
+      const item = `${task.id ?? "?"}: ${task.title ?? "(no title)"}`;
+      const waiting_on = isHubReportWaitingOn(task.waiting_on)
+        ? task.waiting_on
+        : "review";
+      waiting_on_external.push({ item, waiting_on, since: generatedAt });
+      continue;
+    }
+    if (task.status !== "needs_human") continue;
+
+    const lineText = taskNeedsHumanLine(task);
+    if (isHubReportWaitingOn(task.waiting_on)) {
+      waiting_on_external.push({
+        item: lineText,
+        waiting_on: task.waiting_on,
+        since: generatedAt,
+      });
+      continue;
+    }
+
+    lines.push(`- ${lineText}`);
+    const replies = normalizeSuggestedReplies(task.suggested_replies);
+    const silent = normalizeSilentDefault(task.silent_default, replies);
+    if (replies && silent) {
+      items.push({
+        text: lineText,
+        suggested_replies: replies,
+        silent_default: silent,
+      });
+    }
   }
+
   for (const d of decisions.filter(
     (x) => x.status === "open" || x.status === "proposed",
   )) {
-    lines.push(
-      `- decision ${d.id ?? "?"}: ${d.title ?? "(untitled)"} (status=${d.status})`,
-    );
+    const bodyLine = decisionBodyLine(d);
+    lines.push(bodyLine);
+    const replies = decisionReplyFields(d);
+    if (replies.suggested_replies?.length) {
+      const text = bodyLine.startsWith("- ") ? bodyLine.slice(2) : bodyLine;
+      const item: HubReportSectionItem = {
+        text,
+        suggested_replies: replies.suggested_replies,
+      };
+      if (replies.silent_default) item.silent_default = replies.silent_default;
+      items.push(item);
+    }
   }
-  return lines.length ? lines.join("\n") : "none";
+
+  return {
+    body: lines.length ? lines.join("\n") : "none",
+    ...(items.length > 0 ? { items } : {}),
+    ...(waiting_on_external.length > 0 ? { waiting_on_external } : {}),
+  };
 }
 
 function formatAutopilot(
@@ -267,13 +391,21 @@ export function normalizeRepoReport(
   const readyStaleMs = input.readyStaleMs ?? 7 * 24 * 3600 * 1000;
   const nowMs = input.nowMs ?? Date.now();
 
+  const needsFounder = buildNeedsFounder(tasks, decisions, input.generatedAt);
+  const needsSection: HubReportSection = {
+    id: "needs_founder",
+    title: SECTION_TITLES.needs_founder,
+    body: needsFounder.body.trim() || "none",
+  };
+  if (needsFounder.items?.length) needsSection.items = needsFounder.items;
+
   const sections: HubReportSection[] = [
     section(
       "intent_vs_actual",
       formatIntentVsActual(input.previousAsk, input.commits, pullRequests),
     ),
     section("shipped", formatShipped(input.commits, pullRequests)),
-    section("needs_founder", formatNeedsFounder(tasks, decisions)),
+    needsSection,
     section(
       "autopilot",
       formatAutopilot(tasks, locks, input.files.pauseState),
@@ -299,6 +431,9 @@ export function normalizeRepoReport(
     status: degraded ? "degraded" : "ok",
     source_sha: input.sourceSha,
     sections,
+    ...(needsFounder.waiting_on_external?.length
+      ? { waiting_on_external: needsFounder.waiting_on_external }
+      : {}),
   };
 }
 

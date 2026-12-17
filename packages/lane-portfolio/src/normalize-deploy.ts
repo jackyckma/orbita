@@ -1,9 +1,42 @@
 import type {
   HubDeployReport,
   HubReportSection,
+  HubReportWaitingOnExternalRow,
   NormalizeDeployReportInput,
   ZeaburDeployment,
 } from "./types.js";
+
+const IN_FLIGHT = new Set(["BUILDING", "DEPLOYING"]);
+
+function parseDeploySince(
+  d: ZeaburDeployment,
+  generatedAt: string,
+): string {
+  for (const candidate of [d.startedAt, d.createdAt, generatedAt]) {
+    if (!candidate) continue;
+    const ms = Date.parse(candidate);
+    if (!Number.isNaN(ms)) return candidate;
+  }
+  return generatedAt;
+}
+
+function buildDeployWaitingRows(
+  deployments: ZeaburDeployment[],
+  generatedAt: string,
+): HubReportWaitingOnExternalRow[] {
+  const rows: HubReportWaitingOnExternalRow[] = [];
+  for (const d of deployments) {
+    if (!IN_FLIGHT.has(d.status.toUpperCase())) continue;
+    const line = formatDeployLine(d);
+    const item = line.startsWith("- ") ? line.slice(2) : line;
+    rows.push({
+      item,
+      waiting_on: "deploy in progress",
+      since: parseDeploySince(d, generatedAt),
+    });
+  }
+  return rows;
+}
 
 const SECTION_TITLES = {
   intent_vs_actual: "Intent vs last period",
@@ -224,6 +257,11 @@ export function normalizeDeployReport(
         ? "degraded"
         : "ok";
 
+  const waiting_on_external = buildDeployWaitingRows(
+    input.deployments,
+    input.generatedAt,
+  );
+
   return {
     schema_version: "1.1",
     edge: "deploy",
@@ -264,6 +302,7 @@ export function normalizeDeployReport(
       ),
       section("ask", formatAsk(input.deployments)),
     ],
+    ...(waiting_on_external.length > 0 ? { waiting_on_external } : {}),
   };
 }
 
