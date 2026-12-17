@@ -219,4 +219,128 @@ describe("normalizeRepoReport", () => {
       PR_LISTING_FORBIDDEN_RISK,
     );
   });
+
+  it("puts needs_human replies on needs_founder items without changing the body line", () => {
+    const files = emptyFiles();
+    files.backlog = {
+      tasks: [
+        {
+          id: "T-0100",
+          title: "Pick API shape",
+          status: "needs_human",
+          suggested_replies: ["REST", "GraphQL", "defer"],
+          silent_default: "defer",
+          feedback: [],
+        },
+      ],
+    };
+    const report = normalizeRepoReport({
+      project: "orbita",
+      period: { since: "2026-08-12T00:00:00Z", until: "2026-08-13T00:00:00Z" },
+      generatedAt: "2026-08-13T01:00:00Z",
+      sourceSha: "abc",
+      files,
+      commits: [],
+      previousAsk: null,
+    });
+    const section = report.sections.find((s) => s.id === "needs_founder")!;
+    expect(section.body).toBe(
+      "- T-0100: Pick API shape — needs founder judgment",
+    );
+    expect(section.items).toHaveLength(1);
+    expect(section.items![0]).toEqual({
+      text: "T-0100: Pick API shape — needs founder judgment",
+      suggested_replies: ["REST", "GraphQL", "defer"],
+      silent_default: "defer",
+    });
+  });
+
+  it("maps open decision options to suggested_replies and silent_default", () => {
+    const files = emptyFiles();
+    files.decisions = {
+      decisions: [
+        {
+          id: "D-100",
+          status: "open",
+          title: "Launch gate",
+          options: [
+            { id: "A", label: "Ship now" },
+            { id: "B", label: "Wait" },
+            { id: "C", label: "Kill" },
+          ],
+          default_if_silent: "A",
+        },
+        {
+          id: "D-101",
+          status: "open",
+          title: "Solo option",
+          options: [{ id: "only", label: "Yes" }],
+        },
+      ],
+    };
+    const report = normalizeRepoReport({
+      project: "orbita",
+      period: { since: "2026-08-12T00:00:00Z", until: "2026-08-13T00:00:00Z" },
+      generatedAt: "2026-08-13T01:00:00Z",
+      sourceSha: "abc",
+      files,
+      commits: [],
+      previousAsk: null,
+    });
+    const section = report.sections.find((s) => s.id === "needs_founder")!;
+    expect(section.items).toHaveLength(1);
+    expect(section.items![0]?.suggested_replies).toEqual([
+      "Ship now",
+      "Wait",
+      "Kill",
+    ]);
+    expect(section.items![0]?.silent_default).toBe("Ship now");
+    expect(section.body).toContain("D-101");
+    expect(section.items!.every((i) => !i.text.includes("D-101"))).toBe(true);
+  });
+
+  it("routes in_review and waiting needs_human to waiting_on_external", () => {
+    const files = emptyFiles();
+    files.backlog = {
+      tasks: [
+        {
+          id: "T-0200",
+          title: "Checker PR",
+          status: "in_review",
+          feedback: [],
+        },
+        {
+          id: "T-0201",
+          title: "Vendor SLA",
+          status: "needs_human",
+          waiting_on: "third-party reply",
+          feedback: [],
+        },
+      ],
+    };
+    const generatedAt = "2026-08-13T01:00:00Z";
+    const report = normalizeRepoReport({
+      project: "orbita",
+      period: { since: "2026-08-12T00:00:00Z", until: "2026-08-13T00:00:00Z" },
+      generatedAt,
+      sourceSha: "abc",
+      files,
+      commits: [],
+      previousAsk: null,
+    });
+    const needs = report.sections.find((s) => s.id === "needs_founder")!.body;
+    expect(needs).toBe("none");
+    expect(report.waiting_on_external).toEqual([
+      {
+        item: "T-0200: Checker PR",
+        waiting_on: "review",
+        since: generatedAt,
+      },
+      {
+        item: "T-0201: Vendor SLA — needs founder judgment",
+        waiting_on: "third-party reply",
+        since: generatedAt,
+      },
+    ]);
+  });
 });
