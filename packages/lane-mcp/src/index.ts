@@ -524,7 +524,7 @@ function registerOrbitaTools(
     {
       title: "List executors",
       description:
-        "List this client's executor capability table (git seed plus hub updates). Pull executors poll on their cadence and exit when ticket_list is empty. Push executors are started by how_to_push.",
+        "List this client's executor capability table (git seed plus hub updates). Pull executors poll on their cadence and exit when ticket_list is empty. Push executors are started by how_to_push. Optional hub quota estimates (quota_remaining, quota_resets_at, quota_estimated_at) are omitted when unset.",
       inputSchema: z.object({
         status: z.enum(["active", "planned", "disabled"]).optional(),
         capability: z
@@ -540,7 +540,7 @@ function registerOrbitaTools(
     {
       title: "Get executor",
       description:
-        "Read one executor by id, including hub update history (before/after for each changed field, same shape as a charter change).",
+        "Read one executor by id, including hub update history (before/after for each changed field, same shape as a charter change). Optional quota_remaining, quota_resets_at, and quota_estimated_at are hub-written estimates omitted when unset.",
       inputSchema: z.object({
         id: z.string().min(1),
       }),

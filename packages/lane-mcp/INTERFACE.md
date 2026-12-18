@@ -36,3 +36,23 @@ Per-report optional `sections[].items[]` fields `suggested_replies` and `silent_
 ## `dispatch_cursor_agent` / `dispatch_status`
 
 `dispatch_cursor_agent` starts a Cursor Cloud Agent (`POST https://api.cursor.com/v1/agents`, `Authorization: Bearer` the vault secret `cursor_api`). Orbita picks the model, rejects unknown or paused repos, and writes a `type: dispatch` note. Over the UTC daily cap the tool returns `outcome: "daily_cap_reached"` and does not call Cursor. `dispatch_status` is read-only: one agent id returns run status and a PR link; no arguments lists today's audit notes. Secrets are never returned. See `docs/personal-steward/dispatch-cursor-agent.md`.
+
+## `executor_list` / `executor_get` / `executor_update`
+
+`executor_list` and `executor_get` merge the `personal-jacky` git seed (`packages/lane-portfolio/data/executor-registry.personal-jacky.json`) with stored hub rows; stored wins per `id`.
+
+Optional quota estimate fields on each executor record:
+
+| Field | Semantics |
+|-------|-----------|
+| `quota_remaining` | Non-negative integer estimate of uses left (not a provider API balance). |
+| `quota_resets_at` | ISO-8601 date-time **with timezone** when quota is expected to reset. |
+| `quota_estimated_at` | ISO-8601 date-time **with timezone** when the hub last wrote the estimate. |
+
+All three are optional and **omitted** when unknown (not `null`, not `0` by default). A missing field must not be treated as zero remaining.
+
+The **only writer** is hub `executor_update` (Orbita Chat, `allowExecutorUpdate`, revision actor `"hub"`). Streamable HTTP MCP exposes `executor_list` and `executor_get` only; **`executor_update` is not registered on MCP.**
+
+Values are **hub estimates**, not live readings from Cursor, OpenAI, xAI, or Google usage APIs.
+
+`executor_update` patch objects may set `quota_remaining`, `quota_resets_at`, and `quota_estimated_at`; `null` clears a field (absent on the next record). Other patch rules are unchanged (`id` cannot change).

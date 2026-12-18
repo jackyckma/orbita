@@ -97,6 +97,7 @@ export {
   mergeExecutors,
   parseExecutorRecord,
   seedExecutors,
+  QUOTA_ESTIMATE_MAX_AGE_MS,
   DISPATCH_MODES,
   EXECUTOR_CAPABILITIES,
   EXECUTOR_CAPACITIES,
