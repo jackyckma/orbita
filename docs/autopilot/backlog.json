@@ -2970,7 +2970,7 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-18: E-30 decompose (1/4) optional quota fields on the executor record."
