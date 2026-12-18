@@ -2953,6 +2953,91 @@
           "note": "REVIEW: types.ts, normalize.ts, normalize.test.ts, normalize-deploy.ts, normalize-deploy.test.ts, and playbook Needs-you replies only, deny-list clear, unresolved threads 0; verify and e2e-tier-a SUCCESS on d8d5a97; merged PR #127 (merge 87d6889); marked done and cleared lock."
         }
       ]
+    },
+    {
+      "id": "T-0139",
+      "lane": "platform",
+      "phase": "hub",
+      "title": "E-30: optional quota estimate fields on the executor record",
+      "description": "Epic E-30 task 1/4. Contract only. Do not change dispatch_cursor_agent, runners/wsl, wake or trigger_automation, init.sql, migrations, the git seed, or any MCP input schema. Allowed paths: packages/lane-portfolio/src/executors.ts; packages/lane-portfolio/src/executors.test.ts; packages/lane-portfolio/src/index.ts (re-export QUOTA_ESTIMATE_MAX_AGE_MS only); packages/lane-mcp/INTERFACE.md; packages/lane-mcp/src/hub-tools.ts (the description strings of executor_list, executor_get, and executor_update only); packages/lane-mcp/src/index.ts (the description strings of executor_list and executor_get only, same text as hub-tools). Do not edit packages/lane-mcp/test-fixtures/mcp-tools-baseline.json. Do not register executor_update on MCP. Do not add a provider usage API client.\n\nAdd three optional fields on ExecutorRecord. Omit a key when it is unknown: the object and JSON.stringify must not contain it, and do not store null. quota_remaining is a safe integer >= 0 (an estimate of uses left, not a provider balance). quota_resets_at and quota_estimated_at are ISO-8601 date-times that include a timezone (Z or ±hh:mm). A date-only string is invalid. A row may carry one field without the others; do not require the trio.\n\nparseExecutorRecord: an absent key or a stored null omits the field and does not throw. An invalid value throws with the executor id, in the same style as the other fields (negative, float, numeric string, bad date, date-only, missing timezone). The personal-jacky seed has none of these keys and must still parse. Do not edit packages/lane-portfolio/data/executor-registry.personal-jacky.json.\n\napplyExecutorPatch: add the three keys to PATCH_KEYS and to the before/after field list. A number or a valid date-time sets the field. null clears it (the key is absent on the next record, and before/after records that change). Patching notes or status keeps quota fields already on the row. Unknown keys still fail. id still cannot change. A patch that changes nothing still returns \"patch does not change the executor\".\n\nExport QUOTA_ESTIMATE_MAX_AGE_MS = 48 * 60 * 60 * 1000 from executors.ts and from the package index. Do not call it from dispatch (T-0140 owns that).\n\nNo SQL. executor_capabilities.record is already jsonb, and executor_capability_revisions already stores before/after. Do not add a column or a migration. The only writer stays hub executor_update (Orbita Chat, actor \"hub\"). This task only makes the three keys legal on that patch.\n\nIn packages/lane-mcp/INTERFACE.md add a section for executor_list / executor_get / executor_update. State that list/get merge the personal-jacky git seed with stored rows and stored wins per id; the three fields are optional and omitted when unknown; the only writer is hub executor_update; MCP does not expose executor_update; these are hub estimates, not a reading from a Cursor, OpenAI, xAI, or Google usage API; a missing field must not be treated as zero. The executor_list and executor_get descriptions mention the three optional fields and that they are omitted when unset. The executor_update description names the three fields, says null clears a field, and says the hub writes the estimate.\n\nTests in executors.test.ts, and the existing seed tests must still pass: the seed file has no quota_ key; parse omits absent and null fields; parse accepts a full trio and a single field; parse rejects -1, 1.5, \"1\", \"2026-12-18\", and \"2026-12-18T00:00:00\" (no zone); a patch that sets the three records only those keys in before/after; null clears quota_remaining and the key is absent; a notes patch keeps quota_remaining. No auth, credentials, SQL, network, or prod config. This task does not add a harness, credential, cron, or feature flag. The proof is the unit test, not a production call.",
+      "acceptance": [
+        "pnpm --filter @orbita/portfolio test -- src/executors.test.ts",
+        "pnpm --filter @orbita/portfolio typecheck",
+        "pnpm --filter @orbita/mcp test -- src/mcp-golden.test.ts src/executors-mcp.test.ts",
+        "pnpm --filter @orbita/mcp typecheck",
+        "node -e \"const s=require('./packages/lane-portfolio/data/executor-registry.personal-jacky.json'); const blob=JSON.stringify(s); if(/quota_remaining|quota_resets_at|quota_estimated_at/.test(blob)) process.exit(1); if(s.executors.length!==8) process.exit(1);\"",
+        "rg -n \"quota_remaining|QUOTA_ESTIMATE_MAX_AGE_MS\" packages/lane-portfolio/src/executors.ts packages/lane-portfolio/src/index.ts packages/lane-mcp/INTERFACE.md"
+      ],
+      "deps": [],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-18: E-30 decompose (1/4) optional quota fields on the executor record."
+      ]
+    },
+    {
+      "id": "T-0140",
+      "lane": "platform",
+      "phase": "hub",
+      "title": "E-30: preferExecutors ranks fresh quota and never throws",
+      "description": "Epic E-30 task 2/4. Depends on T-0139. Pure function only. Do not call it from dispatch or the WSL runner. Allowed paths: packages/lane-portfolio/src/quota-preference.ts; packages/lane-portfolio/src/quota-preference.test.ts; packages/lane-portfolio/src/index.ts (export the new functions and the result type only).\n\nExport quotaEstimateState(record, nowMs) and preferExecutors({ nowMs, candidates, capability? }). quotaEstimateState returns \"quota_left\", \"short\", or \"unknown\", and does not throw. It returns unknown unless all three fields are present, quota_remaining is an integer >= 0, both timestamps parse, quota_estimated_at is not after nowMs, (nowMs - quota_estimated_at) <= QUOTA_ESTIMATE_MAX_AGE_MS, and quota_resets_at is strictly after nowMs. quota_left means that holds and remaining > 0. short means that holds and remaining === 0. A future estimated_at, a resets_at that is not after now, an age over 48 hours, or any missing field is unknown. Do not call Date.now inside either function; the caller passes nowMs.\n\npreferExecutors does not fetch. It does not drop a row for status (the caller passes the eligible set). When capability is set, drop rows that lack it. ordered puts quota_left first (remaining descending, then id ascending), then unknown (id ascending), then short (id ascending). A short row stays in ordered. deferred is true only when ordered is non-empty and every row is short. suggested_id is the id of the first row that is not short, or null when deferred or ordered is empty. Empty input is ordered [], deferred false, suggested_id null.\n\nTests must cover: missing fields are unknown and not deferred; only quota_remaining set is unknown; estimated_at 49 hours old is unknown; estimated_at in the future is unknown; resets_at in the past is unknown; one fresh remaining 0 is deferred with suggested_id null and ordered length 1; one short row and one unknown row suggest the unknown id and deferred is false; remaining 9 ranks before remaining 3; equal remaining ties break by id ascending; a capability filter drops a row that lacks it; an empty list is not deferred. No network, auth, SQL, or filesystem. This task does not add a harness, credential, cron, or feature flag.",
+      "acceptance": [
+        "pnpm --filter @orbita/portfolio test -- src/quota-preference.test.ts",
+        "pnpm --filter @orbita/portfolio typecheck",
+        "rg -n \"preferExecutors|quotaEstimateState\" packages/lane-portfolio/src/quota-preference.ts packages/lane-portfolio/src/index.ts"
+      ],
+      "deps": [
+        "T-0139"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-18: E-30 decompose (2/4) pure preferExecutors, with tests."
+      ]
+    },
+    {
+      "id": "T-0141",
+      "lane": "platform",
+      "phase": "hub",
+      "title": "E-30: dispatch_cursor_agent defers when Cursor quota is short",
+      "description": "Epic E-30 task 3/4. Depends on T-0140. Merge in parallel with T-0142; do not edit runners/wsl. Wire the preference into dispatch_cursor_agent only. Allowed paths: packages/lane-mcp/src/dispatch-cursor-agent.ts; packages/lane-mcp/src/dispatch-cursor-agent.test.ts; packages/lane-mcp/src/hub-tools.ts (dispatchDeps, the dispatch_cursor_agent case, and fromDispatch only); packages/lane-mcp/INTERFACE.md (the dispatch_cursor_agent section only); docs/personal-steward/dispatch-cursor-agent.md (one short section). Do not edit apps/orbita-api/src/index.ts, packages/lane-mcp/src/index.ts, wake-rate-limit.ts, trigger automation, the seed file, or init.sql. MCP already uses DISPATCH_CURSOR_AGENT_DESCRIPTION, so the description change is that constant, not a second copy.\n\nAdd optional loadExecutors?: (clientId: string) => Promise<ExecutorRecord[]> on DispatchCursorAgentDeps. When it is omitted, the path is today's path and the existing tests pass with no loader. When it throws, or the list has no cursor-cloud-agents row, proceed with today's path. Do not block.\n\nAfter the repo is resolved and before tryReserveDispatch: if the loaded cursor-cloud-agents row has quotaEstimateState \"short\" at nowMs, do not call tryReserveDispatch, do not resolve the cursor_api credential, and do not call https://api.cursor.com/v1/agents. Return ok: true, outcome: \"quota_deferred\", repo, and quota_resets_at from that row. Include suggested_executor only when it is non-null; omit the key rather than sending null. Compute it with preferExecutors over the other rows whose status is \"active\", whose id is not \"cursor-cloud-agents\", and whose capabilities include \"code\" or \"docs\". Pass that pre-filtered list and do not set capability, so either capability matches. On the current seed the suggestion is cursor-automations when that row is not short. Do not call trigger_automation, do not claim a ticket, and do not start Antigravity, Codex, Grok, or ChatGPT. If every such row is short, omit suggested_executor and still defer. A \"quota_left\" or \"unknown\" state on cursor-cloud-agents falls through to the existing reserve, daily cap, guardrail footer, and model selection, even when another executor has a higher remaining estimate. This tool does not switch away from Cursor unless cursor-cloud-agents itself is short. An unknown or paused repo is still rejected before the quota check.\n\nDo not write a dispatch note for quota_deferred. The daily_cap_reached note path stays as it is. Do not add quota_deferred to isCountedDispatch (only outcome \"dispatched\" counts toward the daily cap). Leave ORBITA_DISPATCH_DAILY_CAP, the default 8, DISPATCH_MIN_INTERVAL_SECONDS, DISPATCH_GUARDRAIL_FOOTER, and modelForDispatchKind unchanged. The new sentence belongs on DISPATCH_CURSOR_AGENT_DESCRIPTION only: a fresh remaining of 0 defers instead of calling Cursor, and a missing or stale estimate does not. Keep the existing sentences (tests match composer-2.5 and grok-4.7).\n\ndispatchDeps sets loadExecutors to (clientId) => listExecutors(clientId, await storedExecutors(deps)), using the executor store already on HubToolDeps. Do not add a credential and do not add cursorFetch to HubToolDeps. fromDispatch returns the quota_deferred payload as ok (not isError), with suggested_executor only when present.\n\nINTERFACE.md and the steward doc: quota_deferred means the push to cursor-cloud-agents was not sent; suggested_executor is advisory and on today's seed is cursor-automations; the hub or the founder leaves the work for that pull cadence. The daily cap and the guardrail footer are unchanged. Estimates are written by hub executor_update, not by this tool.\n\nTests in dispatch-cursor-agent.test.ts, which already imports executeHubTool: with no loader, cursorFetch is still called; a fresh remaining 0 does not call cursorFetch, resolveCredential, or tryReserveDispatch, and returns quota_deferred plus suggested_executor \"cursor-automations\" when the other seed rows are unchanged; a fresh 0 on both cursor-cloud-agents and cursor-automations omits suggested_executor and still does not call Cursor; missing fields and an estimated_at 49 hours old still call cursorFetch; a loader that throws still calls cursorFetch; the existing daily_cap_reached test still passes; a quota_left row still calls cursorFetch. Add one executeHubTool(\"dispatch_cursor_agent\") test with clientId personal-jacky, the existing charters fixture, repo mynote, an executorStore whose listRecords returns the seed with cursor-cloud-agents set to a fresh remaining 0 (estimated_at = now, resets_at a day ahead), and a credentialsDb that throws if touched. Expect outcome quota_deferred and suggested_executor cursor-automations, and expect the credentials object not to be touched. That is the proof the hub path passes loadExecutors. Use Date.now() for that row's estimated_at because dispatchDeps does not inject nowMs. No auth, scope, spending, or prod-config change. This task does not add a harness, credential, cron, or feature flag.",
+      "acceptance": [
+        "pnpm --filter @orbita/mcp test -- src/dispatch-cursor-agent.test.ts",
+        "pnpm --filter @orbita/mcp typecheck",
+        "rg -n \"quota_deferred|loadExecutors\" packages/lane-mcp/src/dispatch-cursor-agent.ts packages/lane-mcp/src/hub-tools.ts",
+        "rg -n \"quota_deferred\" packages/lane-mcp/INTERFACE.md docs/personal-steward/dispatch-cursor-agent.md"
+      ],
+      "deps": [
+        "T-0140"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-18: E-30 decompose (3/4) defer Cursor dispatch when the estimate is short. Parallel with T-0142."
+      ]
+    },
+    {
+      "id": "T-0142",
+      "lane": "platform",
+      "phase": "hub",
+      "title": "E-30: WSL runner skips a claim when its own quota is short",
+      "description": "Epic E-30 task 4/4. Depends on T-0140. Merge in parallel with T-0141. The runner is Node 22 stdlib only and install.sh copies orbita-runner.mjs to ~/.local/lib. Do not import @orbita/portfolio and do not add a dependency. Do not run install.sh. Do not edit env.example, the systemd units, or any env file. Allowed paths: runners/wsl/orbita-runner.mjs; runners/wsl/test/tick.test.mjs; docs/personal-steward/wsl-home-runner.md (one short paragraph).\n\nExport quotaBlocksClaim(record, nowMs) from orbita-runner.mjs. It returns true only for the same case as quotaEstimateState === \"short\": quota_remaining, quota_resets_at, and quota_estimated_at are all present; remaining is the integer 0; estimated_at parses, is not after nowMs, and is no older than 48 * 60 * 60 * 1000; resets_at parses and is strictly after nowMs. Any other shape, including a bad date, returns false. Do not throw. Add a comment: keep in sync with packages/lane-portfolio/src/quota-preference.ts. The 48 hour window must match QUOTA_ESTIMATE_MAX_AGE_MS.\n\nAfter writeHeartbeat and before findTicket, call executor_get with { id: \"wsl-home-runner\" }. If the call throws, times out, returns a tool error, or the payload has no executor object, log one line and continue to findTicket. A later ticket_list failure still exits 1, as today. If quotaBlocksClaim is true, writeState(\"quota_deferred\"), log \"quota deferred\", and return without ticket_list or ticket_claim. The heartbeat has already been written. Do not reassign the ticket and do not call dispatch or another executor. --heartbeat-only still returns immediately after the heartbeat, before this check. A fresh remaining above 0, or an unknown estimate, claims as today.\n\nDo not change the seed. wsl-home-runner stays status planned. This task does not install the runner, enable the timer, or widen API-key scopes.\n\nIn docs/personal-steward/wsl-home-runner.md add one short paragraph: a fresh remaining of 0 skips the claim after the heartbeat, and a missing or failed executor_get does not skip it.\n\nTests in tick.test.mjs: quotaBlocksClaim is true for a fresh 0 and false for a missing field, an age of 49 hours, a resets_at in the past, remaining 1, and a bad date. One full tick whose fake MCP executor_get returns a fresh 0 writes the heartbeat, does not call ticket_list or ticket_claim, exits 0, and stdout contains \"quota deferred\". One full tick whose executor_get returns HTTP 500 still calls ticket_list. Do not print the API key. This task does not add a harness, credential, cron, or feature flag, and it does not require ~/.orbita-personal.env. The tick test is the proof.",
+      "acceptance": [
+        "node --test runners/wsl/test/tick.test.mjs",
+        "rg -n \"quotaBlocksClaim|quota deferred\" runners/wsl/orbita-runner.mjs docs/personal-steward/wsl-home-runner.md"
+      ],
+      "deps": [
+        "T-0140"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2026-12-18: E-30 decompose (4/4) WSL claim skip. Parallel with T-0141. Runner stays stdlib-only."
+      ]
     }
   ]
 }
