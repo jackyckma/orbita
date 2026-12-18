@@ -2970,11 +2970,16 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-18: E-30 decompose (1/4) optional quota fields on the executor record.",
-        "MAKER 2026-12-18: PR #129 — optional quota fields on executor record (E-30 1/4)."
+        "MAKER 2026-12-18: PR #129 — optional quota fields on executor record (E-30 1/4).",
+        {
+          "at": "2026-12-18T23:11:45.000Z",
+          "by": "checker",
+          "note": "REVIEW: executors.ts, executors.test.ts, index re-export, INTERFACE.md, and executor_list/get/update description strings only, deny-list clear, unresolved threads 0; verify and e2e-tier-a SUCCESS on e3fdec8; merged PR #129 (merge ea0afda); marked done and cleared lock."
+        }
       ]
     },
     {
