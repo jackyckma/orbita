@@ -533,7 +533,7 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
   {
     name: "executor_list",
     description:
-      "List this client's executor capability table (git seed plus hub updates). Pull executors poll on their cadence and exit when ticket_list is empty. Push executors are started by how_to_push.",
+      "List this client's executor capability table (git seed plus hub updates). Pull executors poll on their cadence and exit when ticket_list is empty. Push executors are started by how_to_push. Optional hub quota estimates (quota_remaining, quota_resets_at, quota_estimated_at) are omitted when unset.",
     parameters: {
       type: "object",
       properties: {
@@ -551,7 +551,7 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
   {
     name: "executor_get",
     description:
-      "Read one executor by id, including hub update history (before/after for each changed field, same shape as a charter change).",
+      "Read one executor by id, including hub update history (before/after for each changed field, same shape as a charter change). Optional quota_remaining, quota_resets_at, and quota_estimated_at are hub-written estimates omitted when unset.",
     parameters: {
       type: "object",
       properties: { id: { type: "string" } },
@@ -561,7 +561,7 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
   {
     name: "executor_update",
     description:
-      "Hub-only. Patch one seeded executor and append a before/after revision. Not registered on MCP.",
+      "Hub-only. Patch one seeded executor and append a before/after revision. Not registered on MCP. Patch may include quota_remaining (non-negative integer), quota_resets_at, and quota_estimated_at (ISO-8601 with timezone); null clears a field. The hub writes these estimates.",
     parameters: {
       type: "object",
       properties: {

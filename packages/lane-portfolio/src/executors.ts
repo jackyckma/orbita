@@ -19,6 +19,9 @@ export const EXECUTOR_TRUST = ["internal", "external-untrusted"] as const;
 export const EXECUTOR_STATUSES = ["active", "planned", "disabled"] as const;
 export const DISPATCH_MODES = ["push", "pull"] as const;
 
+/** Maximum age of a quota estimate before consumers treat it as unknown (T-0140). */
+export const QUOTA_ESTIMATE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+
 export type ExecutorCapability = (typeof EXECUTOR_CAPABILITIES)[number];
 export type ExecutorCapacity = (typeof EXECUTOR_CAPACITIES)[number];
 export type ExecutorCostModel = (typeof EXECUTOR_COST_MODELS)[number];
@@ -39,6 +42,12 @@ export type ExecutorRecord = {
   trust: ExecutorTrust;
   status: ExecutorStatus;
   notes: string;
+  /** Hub estimate of uses left; omitted when unknown. */
+  quota_remaining?: number;
+  /** When the estimate says quota resets; ISO-8601 with timezone. */
+  quota_resets_at?: string;
+  /** When the hub last wrote the estimate; ISO-8601 with timezone. */
+  quota_estimated_at?: string;
 };
 
 export type ExecutorRevision = {
@@ -91,6 +100,9 @@ export type ExecutorPatch = Partial<{
   trust: ExecutorTrust;
   status: ExecutorStatus;
   notes: string;
+  quota_remaining: number | null;
+  quota_resets_at: string | null;
+  quota_estimated_at: string | null;
 }>;
 
 const PATCH_KEYS = new Set([
@@ -105,6 +117,9 @@ const PATCH_KEYS = new Set([
   "trust",
   "status",
   "notes",
+  "quota_remaining",
+  "quota_resets_at",
+  "quota_estimated_at",
 ]);
 
 const NOTES_MAX = 4000;
@@ -135,6 +150,48 @@ function resolveSeedPath(): string {
 
 function isEnum<T extends string>(value: unknown, allowed: readonly T[]): value is T {
   return typeof value === "string" && (allowed as readonly string[]).includes(value);
+}
+
+const ISO_DATETIME_WITH_TZ = /(?:Z|[+-]\d{2}:\d{2})$/;
+
+function parseOptionalQuotaRemaining(id: string, value: unknown): number | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) {
+    throw new Error(`executor ${id} quota_remaining must be a non-negative integer`);
+  }
+  return value;
+}
+
+function parseOptionalIsoDateTime(id: string, field: string, value: unknown): string | undefined {
+  if (value === undefined || value === null) return undefined;
+  if (typeof value !== "string") {
+    throw new Error(`executor ${id} ${field} must be an ISO-8601 date-time with timezone`);
+  }
+  if (!value.includes("T")) {
+    throw new Error(`executor ${id} ${field} must be an ISO-8601 date-time with timezone`);
+  }
+  if (!ISO_DATETIME_WITH_TZ.test(value)) {
+    throw new Error(`executor ${id} ${field} must be an ISO-8601 date-time with timezone`);
+  }
+  if (Number.isNaN(Date.parse(value))) {
+    throw new Error(`executor ${id} ${field} must be an ISO-8601 date-time with timezone`);
+  }
+  return value;
+}
+
+function parsePatchQuotaRemaining(value: unknown): number | "clear" | "invalid" {
+  if (value === null) return "clear";
+  if (typeof value !== "number" || !Number.isInteger(value) || value < 0) return "invalid";
+  return value;
+}
+
+function parsePatchIsoDateTime(value: unknown): string | "clear" | "invalid" {
+  if (value === null) return "clear";
+  if (typeof value !== "string" || !value.includes("T") || !ISO_DATETIME_WITH_TZ.test(value)) {
+    return "invalid";
+  }
+  if (Number.isNaN(Date.parse(value))) return "invalid";
+  return value;
 }
 
 function dispatchError(record: Pick<ExecutorRecord, "dispatch_mode" | "how_to_push" | "pull_cadence">): string | null {
@@ -222,6 +279,14 @@ export function parseExecutorRecord(value: unknown): ExecutorRecord {
   };
   const dispatch = dispatchError(record);
   if (dispatch) throw new Error(`executor ${id}: ${dispatch}`);
+
+  const quotaRemaining = parseOptionalQuotaRemaining(id, row.quota_remaining);
+  if (quotaRemaining !== undefined) record.quota_remaining = quotaRemaining;
+  const quotaResetsAt = parseOptionalIsoDateTime(id, "quota_resets_at", row.quota_resets_at);
+  if (quotaResetsAt !== undefined) record.quota_resets_at = quotaResetsAt;
+  const quotaEstimatedAt = parseOptionalIsoDateTime(id, "quota_estimated_at", row.quota_estimated_at);
+  if (quotaEstimatedAt !== undefined) record.quota_estimated_at = quotaEstimatedAt;
+
   return record;
 }
 
@@ -376,6 +441,36 @@ export function applyExecutorPatch(
     }
     next.notes = patch.notes;
   }
+  if ("quota_remaining" in patch) {
+    const parsed = parsePatchQuotaRemaining(patch.quota_remaining);
+    if (parsed === "invalid") {
+      return { ok: false, message: "quota_remaining must be a non-negative integer or null" };
+    }
+    if (parsed === "clear") delete next.quota_remaining;
+    else next.quota_remaining = parsed;
+  }
+  if ("quota_resets_at" in patch) {
+    const parsed = parsePatchIsoDateTime(patch.quota_resets_at);
+    if (parsed === "invalid") {
+      return {
+        ok: false,
+        message: "quota_resets_at must be an ISO-8601 date-time with timezone or null",
+      };
+    }
+    if (parsed === "clear") delete next.quota_resets_at;
+    else next.quota_resets_at = parsed;
+  }
+  if ("quota_estimated_at" in patch) {
+    const parsed = parsePatchIsoDateTime(patch.quota_estimated_at);
+    if (parsed === "invalid") {
+      return {
+        ok: false,
+        message: "quota_estimated_at must be an ISO-8601 date-time with timezone or null",
+      };
+    }
+    if (parsed === "clear") delete next.quota_estimated_at;
+    else next.quota_estimated_at = parsed;
+  }
 
   if (patch.dispatch_mode === "push" && !("pull_cadence" in patch)) next.pull_cadence = null;
   if (patch.dispatch_mode === "pull" && !("how_to_push" in patch)) next.how_to_push = null;
@@ -397,14 +492,19 @@ export function applyExecutorPatch(
     "trust",
     "status",
     "notes",
+    "quota_remaining",
+    "quota_resets_at",
+    "quota_estimated_at",
   ] as const;
   for (const field of fields) {
-    if (!sameValue(current[field], next[field])) {
-      before[field] = current[field];
-      after[field] = next[field];
+    const curVal = current[field];
+    const nextVal = next[field];
+    if (!sameValue(curVal, nextVal)) {
+      if (curVal !== undefined) before[field] = curVal;
+      if (nextVal !== undefined) after[field] = nextVal;
     }
   }
-  if (Object.keys(after).length === 0) {
+  if (Object.keys(before).length === 0 && Object.keys(after).length === 0) {
     return { ok: false, message: "patch does not change the executor" };
   }
   return { ok: true, executor: next, before, after };
