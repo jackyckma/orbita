@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-18T23:02:30.000Z",
       "branch": "cursor/t-0139-executor-quota-fields",
-      "pr": 129
+      "pr": 129,
+      "reviewAttempts": 1
     }
   }
 }
