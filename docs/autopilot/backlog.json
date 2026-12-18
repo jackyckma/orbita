@@ -2970,10 +2970,11 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
-        "REPLAN 2026-12-18: E-30 decompose (1/4) optional quota fields on the executor record."
+        "REPLAN 2026-12-18: E-30 decompose (1/4) optional quota fields on the executor record.",
+        "MAKER 2026-12-18: PR #129 — optional quota fields on executor record (E-30 1/4)."
       ]
     },
     {
