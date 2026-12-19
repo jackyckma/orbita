@@ -2997,10 +2997,11 @@
         "T-0139"
       ],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
-        "REPLAN 2026-12-18: E-30 decompose (2/4) pure preferExecutors, with tests."
+        "REPLAN 2026-12-18: E-30 decompose (2/4) pure preferExecutors, with tests.",
+        "MAKER 2026-12-19: PR #130 opened (quota-preference.ts + tests)."
       ]
     },
     {

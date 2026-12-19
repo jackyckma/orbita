@@ -4,8 +4,8 @@
     "T-0140": {
       "by": "maker",
       "since": "2026-12-19T23:02:00.000Z",
-      "branch": null,
-      "pr": null
+      "branch": "cursor/t-0140-prefer-executors-quota",
+      "pr": 130
     }
   }
 }
