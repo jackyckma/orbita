@@ -2997,11 +2997,12 @@
         "T-0139"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-18: E-30 decompose (2/4) pure preferExecutors, with tests.",
-        "MAKER 2026-12-19: PR #130 opened (quota-preference.ts + tests)."
+        "MAKER 2026-12-19: PR #130 opened (quota-preference.ts + tests).",
+        "CHECKER 2026-12-19: merged PR #130 (head 363629f, merge 311e422). Low risk; verify + e2e-tier-a SUCCESS; 0 unresolved threads."
       ]
     },
     {
