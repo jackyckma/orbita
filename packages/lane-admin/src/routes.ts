@@ -1,6 +1,11 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { setCookie, deleteCookie, getCookie } from "hono/cookie";
+import type { AuthFailGuard } from "@orbita/auth";
 import { forbidden } from "@orbita/platform";
+import { timingSafeEqual } from "node:crypto";
+import { secureCompareToken } from "./secure-token.js";
+
+export { timingSafeEqual };
 import {
   ADMIN_SESSION_COOKIE,
   createAdminSessionToken,
@@ -15,6 +20,7 @@ import {
 export function createAdminSessionRoutes(
   adminToken: string,
   secretsKey: string,
+  authFailGuard?: AuthFailGuard,
 ): OpenAPIHono {
   const app = new OpenAPIHono();
 
@@ -46,19 +52,35 @@ export function createAdminSessionRoutes(
   });
 
   app.openapi(loginRoute, async (c) => {
-    const body = c.req.valid("json");
-    if (body.admin_token !== adminToken) {
-      throw forbidden("Invalid admin token");
+    const path = c.req.path;
+    authFailGuard?.checkBlocked(c, path);
+    try {
+      const body = c.req.valid("json");
+      if (!secureCompareToken(body.admin_token, adminToken)) {
+        throw forbidden("Invalid admin token");
+      }
+      const token = createAdminSessionToken(secretsKey);
+      setCookie(c, ADMIN_SESSION_COOKIE, token, {
+        httpOnly: true,
+        sameSite: "Lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 12 * 60 * 60,
+      });
+      return c.json({ authenticated: true as const }, 200);
+    } catch (err) {
+      if (authFailGuard?.isAuthFailureError(err)) {
+        try {
+          authFailGuard.recordFailure(c, {
+            path,
+            reason: "invalid_admin",
+          });
+        } catch (limitErr) {
+          throw limitErr;
+        }
+      }
+      throw err;
     }
-    const token = createAdminSessionToken(secretsKey);
-    setCookie(c, ADMIN_SESSION_COOKIE, token, {
-      httpOnly: true,
-      sameSite: "Lax",
-      secure: process.env.NODE_ENV === "production",
-      path: "/",
-      maxAge: 12 * 60 * 60,
-    });
-    return c.json({ authenticated: true as const }, 200);
   });
 
   const sessionRoute = createRoute({
@@ -79,11 +101,12 @@ export function createAdminSessionRoutes(
   });
 
   app.openapi(sessionRoute, async (c) => {
+    authFailGuard?.checkBlocked(c, c.req.path);
     const cookie = getCookie(c, ADMIN_SESSION_COOKIE);
     const header = c.req.header("x-orbita-admin-token");
     const ok =
       verifyAdminSessionToken(cookie, secretsKey) ||
-      (header !== undefined && header === adminToken);
+      secureCompareToken(header, adminToken);
     return c.json({ authenticated: ok }, 200);
   });
 
@@ -96,6 +119,7 @@ export function createAdminSessionRoutes(
   });
 
   app.openapi(logoutRoute, async (c) => {
+    authFailGuard?.checkBlocked(c, c.req.path);
     deleteCookie(c, ADMIN_SESSION_COOKIE, { path: "/" });
     return c.body(null, 204);
   });
