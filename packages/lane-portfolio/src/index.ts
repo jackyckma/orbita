@@ -119,6 +119,13 @@ export type {
   ExecutorTrust,
 } from "./executors.js";
 
+export { preferExecutors, quotaEstimateState } from "./quota-preference.js";
+export type {
+  PreferExecutorsInput,
+  PreferExecutorsResult,
+  QuotaEstimateState,
+} from "./quota-preference.js";
+
 export {
   buildPortfolioBrief,
   compactPortfolioBrief,
