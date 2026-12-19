@@ -1,11 +1,12 @@
 {
-  "_doc": "Task lease lock on main. Maker writes lock + in_progress on main BEFORE branching. Checker clears on merge or bounce. FORMAT: 'pr' MUST be the PR NUMBER (integer), not a URL and not a '#123' string — the dispatcher compares it numerically to decide whether an open PR is superseded. Optional reviewAttempts (integer) is incremented on main at the start of REVIEW; missing means REVIEW has not been attempted, which must not be read as a failed review.",
+  "_doc": "Task lease lock on main. Maker writes lock + in_progress on main BEFORE branching. Checker clears on merge or bounce. FORMAT: 'pr' MUST be the PR NUMBER (integer), not a URL and not a '#123' string \u2014 the dispatcher compares it numerically to decide whether an open PR is superseded. Optional reviewAttempts (integer) is incremented on main at the start of REVIEW; missing means REVIEW has not been attempted, which must not be read as a failed review.",
   "locks": {
     "T-0140": {
       "by": "maker",
       "since": "2026-12-19T23:02:00.000Z",
       "branch": "cursor/t-0140-prefer-executors-quota",
-      "pr": 130
+      "pr": 130,
+      "reviewAttempts": 1
     }
   }
 }
