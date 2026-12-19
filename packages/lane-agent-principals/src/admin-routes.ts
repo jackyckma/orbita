@@ -2,7 +2,7 @@ import { Hono } from "hono";
 import { badRequest, conflict, notFound } from "@orbita/platform";
 import { z } from "zod";
 import type { AgentPrincipalRepository } from "./repository.js";
-import { isAgentScope } from "./scopes.js";
+import { EXTERNAL_AGENT_DEFAULT_SCOPES, isAgentScope } from "./scopes.js";
 import type { PrincipalKind, PrincipalStatus } from "./types.js";
 
 const kinds = [
@@ -22,7 +22,7 @@ const createBody = z.object({
   kind: z.enum(kinds),
   name: z.string().min(1).max(128),
   bound_api_key_id: z.string().min(1),
-  scopes: z.array(scopeSchema),
+  scopes: z.array(scopeSchema).optional(),
   mandate_ids: z.array(z.string().uuid()).default([]),
   status: z.enum(statuses).optional(),
 });
@@ -56,6 +56,19 @@ function isBoundKeyConflict(err: unknown): boolean {
   return err instanceof Error && err.message.includes("bound_api_key_id");
 }
 
+function resolveCreateScopes(
+  kind: (typeof kinds)[number],
+  scopes: string[] | undefined,
+): string[] {
+  if (scopes && scopes.length > 0) {
+    return scopes;
+  }
+  if (kind === "external-agent") {
+    return [...EXTERNAL_AGENT_DEFAULT_SCOPES];
+  }
+  throw badRequest("scopes is required unless kind is external-agent");
+}
+
 async function readJson(c: { req: { json: () => Promise<unknown> } }): Promise<unknown> {
   try {
     return await c.req.json();
@@ -78,8 +91,10 @@ export function createAgentPrincipalAdminRoutes(
     if (!parsed.success) {
       throw badRequest(parsed.error.issues[0]?.message ?? "Invalid principal");
     }
+    const { scopes: rawScopes, ...rest } = parsed.data;
+    const scopes = resolveCreateScopes(rest.kind, rawScopes);
     try {
-      const row = await repo.createPrincipal(parsed.data);
+      const row = await repo.createPrincipal({ ...rest, scopes });
       return c.json(row, 201);
     } catch (err) {
       if (isBoundKeyConflict(err)) {

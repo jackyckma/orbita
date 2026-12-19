@@ -1,3 +1,4 @@
+import { isPrivilegedTicketKeyId } from "@orbita/auth";
 import type { TicketVerb } from "../types.js";
 
 export function isPrivilegedKeyAllowed(
@@ -5,6 +6,9 @@ export function isPrivilegedKeyAllowed(
   founderKeyIds: ReadonlySet<string>,
   integratorKeyIds: ReadonlySet<string>,
 ): boolean {
+  if (!isPrivilegedTicketKeyId(apiKeyId)) {
+    return false;
+  }
   return founderKeyIds.has(apiKeyId) || integratorKeyIds.has(apiKeyId);
 }
 
@@ -13,6 +17,9 @@ export function isApproverKeyAllowed(
   apiKeyId: string,
   approverKeyIds: ReadonlySet<string>,
 ): boolean {
+  if (!isPrivilegedTicketKeyId(apiKeyId)) {
+    return false;
+  }
   return approverKeyIds.has(apiKeyId);
 }
 
