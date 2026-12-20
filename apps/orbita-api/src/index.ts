@@ -5,6 +5,7 @@ import {
   createAdminConsoleRoutes,
   createAdminDb,
   createAdminHarnessRoutes,
+  createAdminDbRoutes,
   createAdminObservabilityRoutes,
   createAdminSessionRoutes,
   createAdminSettingsRoutes,
@@ -462,6 +463,10 @@ adminApp.route("/", createAdminObservabilityRoutes(adminDb, {
   },
 }));
 adminApp.route("/", createAdminHarnessRoutes(adminDb));
+adminApp.route(
+  "/",
+  createAdminDbRoutes({ databaseUrl: env.DATABASE_URL! }),
+);
 // PUT/PATCH/DELETE /v1/admin/credentials/{client_id}/{name} — vault rotation (T-0099)
 adminApp.route(
   "/",
