@@ -51,7 +51,10 @@ describe("GET /db/export (real child process)", () => {
     expect(res.status).toBe(200);
     const buf = Buffer.from(await res.arrayBuffer());
     expect(buf.length).toBe(3 * 1024 * 1024);
-    const expected = Buffer.from({ length: buf.length }, (_, i) => 0x80 + (i % 0x80));
+    const expected = Buffer.alloc(buf.length);
+    for (let i = 0; i < buf.length; i++) {
+      expected[i] = 0x80 + (i % 0x80);
+    }
     expect(buf.equals(expected)).toBe(true);
   });
 
