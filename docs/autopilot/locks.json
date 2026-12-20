@@ -4,8 +4,8 @@
     "T-0132": {
       "by": "maker",
       "since": "2026-12-20T23:01:34.000Z",
-      "branch": null,
-      "pr": null
+      "branch": "cursor/t-0132-db-import",
+      "pr": 133
     }
   }
 }
