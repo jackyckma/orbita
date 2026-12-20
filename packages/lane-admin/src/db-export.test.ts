@@ -61,7 +61,7 @@ describe("pg_dump export helpers", () => {
     expect(args.filter((a) => a.startsWith("--exclude-table-data"))).toHaveLength(0);
   });
 
-  it("spawnPgDump uses execFile argv and PGPASSWORD env", () => {
+  it("spawnPgDump uses spawn argv and PGPASSWORD env", () => {
     const spawner = vi.fn(() => fakeChild(new PassThrough())) as unknown as PgDumpSpawner;
     const conn = parsePgConnection("postgresql://orbita:pw@localhost:5432/orbita");
     spawnPgDump(spawner, conn, { includeSecrets: false, binary: "pg_dump" });
@@ -110,13 +110,13 @@ describe("GET /db/export", () => {
   });
 
   it("streams pg_dump stdout with secret tables excluded by default", async () => {
+    vi.useRealTimers();
     const stdout = new PassThrough();
     const spawnerMock = vi.fn(() => {
-      queueMicrotask(() => {
-        stdout.end(Buffer.from("PGDMP"));
-        (spawnerMock.mock.results[0]?.value as EventEmitter).emit("close", 0);
-      });
-      return fakeChild(stdout);
+      const child = fakeChild(stdout);
+      stdout.on("end", () => child.emit("close", 0));
+      queueMicrotask(() => stdout.end(Buffer.from("PGDMP")));
+      return child;
     });
     const spawner = spawnerMock as unknown as PgDumpSpawner;
     const app = testAdminApp("postgresql://u:p@localhost:5432/orbita", spawner);
@@ -130,6 +130,7 @@ describe("GET /db/export", () => {
     const streamArgs = (spawnerMock.mock.calls[0] as unknown as [string, string[]])[1];
     expect(streamArgs).toContain("--exclude-table-data=public.credentials");
     expect(streamArgs).toContain("--exclude-table-data=public.api_keys");
+    expect(streamArgs).toContain("--exclude-table-data=public.device_auth_requests");
   });
 
   it("requires passphrase when include_secrets=true", async () => {
@@ -144,13 +145,15 @@ describe("GET /db/export", () => {
   });
 
   it("returns encrypted prefix when include_secrets and passphrase set", async () => {
+    vi.useRealTimers();
     const stdout = new PassThrough();
     const spawnerMock = vi.fn(() => {
-      queueMicrotask(() => {
-        stdout.end(Buffer.from("secret-dump-bytes"));
-        (spawnerMock.mock.results[0]?.value as EventEmitter).emit("close", 0);
+      const child = fakeChild(stdout);
+      stdout.on("end", () => {
+        child.emit("close", 0);
       });
-      return fakeChild(stdout);
+      queueMicrotask(() => stdout.end(Buffer.from("secret-dump-bytes")));
+      return child;
     });
     const spawner = spawnerMock as unknown as PgDumpSpawner;
     const app = testAdminApp("postgresql://u:p@localhost:5432/orbita", spawner);

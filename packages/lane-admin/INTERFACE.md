@@ -17,7 +17,7 @@ Single-user admin UI and deployment settings.
 
 ### Database backup/restore (E-28)
 
-Planned admin routes `GET /v1/admin/db/export` and `POST /v1/admin/db/import` use the PostgreSQL 18 client binaries shipped in the API runtime image (`postgresql18-client` in the Dockerfile runner stage; prod `orbita-pg18`, local compose still uses pg16 — client major must be ≥ server). Implementation spawns `pg_dump` and `pg_restore` with `child_process.execFile` and an explicit argv array — never a shell (`exec` / `sh -c`).
+Planned admin routes `GET /v1/admin/db/export` and `POST /v1/admin/db/import` use the PostgreSQL 18 client binaries shipped in the API runtime image (`postgresql18-client` in the Dockerfile runner stage; prod `orbita-pg18`, local compose still uses pg16 — client major must be ≥ server). Implementation spawns `pg_dump` and `pg_restore` with `child_process.spawn` and an explicit argv array — never a shell (`exec` / `sh -c`). Child stdout is piped as binary (`Buffer` chunks); do not use `execFile` (utf8 corruption and `maxBuffer` truncation).
 
 **Auth:** same gate as all other `/v1/admin/*` routes (`x-orbita-admin-token` or admin session cookie). Caller API keys and unauthenticated clients receive `401`/`403`. These routes are excluded from the public `GET /v1/openapi.json` document (admin prefix filter).
 
@@ -31,8 +31,20 @@ Planned admin routes `GET /v1/admin/db/export` and `POST /v1/admin/db/import` us
 #### `GET /v1/admin/db/export`
 
 - **Response:** streamed HTTP body — PostgreSQL **custom format** (`pg_dump -Fc`), never buffered entirely in memory.
-- **Default:** excludes **credentials vault** table data and any encryption key material from the dump (`--exclude-table-data` / equivalent for Orbita credential tables). API keys are treated as secrets per storage model in code.
-- **Query `include_secrets=true`:** optional; requires a **passphrase** in the request (header or JSON field — exact wire shape defined at implementation). The archive **must** be encrypted with that passphrase at export time. Passphrase is **never** stored, logged, or written to trajectory/audit.
+- **Default:** excludes table **data** (schema still included) for rows that hold vault ciphertext, API key hashes, OAuth secrets/tokens/codes, or admin device session tokens — see `PG_DUMP_SECRET_TABLE_DATA_EXCLUDES` in `packages/lane-admin/src/pg-dump.ts`.
+- **Query `include_secrets=true`:** optional; requires header `x-orbita-export-passphrase` (min 8 characters). Response body is a passphrase-encrypted wrapper around the same `pg_dump -Fc` bytes (including excluded tables). Passphrase is **never** stored, logged, or written to trajectory/audit.
+
+**Encrypted export file layout** (for restore / T-0132):
+
+| Offset | Length | Content |
+| --- | --- | --- |
+| 0 | 9 | Magic ASCII `ORBEDUMP1` |
+| 9 | 16 | Salt (`scrypt` input, random) |
+| 25 | 12 | AES-256-GCM IV (nonce) |
+| 37 | *n* | Ciphertext (encrypted pg_dump archive) |
+| 37+*n* | 16 | AES-256-GCM authentication tag |
+
+Key derivation: `scrypt(passphrase, salt, 32)` → AES-256-GCM key. Decrypt ciphertext with `createDecipheriv('aes-256-gcm', key, iv)`, `setAuthTag(tag)`, then `final()` — tampering fails at `final()`. Plaintext is a standard PostgreSQL custom-format archive for `pg_restore`.
 - **DB password:** supplied to `pg_dump` via `PGPASSWORD` env only; `DATABASE_URL` must not appear in logs.
 - **Errors:** `500` with a safe message if `pg_dump` fails; no stderr leakage of secrets.
 

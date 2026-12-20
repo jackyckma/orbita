@@ -1,29 +1,34 @@
 import {
-  execFile,
+  spawn,
   type ChildProcessWithoutNullStreams,
-  type ExecFileOptions,
+  type SpawnOptions,
 } from "node:child_process";
 import type { PgConnection } from "./pg-connection.js";
 
-/** Table data excluded from default exports (vault + token hashes). */
+/**
+ * Table data excluded from default exports (vault, token hashes, live OAuth codes).
+ * Schema for these tables is still included; only row data is omitted.
+ */
 export const PG_DUMP_SECRET_TABLE_DATA_EXCLUDES = [
   "public.credentials",
   "public.api_keys",
   "public.oauth_clients",
   "public.oauth_refresh_tokens",
   "public.oauth_authorization_codes",
+  "public.device_auth_requests",
 ] as const;
 
 export type PgDumpSpawner = (
   file: string,
   args: readonly string[],
-  options: ExecFileOptions,
+  options: SpawnOptions,
 ) => ChildProcessWithoutNullStreams;
 
-export const defaultPgDumpSpawner: PgDumpSpawner = (file, args, options) => {
-  const child = (execFile as PgDumpSpawner)(file, args, options);
-  return child;
-};
+export const defaultPgDumpSpawner: PgDumpSpawner = (file, args, options) =>
+  spawn(file, [...args], {
+    ...options,
+    stdio: ["pipe", "pipe", "pipe"],
+  });
 
 export function buildPgDumpArgs(
   conn: PgConnection,
@@ -54,8 +59,8 @@ export function spawnPgDump(
   options: { includeSecrets: boolean; binary?: string },
 ): ChildProcessWithoutNullStreams {
   const binary = options.binary ?? "pg_dump";
-  const execOptions: ExecFileOptions = {
+  const spawnOptions: SpawnOptions = {
     env: { ...process.env, PGPASSWORD: conn.password },
   };
-  return spawner(binary, buildPgDumpArgs(conn, options), execOptions);
+  return spawner(binary, buildPgDumpArgs(conn, options), spawnOptions);
 }

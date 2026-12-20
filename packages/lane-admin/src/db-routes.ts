@@ -28,6 +28,106 @@ function safeExportErrorMessage(stderr: string): string {
   return "pg_dump failed";
 }
 
+function pgDumpStdoutToResponseStream(
+  child: ReturnType<typeof spawnPgDump>,
+  options: { includeSecrets: boolean; passphrase: string },
+): ReadableStream<Uint8Array> {
+  let stderr = "";
+  child.stderr.on("data", (chunk: Buffer) => {
+    stderr = (stderr + chunk.toString("utf8")).slice(-4096);
+  });
+
+  const source: Readable = options.includeSecrets
+    ? wrapDumpStreamWithPassphraseEncryption(child.stdout, options.passphrase)
+    : child.stdout;
+
+  let exitCode: number | null = null;
+  let spawnError: Error | null = null;
+  let streamError: Error | null = null;
+  let closed = false;
+  let controllerRef: ReadableStreamDefaultController<Uint8Array> | null = null;
+
+  const fail = (err: Error) => {
+    if (streamError) return;
+    streamError = err;
+    source.destroy();
+    child.kill("SIGTERM");
+    if (controllerRef && !closed) {
+      closed = true;
+      try {
+        controllerRef.error(err);
+      } catch {
+        // settled
+      }
+    }
+  };
+
+  const waitForExit = (): Promise<void> => {
+    if (exitCode !== null || spawnError) return Promise.resolve();
+    return new Promise((resolve) => {
+      child.once("close", () => resolve());
+      child.once("error", () => resolve());
+    });
+  };
+
+  const settleAfterDump = async (controller: ReadableStreamDefaultController<Uint8Array>) => {
+    await waitForExit();
+    if (streamError || closed) return;
+    if (spawnError) {
+      closed = true;
+      controller.error(spawnError);
+      return;
+    }
+    if (exitCode !== 0) {
+      closed = true;
+      controller.error(new Error(safeExportErrorMessage(stderr)));
+      return;
+    }
+    closed = true;
+    controller.close();
+  };
+
+  const waitForBackpressure = async (
+    controller: ReadableStreamDefaultController<Uint8Array>,
+  ) => {
+    while (!streamError && controller.desiredSize !== null && controller.desiredSize <= 0) {
+      await new Promise<void>((resolve) => setImmediate(resolve));
+    }
+  };
+
+  child.on("error", (err) => {
+    spawnError = err;
+    fail(err);
+  });
+  child.on("close", (code) => {
+    exitCode = code;
+  });
+
+  source.on("error", (err) => fail(err));
+
+  return new ReadableStream<Uint8Array>({
+    start(controller) {
+      controllerRef = controller;
+      void (async () => {
+        try {
+          for await (const chunk of source) {
+            if (streamError || closed) return;
+            controller.enqueue(new Uint8Array(chunk as Buffer));
+            await waitForBackpressure(controller);
+          }
+          await settleAfterDump(controller);
+        } catch (err) {
+          fail(err instanceof Error ? err : new Error(String(err)));
+        }
+      })();
+    },
+    cancel() {
+      child.kill("SIGTERM");
+      source.destroy();
+    },
+  });
+}
+
 export function createAdminDbRoutes(deps: AdminDbExportDeps): OpenAPIHono {
   const app = new OpenAPIHono();
   const spawner = deps.pgDumpSpawner ?? defaultPgDumpSpawner;
@@ -97,38 +197,9 @@ export function createAdminDbRoutes(deps: AdminDbExportDeps): OpenAPIHono {
       binary: deps.pgDumpBinary,
     });
 
-    let stderr = "";
-    child.stderr.on("data", (chunk: Buffer) => {
-      stderr = (stderr + chunk.toString("utf8")).slice(-4096);
-    });
-
-    const bodyStream = new ReadableStream<Uint8Array>({
-      start(controller) {
-        const onData = (chunk: Buffer) => controller.enqueue(new Uint8Array(chunk));
-        const onEnd = () => controller.close();
-        const onError = (err: Error) => controller.error(err);
-
-        let source: Readable;
-        if (includeSecrets) {
-          source = wrapDumpStreamWithPassphraseEncryption(child.stdout, passphrase);
-        } else {
-          source = child.stdout;
-        }
-
-        source.on("data", onData);
-        source.on("end", onEnd);
-        source.on("error", onError);
-
-        child.on("close", (code) => {
-          if (code !== 0) {
-            logger.error("admin db export: pg_dump exited non-zero");
-            source.destroy(new Error(safeExportErrorMessage(stderr)));
-          }
-        });
-      },
-      cancel() {
-        child.kill("SIGTERM");
-      },
+    const bodyStream = pgDumpStdoutToResponseStream(child, {
+      includeSecrets,
+      passphrase,
     });
 
     const filename = exportFilename(conn.database, includeSecrets);
