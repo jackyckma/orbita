@@ -1071,11 +1071,12 @@
         "T-0074"
       ],
       "flag": null,
-      "status": "needs_human",
+      "status": "blocked",
       "retries": 0,
       "feedback": [
         "2026-10-02 hub (claude-hub-session): created after reviewing T-0073; blocked until supervised.",
-        "2026-10-02 hub: needs_human = supervised by the hub (production-critical scheduler leader election; design in the description). Not to be implemented unattended. Set to ready only when the hub says so. Recorded so that E-14 counts as complete for the REPLAN of the next epic (E-16)."
+        "2026-10-02 hub: needs_human = supervised by the hub (production-critical scheduler leader election; design in the description). Not to be implemented unattended. Set to ready only when the hub says so. Recorded so that E-14 counts as complete for the REPLAN of the next epic (E-16).",
+        "founder 2026-12-20: backlog, do not ask"
       ]
     },
     {
@@ -1690,7 +1691,7 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "needs_human",
+      "status": "blocked",
       "retries": 0,
       "feedback": [
         "2026-10-08 hub review of main @08b7283: failed auth has no per-IP limiter, audit, or scanner tripwire.",
@@ -1701,7 +1702,8 @@
         "2026-12-08 triage: not a founder decision. Bounced to ready (retries reset). PR #69 stays open (draft, CONFLICTING). Scope gap from the 2026-10-12 review still stands: POST /v1/admin/session bypasses the auth-fail guard. Maker rebases onto main and covers that route. Auth work is not low risk, so Checker must not auto-merge it.",
         "Maker 2026-12-08: lease on main; rebase PR #69 and cover POST /v1/admin/session auth-fail guard.",
         "Maker 2026-12-08: PR #69 rebased onto main @5c38f21; session login auth-fail guard + acceptance green; ready for Checker.",
-        "Checker 2026-12-09: FORCE_NEEDS_HUMAN — lock held ~7.0h with task still in_review; not a low-risk CI-green PR, and REVIEW did not clear it. Escalating; PR #69 stays open and unmerged for manual inspection."
+        "Checker 2026-12-09: FORCE_NEEDS_HUMAN — lock held ~7.0h with task still in_review; not a low-risk CI-green PR, and REVIEW did not clear it. Escalating; PR #69 stays open and unmerged for manual inspection.",
+        "founder 2026-12-20: backlog, do not ask"
       ]
     },
     {
@@ -1971,13 +1973,14 @@
         "T-0108"
       ],
       "flag": "ORBITA_AGENT_PRINCIPALS_ENABLED",
-      "status": "needs_human",
+      "status": "blocked",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-10-13: E-17 tier 1 pass 3/6 — identity + OAuth grant id.",
         "Maker 2026-12-09: lease on main; implementing T-0110.",
         "Maker 2026-12-09: PR https://github.com/jackyckma/orbita/pull/107; acceptance + agent-verify green.",
-        "Checker 2026-12-09: REVIEW not merged — deny-list hit (risk-paths: apps/orbita-api/src/index.ts and lane-agent-principals/src non-test; auth/permission: OAuth grant identity plus ticket privileged allowlist). Escalated needs_human. PR #107 left open."
+        "Checker 2026-12-09: REVIEW not merged — deny-list hit (risk-paths: apps/orbita-api/src/index.ts and lane-agent-principals/src non-test; auth/permission: OAuth grant identity plus ticket privileged allowlist). Escalated needs_human. PR #107 left open.",
+        "founder 2026-12-20: backlog, do not ask"
       ]
     },
     {
@@ -3045,6 +3048,202 @@
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-18: E-30 decompose (4/4) WSL claim skip. Parallel with T-0141. Runner stays stdlib-only."
+      ]
+    },
+    {
+      "id": "T-0143",
+      "lane": "platform",
+      "phase": "hub",
+      "title": "E-32: portfolio_brief shows a daily platform report from data Orbita already stores",
+      "description": "Epic E-32 task 1/4. Read docs/personal-steward/ai-platform-daily-report-and-mynote-window.md section A before editing. Add a platforms array on the portfolio_brief root (compact and full). One row each for claude, chatgpt, cursor, grok, antigravity. Each metric is an object {value, kind, source} where kind is measured, estimated, or unavailable. When kind is unavailable, value must be the string unavailable, never 0 and never null. Build only from data already in this repo: type=dispatch notes, trigger_automation instruction notes, harness_runs, agent_audit, executor_capabilities quota fields, usage_ledger, and memory runner/wsl-home/heartbeat. Do not call any vendor usage API. Do not add a credential. Do not attribute usage_ledger source chat or assist:* to a platform row. Cursor agent usage of 0 is not a token count: the tokens field stays unavailable. A missing or stale executor quota (same freshness rule as E-30: all three fields, estimated_at within 48h, resets_at in the future) is unavailable, not 0. Task counts may be measured only for work Orbita can attribute; otherwise unavailable. Include a short what list (titles or outcomes, capped) when the source row has them. Allowed paths: packages/lane-portfolio, packages/lane-mcp (portfolio_brief wiring and INTERFACE.md), and a unit test. No SQL migration. No prod flag.",
+      "acceptance": [
+        "pnpm --filter @orbita/portfolio test",
+        "pnpm --filter @orbita/mcp test -- src/portfolio-brief.test.ts",
+        "pnpm -r typecheck",
+        "rg -n \"unavailable\" packages/lane-portfolio/src packages/lane-mcp/src/portfolio-brief.ts packages/lane-mcp/INTERFACE.md",
+        "rg -n \"platforms\" packages/lane-mcp/src/portfolio-brief.ts packages/lane-mcp/INTERFACE.md"
+      ],
+      "deps": [],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "PLAN 2026-12-20: E-32 first slice — report from existing data, shown on portfolio_brief. Unavailable stays the string unavailable."
+      ]
+    },
+    {
+      "id": "T-0144",
+      "lane": "platform",
+      "phase": "hub",
+      "title": "E-32: attribute Orbita-visible tasks and errors to a platform without guessing",
+      "description": "Epic E-32 task 2/4. Depends on T-0143. Tighten attribution only. Cursor tasks = count of type=dispatch notes with outcome dispatched in the UTC day; cursor trigger_automation wakes are a separate measured count, not added into the task count. Grok and ChatGPT task counts are measured only from tickets whose owner is grok-bot or chatgpt-tasks; if tickets are disabled or no such owner exists, the task count is unavailable, not 0, unless the query ran and returned zero matching tickets. Claude is measured only for work attributed to claude-hub. Antigravity task count stays unavailable unless a ticket or runner result names that engine. Errors are measured from the same attributed rows (failed outcomes, harness_runs.error only on an Orbita runtime line, not on a platform row). A row that cannot be attributed is omitted from every platform and counted once in an unattributed measured total. Tests must fail if an unattributed note is counted on a platform, or if a missing ticket query is reported as 0 tasks. Do not call vendor APIs. Do not change E-30 dispatch behaviour.",
+      "acceptance": [
+        "pnpm --filter @orbita/portfolio test",
+        "pnpm -r typecheck",
+        "rg -n \"unattributed|grok-bot|chatgpt-tasks|claude-hub\" packages/lane-portfolio/src"
+      ],
+      "deps": [
+        "T-0143"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "PLAN 2026-12-20: E-32 attribution. Unattributed work stays off the platform rows."
+      ]
+    },
+    {
+      "id": "T-0145",
+      "lane": "platform",
+      "phase": "hub",
+      "title": "E-32: quota and token cells stay unavailable unless the source is real",
+      "description": "Epic E-32 task 3/4. Depends on T-0143. For each platform row, tokens.kind is unavailable and tokens.value is the string unavailable. Do not read a vendor API. Do not copy usage_ledger totals onto Claude, ChatGPT, Cursor, Grok, or Antigravity. Quota uses the executor row for that platform only when quotaEstimateState is quota_left or short (reuse packages/lane-portfolio quota-preference; do not fork the 48h rule). Then kind is estimated, value is quota_remaining, and source names executor id plus quota_estimated_at. Otherwise quota is unavailable. A fresh quota_remaining of 0 is estimated 0, because that zero was written by the hub; a missing field is not. Tests: missing quota fields => unavailable; stale estimate => unavailable; fresh 0 => estimated 0; tokens always unavailable in this task. Do not implement T-0141 or T-0142.",
+      "acceptance": [
+        "pnpm --filter @orbita/portfolio test",
+        "pnpm -r typecheck",
+        "rg -n \"quotaEstimateState|unavailable\" packages/lane-portfolio/src"
+      ],
+      "deps": [
+        "T-0143"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "PLAN 2026-12-20: E-32 quota and tokens. Fresh hub estimate may be estimated; everything else unavailable."
+      ]
+    },
+    {
+      "id": "T-0146",
+      "lane": "docs",
+      "phase": "hub",
+      "title": "E-32: document the daily platform report fields and the unavailable rule",
+      "description": "Epic E-32 task 4/4. Depends on T-0144 and T-0145. Update docs/personal-steward/ai-platform-daily-report-and-mynote-window.md and packages/lane-mcp/INTERFACE.md so the portfolio_brief platforms array, the three kinds, and the rule that unavailable is a string are documented. State that Cursor usage API zeros are unavailable. Do not change product behaviour in this task. Do not edit E-30 task text.",
+      "acceptance": [
+        "rg -n \"unavailable\" docs/personal-steward/ai-platform-daily-report-and-mynote-window.md packages/lane-mcp/INTERFACE.md",
+        "rg -n \"platforms\" packages/lane-mcp/INTERFACE.md",
+        "rg -n \"方案內工作這支 API 回 0 token\" docs/personal-steward/ai-platform-daily-report-and-mynote-window.md"
+      ],
+      "deps": [
+        "T-0144",
+        "T-0145"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "PLAN 2026-12-20: E-32 docs after the report and the unavailable rule exist in code."
+      ]
+    },
+    {
+      "id": "T-0147",
+      "lane": "memory",
+      "phase": "hub",
+      "title": "E-34: MCP note_list accepts until",
+      "description": "Epic E-34 task 1/5. REST GET /v1/notes already accepts until as an exclusive upper bound on updated_at. MCP note_list does not. Add optional until (ISO-8601) to MCP note_list and to the hub note_list handler, with the same semantics as REST. Invalid until is ignored the same way REST ignores it, or rejected with a clear error — match the REST parser already used by list filters; do not invent a second rule. Keep the legacy response shape when no optional params are passed. Update packages/lane-mcp/INTERFACE.md and the note_list description. Tests: until excludes a newer note; omitting until is unchanged. No new table.",
+      "acceptance": [
+        "pnpm --filter @orbita/mcp test",
+        "pnpm --filter @orbita/memory test",
+        "pnpm -r typecheck",
+        "rg -n \"until\" packages/lane-mcp/src/index.ts packages/lane-mcp/src/hub-tools.ts packages/lane-mcp/INTERFACE.md"
+      ],
+      "deps": [],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "PLAN 2026-12-20: E-34 — MCP note_list gains the until bound REST already has."
+      ]
+    },
+    {
+      "id": "T-0148",
+      "lane": "memory",
+      "phase": "hub",
+      "title": "E-34: note_search filters and cursor paging",
+      "description": "Epic E-34 task 2/5. Depends on T-0147 only for merge order, not for code. Extend note_search and GET /v1/notes/search with optional project, type, since, until, limit (default 20, max 50), and cursor. Keep query required. Keep retrieval vector|keyword and embedding status. A page returns next_cursor when more hits exist. Filters apply to both retrieval paths. top_k remains accepted as an alias of limit for old callers, still max 20 when top_k is used; limit may be up to 50. Do not add indexes in this task (T-0151). Tests: project filter drops other projects; limit 51 is rejected; second page via cursor does not repeat the first page id. Update INTERFACE.md.",
+      "acceptance": [
+        "pnpm --filter @orbita/memory test",
+        "pnpm --filter @orbita/mcp test",
+        "pnpm -r typecheck",
+        "rg -n \"next_cursor\" packages/lane-memory/src packages/lane-mcp/src/hub-tools.ts",
+        "rg -n \"note_search\" packages/lane-mcp/INTERFACE.md"
+      ],
+      "deps": [
+        "T-0147"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "PLAN 2026-12-20: E-34 search filters and paging. Indexes are T-0151."
+      ]
+    },
+    {
+      "id": "T-0149",
+      "lane": "memory",
+      "phase": "hub",
+      "title": "E-34: note_links direction and paging, neighbors without bodies by default",
+      "description": "Epic E-34 task 3/5. note_links today returns every outgoing edge and no page. Add direction out|in|both (default out), limit default 50 max 200, and cursor. Response links contain from_id, to_id, rel, direction, created_at, and no body. note_neighbors keeps depth 1..5 (service cap stays as implemented) and adds limit default 50 max 100. Default neighbor payload omits body; include_body=true restores body for old callers. Tests: incoming edge appears only when direction is in or both; limit caps the page; default neighbor JSON has no body field. Update INTERFACE.md. No schema change.",
+      "acceptance": [
+        "pnpm --filter @orbita/memory test",
+        "pnpm --filter @orbita/mcp test",
+        "pnpm -r typecheck",
+        "rg -n \"direction\" packages/lane-memory/src/notes-service.ts packages/lane-mcp/src/hub-tools.ts",
+        "rg -n \"include_body\" packages/lane-mcp/src/hub-tools.ts packages/lane-mcp/INTERFACE.md"
+      ],
+      "deps": [
+        "T-0147"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "PLAN 2026-12-20: E-34 relations. Point lookups stay; pages and bodies get caps."
+      ]
+    },
+    {
+      "id": "T-0150",
+      "lane": "docs",
+      "phase": "hub",
+      "title": "E-34: document the MyNote read map for knowledge, reports, tickets, and plans",
+      "description": "Epic E-34 task 4/5. Depends on T-0148 and T-0149. Update docs/personal-steward/ai-platform-daily-report-and-mynote-window.md and docs/personal-steward/memory-conventions.md with the MyNote read map: knowledge and plans via note_list type/kind plus note_get; reports via note_list type=report and portfolio_brief; tickets via ticket_list only when ORBITA_TICKETS_ENABLED=1, otherwise the word unavailable; search and links use the contracts from T-0148 and T-0149. Do not add a plan table. Do not change runtime behaviour.",
+      "acceptance": [
+        "rg -n \"ticket_list\" docs/personal-steward/ai-platform-daily-report-and-mynote-window.md docs/personal-steward/memory-conventions.md",
+        "rg -n \"type=report\" docs/personal-steward/memory-conventions.md",
+        "rg -n \"unavailable\" docs/personal-steward/ai-platform-daily-report-and-mynote-window.md"
+      ],
+      "deps": [
+        "T-0148",
+        "T-0149"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "PLAN 2026-12-20: E-34 read map. No new store."
+      ]
+    },
+    {
+      "id": "T-0151",
+      "lane": "memory",
+      "phase": "hub",
+      "title": "E-34: indexes so keyword and vector note search can run at 100k notes",
+      "description": "Epic E-34 task 5/5. Depends on T-0148. init.sql today has no HNSW/IVFFlat index on notes.embedding and no trigram or full-text index on title/body. Add idempotent indexes: a pgvector index suitable for cosine distance on notes.embedding, and a pg_trgm GIN index (or Postgres full-text index) that the keyword query can use. Put the DDL in apps/orbita-api/migrations/init.sql and keep pnpm check:sql-sync green if that script covers this file. Do not change search result semantics except that the same query may use the index. Acceptance must show the index names in init.sql. A unit or SQL test should assert the keyword query text still matches title and body. Do not require a 100k-row production load. Document in docs/note-search-troubleshooting.md that unindexed ILIKE and exact vector scan are the previous ceiling.",
+      "acceptance": [
+        "rg -n \"hnsw|ivfflat\" apps/orbita-api/migrations/init.sql",
+        "rg -n \"gin_trgm|to_tsvector|pg_trgm\" apps/orbita-api/migrations/init.sql",
+        "pnpm --filter @orbita/memory test",
+        "pnpm -r typecheck",
+        "rg -n \"100k|trigram|hnsw\" docs/note-search-troubleshooting.md"
+      ],
+      "deps": [
+        "T-0148"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "PLAN 2026-12-20: E-34 indexes. Contracts land first; this task raises the scan ceiling."
       ]
     }
   ]

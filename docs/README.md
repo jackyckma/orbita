@@ -19,6 +19,7 @@
 | [AGENT_ENV.md](AGENT_ENV.md) | Local vs Cloud Agent capability matrix |
 | [vision/next-stage.md](vision/next-stage.md) | Next-stage direction (index of Orbita note `a73c856d-aecd-44a4-b741-c179d165735e`) |
 | [personal-steward/multi-ai-access.md](personal-steward/multi-ai-access.md) | Gemini, ChatGPT, and Grok on MCP; Poe server bot (flag off) |
+| [personal-steward/ai-platform-daily-report-and-mynote-window.md](personal-steward/ai-platform-daily-report-and-mynote-window.md) | Daily per-platform report (measured / estimated / unavailable), candidate platforms, MyNote window at 10k–100k notes |
 
 ## Agent instructions
 
