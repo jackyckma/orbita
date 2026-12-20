@@ -18,5 +18,11 @@ export { createAdminHarnessRoutes } from "./harness-routes.js";
 export { createAdminDbRoutes } from "./db-routes.js";
 export { createAdminConsoleRoutes } from "./console.js";
 export { buildPgDumpArgs, PG_DUMP_SECRET_TABLE_DATA_EXCLUDES } from "./pg-dump.js";
+export {
+  createMaintenanceWriteBlockMiddleware,
+  isDbRestoreMaintenance,
+  setDbRestoreMaintenance,
+} from "./maintenance.js";
+export { parseImportMaxBytes, validateRestoreConfirm } from "./db-import.js";
 export { createDeviceAuthRoutes } from "./device-routes.js";
 export { startDeviceAuth, pollDeviceAuth, approveDeviceAuth } from "./device.js";

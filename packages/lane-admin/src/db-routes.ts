@@ -1,9 +1,13 @@
 import { createRoute, OpenAPIHono, z } from "@hono/zod-openapi";
 import { createLogger } from "@orbita/platform";
 import { Readable } from "node:stream";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
+import { runDbImport, parseImportMaxBytes, type RunMigrationsFn } from "./db-import.js";
 import { wrapDumpStreamWithPassphraseEncryption } from "./db-export-crypto.js";
 import { parsePgConnection } from "./pg-connection.js";
 import { defaultPgDumpSpawner, spawnPgDump, type PgDumpSpawner } from "./pg-dump.js";
+import { defaultPgCliSpawner, type PgCliSpawner } from "./pg-restore.js";
 
 const logger = createLogger(process.env.NODE_ENV ?? "development");
 
@@ -11,8 +15,13 @@ const MIN_EXPORT_PASSPHRASE_LEN = 8;
 
 export type AdminDbExportDeps = {
   databaseUrl: string;
+  backupDir?: string;
+  importMaxBytes?: number;
   pgDumpSpawner?: PgDumpSpawner;
+  pgCliSpawner?: PgCliSpawner;
   pgDumpBinary?: string;
+  pgRestoreBinary?: string;
+  runMigrations?: RunMigrationsFn;
 };
 
 function exportFilename(database: string, encrypted: boolean): string {
@@ -75,9 +84,18 @@ function pgDumpStdoutToResponseStream(
   });
 }
 
+function importActor(c: { req: { header: (name: string) => string | undefined } }): string {
+  if (c.req.header("x-orbita-admin-token")) return "admin-token";
+  return "admin-session";
+}
+
 export function createAdminDbRoutes(deps: AdminDbExportDeps): OpenAPIHono {
   const app = new OpenAPIHono();
   const spawner = deps.pgDumpSpawner ?? defaultPgDumpSpawner;
+  const cliSpawner = deps.pgCliSpawner ?? defaultPgCliSpawner;
+  const backupDir = deps.backupDir ?? join(tmpdir(), "orbita-backups");
+  const importMaxBytes =
+    deps.importMaxBytes ?? parseImportMaxBytes(process.env.ORBITA_ADMIN_IMPORT_MAX_BYTES);
 
   const exportRoute = createRoute({
     method: "get",
@@ -158,6 +176,92 @@ export function createAdminDbRoutes(deps: AdminDbExportDeps): OpenAPIHono {
         "Cache-Control": "no-store",
       },
     });
+  });
+
+  const importRoute = createRoute({
+    method: "post",
+    path: "/db/import",
+    tags: ["Admin"],
+    summary: "Restore a PostgreSQL custom-format backup (pg_restore)",
+    responses: {
+      200: {
+        description: "Restore completed",
+        content: {
+          "application/json": {
+            schema: z.object({
+              ok: z.literal(true),
+              pre_restore_snapshot: z.string(),
+              archive_bytes: z.number(),
+              secrets_included: z.boolean(),
+              row_counts: z.record(z.string(), z.number()),
+            }),
+          },
+        },
+      },
+      400: {
+        description: "Invalid request or archive",
+        content: { "application/json": { schema: z.object({ error: z.string() }) } },
+      },
+      413: {
+        description: "Upload too large",
+        content: { "application/json": { schema: z.object({ error: z.string() }) } },
+      },
+      500: {
+        description: "Restore failed",
+        content: { "application/json": { schema: z.object({ error: z.string() }) } },
+      },
+    },
+  });
+
+  app.openapi(importRoute, async (c) => {
+    if (!deps.runMigrations) {
+      logger.error("admin db import: runMigrations dependency missing");
+      return c.json({ error: "Database import is not configured" }, 500);
+    }
+
+    const body = await c.req.parseBody({ all: true });
+    const confirm = body.confirm;
+    const archive = body.archive;
+    const exportPassphrase =
+      typeof body.export_passphrase === "string" ? body.export_passphrase : undefined;
+
+    if (!(archive instanceof File)) {
+      return c.json({ error: "archive file is required (multipart field archive)" }, 400);
+    }
+
+    const uploadStream = Readable.fromWeb(archive.stream() as Parameters<typeof Readable.fromWeb>[0]);
+
+    const result = await runDbImport({
+      deps: {
+        databaseUrl: deps.databaseUrl,
+        backupDir,
+        importMaxBytes,
+        pgDumpSpawner: spawner,
+        pgCliSpawner: cliSpawner,
+        pgDumpBinary: deps.pgDumpBinary,
+        pgRestoreBinary: deps.pgRestoreBinary,
+        runMigrations: deps.runMigrations,
+      },
+      confirm,
+      uploadStream,
+      actor: importActor(c),
+      exportPassphrase,
+    });
+
+    if (!result.ok) {
+      return c.json({ error: result.error }, result.status);
+    }
+
+    return c.json(
+      {
+        ok: true as const,
+        pre_restore_snapshot: result.preRestoreSnapshot,
+        archive_bytes: result.archiveBytes,
+        secrets_included: result.secretsIncluded,
+        row_counts: result.rowCounts,
+      },
+      200,
+    );
   });
 
   return app;

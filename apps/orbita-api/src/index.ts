@@ -1,4 +1,6 @@
 import { serve } from "@hono/node-server";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import { OpenAPIHono } from "@hono/zod-openapi";
 import {
   createAdminAuthMiddleware,
@@ -6,6 +8,7 @@ import {
   createAdminDb,
   createAdminHarnessRoutes,
   createAdminDbRoutes,
+  createMaintenanceWriteBlockMiddleware,
   createAdminObservabilityRoutes,
   createAdminSessionRoutes,
   createAdminSettingsRoutes,
@@ -197,6 +200,7 @@ const adminAuthMiddleware = createAdminAuthMiddleware(
   env.ORBITA_ADMIN_TOKEN,
   env.ORBITA_SECRETS_KEY,
 );
+const maintenanceWriteBlockMiddleware = createMaintenanceWriteBlockMiddleware();
 const sessionSummarizer = createSessionSummarizer(agentEnv);
 
 const assertSessionOwner = (sessionId: string, clientId: string) =>
@@ -346,6 +350,13 @@ const portfolioSystemCollectors = {
 const app = new OpenAPIHono();
 app.onError(createErrorHandler(logger));
 app.use("*", requestIdMiddleware);
+app.use("/v1/*", async (c, next) => {
+  const path = new URL(c.req.url).pathname;
+  if (path.startsWith("/v1/admin")) return next();
+  if (path === "/v1/health" || path.startsWith("/v1/health/")) return next();
+  if (path.startsWith("/v1/chat")) return next();
+  return maintenanceWriteBlockMiddleware(c, next);
+});
 app.use("*", async (c, next) => {
   const started = Date.now();
   await next();
@@ -465,7 +476,13 @@ adminApp.route("/", createAdminObservabilityRoutes(adminDb, {
 adminApp.route("/", createAdminHarnessRoutes(adminDb));
 adminApp.route(
   "/",
-  createAdminDbRoutes({ databaseUrl: env.DATABASE_URL! }),
+  createAdminDbRoutes({
+    databaseUrl: env.DATABASE_URL!,
+    backupDir: process.env.ORBITA_BACKUP_DIR ?? join(tmpdir(), "orbita-backups"),
+    runMigrations: async (databaseUrl) => {
+      await runMigrations(databaseUrl, logger);
+    },
+  }),
 );
 // PUT/PATCH/DELETE /v1/admin/credentials/{client_id}/{name} — vault rotation (T-0099)
 adminApp.route(

@@ -64,3 +64,24 @@ export function spawnPgDump(
   };
   return spawner(binary, buildPgDumpArgs(conn, options), spawnOptions);
 }
+
+export function buildPgDumpToFileArgs(
+  conn: PgConnection,
+  filePath: string,
+  options: { includeSecrets: boolean },
+): string[] {
+  return [...buildPgDumpArgs(conn, options), "-f", filePath];
+}
+
+export function spawnPgDumpToFile(
+  spawner: PgDumpSpawner,
+  conn: PgConnection,
+  filePath: string,
+  options: { includeSecrets: boolean; binary?: string },
+): ChildProcessWithoutNullStreams {
+  const binary = options.binary ?? "pg_dump";
+  const spawnOptions: SpawnOptions = {
+    env: { ...process.env, PGPASSWORD: conn.password },
+  };
+  return spawner(binary, buildPgDumpToFileArgs(conn, filePath, options), spawnOptions);
+}
