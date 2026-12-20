@@ -51,9 +51,8 @@ describe("GET /db/export (real child process)", () => {
     expect(res.status).toBe(200);
     const buf = Buffer.from(await res.arrayBuffer());
     expect(buf.length).toBe(3 * 1024 * 1024);
-    for (let i = 0; i < buf.length; i++) {
-      expect(buf[i]).toBe(0x80 + (i % 0x80));
-    }
+    const expected = Buffer.from({ length: buf.length }, (_, i) => 0x80 + (i % 0x80));
+    expect(buf.equals(expected)).toBe(true);
   });
 
   it("errors the response body when the child exits 1 after partial output", async () => {
@@ -98,5 +97,23 @@ describe("GET /db/export (real child process)", () => {
     const last = tampered.length - 1;
     tampered[last] = (tampered[last] ?? 0) ^ 0xff;
     expect(() => decryptExportArchive(tampered, "long-enough-pass")).toThrow();
+  });
+
+  it("stops pg_dump and does no further work after the client cancels", async () => {
+    let child: ReturnType<PgDumpSpawner> | undefined;
+    const spawner: PgDumpSpawner = (file, args, options) =>
+      (child = fakePgDumpSpawner("binary3mb")(file, args, options));
+    const res = await testAdminApp(spawner).request("http://localhost/db/export", {
+      headers: { "x-orbita-admin-token": "test-admin-token" },
+    });
+    const reader = res.body!.getReader();
+    await reader.read();
+    const exited = new Promise((resolve) => child!.once("close", resolve));
+    await reader.cancel();
+    await exited;
+    const before = process.cpuUsage();
+    await new Promise((resolve) => setTimeout(resolve, 500));
+    const used = process.cpuUsage(before);
+    expect((used.user + used.system) / 1000).toBeLessThan(250);
   });
 });

@@ -37,89 +37,36 @@ function pgDumpStdoutToResponseStream(
     stderr = (stderr + chunk.toString("utf8")).slice(-4096);
   });
 
+  // Attached before any read so an early exit or a missing binary is never missed.
+  const exited = new Promise<Error | null>((resolve) => {
+    child.once("error", resolve);
+    child.once("close", (code) =>
+      resolve(code === 0 ? null : new Error(safeExportErrorMessage(stderr))),
+    );
+  });
+
   const source: Readable = options.includeSecrets
     ? wrapDumpStreamWithPassphraseEncryption(child.stdout, options.passphrase)
     : child.stdout;
-
-  let exitCode: number | null = null;
-  let spawnError: Error | null = null;
-  let streamError: Error | null = null;
-  let closed = false;
-  let controllerRef: ReadableStreamDefaultController<Uint8Array> | null = null;
-
-  const fail = (err: Error) => {
-    if (streamError) return;
-    streamError = err;
-    source.destroy();
-    child.kill("SIGTERM");
-    if (controllerRef && !closed) {
-      closed = true;
-      try {
-        controllerRef.error(err);
-      } catch {
-        // settled
-      }
-    }
-  };
-
-  const waitForExit = (): Promise<void> => {
-    if (exitCode !== null || spawnError) return Promise.resolve();
-    return new Promise((resolve) => {
-      child.once("close", () => resolve());
-      child.once("error", () => resolve());
-    });
-  };
-
-  const settleAfterDump = async (controller: ReadableStreamDefaultController<Uint8Array>) => {
-    await waitForExit();
-    if (streamError || closed) return;
-    if (spawnError) {
-      closed = true;
-      controller.error(spawnError);
-      return;
-    }
-    if (exitCode !== 0) {
-      closed = true;
-      controller.error(new Error(safeExportErrorMessage(stderr)));
-      return;
-    }
-    closed = true;
-    controller.close();
-  };
-
-  const waitForBackpressure = async (
-    controller: ReadableStreamDefaultController<Uint8Array>,
-  ) => {
-    while (!streamError && controller.desiredSize !== null && controller.desiredSize <= 0) {
-      await new Promise<void>((resolve) => setImmediate(resolve));
-    }
-  };
-
-  child.on("error", (err) => {
-    spawnError = err;
-    fail(err);
-  });
-  child.on("close", (code) => {
-    exitCode = code;
-  });
-
-  source.on("error", (err) => fail(err));
+  const chunks = source[Symbol.asyncIterator]() as AsyncIterator<Buffer>;
 
   return new ReadableStream<Uint8Array>({
-    start(controller) {
-      controllerRef = controller;
-      void (async () => {
-        try {
-          for await (const chunk of source) {
-            if (streamError || closed) return;
-            controller.enqueue(new Uint8Array(chunk as Buffer));
-            await waitForBackpressure(controller);
-          }
-          await settleAfterDump(controller);
-        } catch (err) {
-          fail(err instanceof Error ? err : new Error(String(err)));
+    async pull(controller) {
+      try {
+        const { value, done } = await chunks.next();
+        if (!done) {
+          controller.enqueue(new Uint8Array(value));
+          return;
         }
-      })();
+        // End the download only once pg_dump is known to have succeeded.
+        const failure = await exited;
+        if (failure) throw failure;
+        controller.close();
+      } catch (err) {
+        logger.error("admin db export: pg_dump failed");
+        child.kill("SIGTERM");
+        controller.error(err);
+      }
     },
     cancel() {
       child.kill("SIGTERM");
