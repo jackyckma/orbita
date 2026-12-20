@@ -104,7 +104,7 @@ Tools once connected (**20**, from `registerOrbitaTools` in `packages/lane-mcp/s
 | Notes graph | `note_list` (optional frontmatter filters + `limit`/`cursor`; see `memory-conventions.md` / `packages/lane-mcp/INTERFACE.md`), `note_get`, `note_put`, `note_link`, `note_search`, `note_neighbors`, `note_links` |
 | Project charters | `project_list`, `project_get`, `project_update` |
 | Portfolio hub | `portfolio_brief` |
-| Ops | `trigger_automation`, `wake_targets`（見 [webhook-wake.md](./webhook-wake.md)） |
+| Ops | `trigger_automation`, `wake_targets`（見 [webhook-wake.md](./webhook-wake.md)）；`dispatch_cursor_agent`, `dispatch_status`（見 [dispatch-cursor-agent.md](./dispatch-cursor-agent.md)） |
 | GitHub read (`github_read` credential) | `github_get_file`, `github_list_commits`, `github_list_pull_requests` |
 
 Prefer MCP over curl when available. Curl (sections A/B) still works as fallback.

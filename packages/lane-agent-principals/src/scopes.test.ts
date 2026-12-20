@@ -4,6 +4,7 @@ import { externalAgentAuthorKeyIds, isAgentScope } from "./scopes.js";
 describe("agent scope vocabulary", () => {
   it("accepts literals and function write scopes", () => {
     expect(isAgentScope("notes:write")).toBe(true);
+    expect(isAgentScope("dispatch:cursor")).toBe(true);
     expect(isAgentScope("tickets:write:research")).toBe(true);
     expect(isAgentScope("tickets:write:finance")).toBe(false);
     expect(isAgentScope("admin:keys")).toBe(false);

@@ -2,14 +2,14 @@
   "$schema": "http://json-schema.org/draft-07/schema#",
   "$id": "https://github.com/jackyckma/ai-dev-methodologies/blob/main/templates/docs/autopilot/report.schema.json",
   "title": "Portfolio hub project report",
-  "description": "Shared report contract. Spec: .agents/instructions/portfolio-hub-reporting.md. Framework-owned — a project must NOT edit this file; doing so silently removes it from the portfolio. Accepts schema_version 1.0, 1.1 and 1.2.",
+  "description": "Shared report contract. Spec: .agents/instructions/portfolio-hub-reporting.md. Framework-owned — a project must NOT edit this file; doing so silently removes it from the portfolio. Accepts schema_version 1.0, 1.1, 1.2 and 1.3.",
   "type": "object",
   "required": ["schema_version", "project", "generated_at", "period", "status", "sections"],
   "additionalProperties": false,
   "properties": {
     "schema_version": {
-      "enum": ["1.0", "1.1", "1.2"],
-      "description": "1.1 added the optional 'edge' field (absent = repo). 1.2 added the 'deploy' edge. All remain valid."
+      "enum": ["1.0", "1.1", "1.2", "1.3"],
+      "description": "1.1 added the optional 'edge' field (absent = repo). 1.2 added the 'deploy' edge. 1.3 is additive: optional suggested_replies and silent_default on section items, optional top-level waiting_on_external. Older payloads without those fields remain valid."
     },
     "project": {
       "type": "string",
@@ -82,10 +82,43 @@
               "additionalProperties": false,
               "properties": {
                 "text": { "type": "string", "minLength": 1 },
-                "url": { "type": "string", "format": "uri" }
+                "url": { "type": "string", "format": "uri" },
+                "suggested_replies": {
+                  "type": "array",
+                  "minItems": 2,
+                  "maxItems": 3,
+                  "items": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 80
+                  },
+                  "description": "Optional quick-reply choices for the founder. Omit when not applicable; do not invent."
+                },
+                "silent_default": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 80,
+                  "description": "Optional default when the founder takes no action. Omit when not applicable."
+                }
               }
             }
           }
+        }
+      }
+    },
+    "waiting_on_external": {
+      "type": "array",
+      "description": "Rows waiting on an external party; does not consume a needs_founder slot in the hub brief.",
+      "items": {
+        "type": "object",
+        "required": ["item", "waiting_on", "since"],
+        "additionalProperties": false,
+        "properties": {
+          "item": { "type": "string", "minLength": 1 },
+          "waiting_on": {
+            "enum": ["CI pending", "review", "deploy in progress", "third-party reply"]
+          },
+          "since": { "type": "string", "format": "date-time" }
         }
       }
     }

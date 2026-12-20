@@ -43,6 +43,43 @@ describe("MCP tool scopes", () => {
         args: {},
       }),
     ).toEqual({ effect: "allow" });
+    expect(
+      decideToolScope({
+        mode: "enforce",
+        principal: null,
+        tool: "dispatch_cursor_agent",
+        args: { repo: "mynote", task: "fix the viewer" },
+      }),
+    ).toEqual({ effect: "allow" });
+  });
+
+  it("requires dispatch:cursor to dispatch and notes:read to check status", () => {
+    const denied = decideToolScope({
+      mode: "enforce",
+      principal,
+      tool: "dispatch_cursor_agent",
+      args: { repo: "mynote", task: "fix the viewer" },
+    });
+    expect(denied.effect).toBe("deny");
+    if (denied.effect === "deny") {
+      expect(denied.message).toContain("dispatch:cursor");
+    }
+    expect(
+      decideToolScope({
+        mode: "enforce",
+        principal,
+        tool: "dispatch_status",
+        args: {},
+      }).effect,
+    ).toBe("allow");
+    expect(
+      decideToolScope({
+        mode: "enforce",
+        principal: { status: "active", scopes: ["dispatch:cursor"] },
+        tool: "dispatch_cursor_agent",
+        args: { repo: "mynote", task: "fix the viewer" },
+      }).effect,
+    ).toBe("allow");
   });
 
   it("shadow allows a missing scope and names would-deny", () => {

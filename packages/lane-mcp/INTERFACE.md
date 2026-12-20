@@ -19,3 +19,40 @@ Response: `{ "notes": [{ "id", "title", "updated_at", ... }] }`. When pagination
 Ordering: `updated_at` descending, `id` descending tiebreak.
 
 REST mirror: `GET /v1/notes` with the same filters plus optional `since` / `until` / `updated_since`.
+
+## `portfolio_brief`
+
+Rolls up the latest in-period hub reports into a compact founder brief. Report shape is defined in `docs/autopilot/report.schema.json`; section ids are unchanged — exactly six, in order: `intent_vs_actual`, `shipped`, `needs_founder`, `autopilot`, `risks`, `ask`.
+
+Brief fields (emitted when downstream tasks wire producers; contract in schema 1.3+):
+
+| Field | Semantics |
+|-------|-----------|
+| `needs_you` | At most **3** items needing founder action. Ranked by `effective_tier` ascending (lower tier first). Rows with tier **4** or **5** are excluded from this list. Each row may include optional `suggested_replies` (exactly **2** or **3** short strings) and optional `silent_default`; omit both rather than inventing placeholders. |
+| `waiting_on_external` | Rows blocked on an external party. These rows **do not** consume a `needs_you` slot. Each row has `item`, `since` (ISO date-time), and `waiting_on` — one of: **`CI pending`**, **`review`**, **`deploy in progress`**, **`third-party reply`**. |
+
+Per-report optional `sections[].items[]` fields `suggested_replies` and `silent_default` follow the same shape as above and feed into `needs_you` when producers attach them.
+
+## `dispatch_cursor_agent` / `dispatch_status`
+
+`dispatch_cursor_agent` starts a Cursor Cloud Agent (`POST https://api.cursor.com/v1/agents`, `Authorization: Bearer` the vault secret `cursor_api`). Orbita picks the model, rejects unknown or paused repos, and writes a `type: dispatch` note. Over the UTC daily cap the tool returns `outcome: "daily_cap_reached"` and does not call Cursor. `dispatch_status` is read-only: one agent id returns run status and a PR link; no arguments lists today's audit notes. Secrets are never returned. See `docs/personal-steward/dispatch-cursor-agent.md`.
+
+## `executor_list` / `executor_get` / `executor_update`
+
+`executor_list` and `executor_get` merge the `personal-jacky` git seed (`packages/lane-portfolio/data/executor-registry.personal-jacky.json`) with stored hub rows; stored wins per `id`.
+
+Optional quota estimate fields on each executor record:
+
+| Field | Semantics |
+|-------|-----------|
+| `quota_remaining` | Non-negative integer estimate of uses left (not a provider API balance). |
+| `quota_resets_at` | ISO-8601 date-time **with timezone** when quota is expected to reset. |
+| `quota_estimated_at` | ISO-8601 date-time **with timezone** when the hub last wrote the estimate. |
+
+All three are optional and **omitted** when unknown (not `null`, not `0` by default). A missing field must not be treated as zero remaining.
+
+The **only writer** is hub `executor_update` (Orbita Chat, `allowExecutorUpdate`, revision actor `"hub"`). Streamable HTTP MCP exposes `executor_list` and `executor_get` only; **`executor_update` is not registered on MCP.**
+
+Values are **hub estimates**, not live readings from Cursor, OpenAI, xAI, or Google usage APIs.
+
+`executor_update` patch objects may set `quota_remaining`, `quota_resets_at`, and `quota_estimated_at`; `null` clears a field (absent on the next record). Other patch rules are unchanged (`id` cannot change).

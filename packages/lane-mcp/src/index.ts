@@ -5,6 +5,10 @@ import type { MemoryDb, MemoryEnv } from "@orbita/memory";
 import { z } from "zod";
 import type { ProjectCharterStore } from "@orbita/portfolio";
 import { GITHUB_REPO_ARG_DESCRIPTION } from "./github-read.js";
+import {
+  DISPATCH_CURSOR_AGENT_DESCRIPTION,
+  DISPATCH_STATUS_DESCRIPTION,
+} from "./dispatch-cursor-agent.js";
 import { PORTFOLIO_BRIEF_TOOL_DESCRIPTION } from "./portfolio-brief.js";
 import { ORBITA_MCP_SERVER_INSTRUCTIONS } from "./mcp-instructions.js";
 import type { StartHereToolBrief } from "./start-here.js";
@@ -88,6 +92,7 @@ function registerOrbitaTools(
     executorStore: deps.executorStore,
     externalAgentKeyIds: deps.externalAgentKeyIds,
     authorApiKeyId: deps.recordNoteAuthor ? deps.apiKeyId : undefined,
+    keyLabel: deps.keyLabel,
   };
   const hub = (name: string, args?: unknown) =>
     executeHubTool(name, args ?? {}, hubDeps).then(toMcpToolResult);
@@ -410,6 +415,60 @@ function registerOrbitaTools(
   );
 
   server.registerTool(
+    "dispatch_cursor_agent",
+    {
+      title: "Dispatch Cursor agent",
+      description: DISPATCH_CURSOR_AGENT_DESCRIPTION,
+      inputSchema: z.object({
+        repo: z
+          .string()
+          .min(1)
+          .max(80)
+          .describe("Portfolio project slug, for example mynote"),
+        task: z
+          .string()
+          .min(1)
+          .max(4000)
+          .describe("Plain-language instruction. Orbita appends guardrails and chooses the model."),
+        kind: z
+          .enum(["scoped", "research", "debug"])
+          .optional()
+          .describe("Default scoped. research and debug use grok-4.7; scoped uses composer-2.5."),
+        pr_url: z
+          .string()
+          .min(1)
+          .max(300)
+          .optional()
+          .describe("Optional GitHub pull request URL. The agent works on that PR branch."),
+        reason: z
+          .string()
+          .min(1)
+          .max(500)
+          .optional()
+          .describe("Optional short reason stored on the audit note."),
+      }),
+    },
+    async (args) => hub("dispatch_cursor_agent", args),
+  );
+
+  server.registerTool(
+    "dispatch_status",
+    {
+      title: "Dispatch status",
+      description: DISPATCH_STATUS_DESCRIPTION,
+      inputSchema: z.object({
+        agent_id: z
+          .string()
+          .min(1)
+          .max(80)
+          .optional()
+          .describe("Cursor agent id. Omit to list today's dispatches."),
+      }),
+    },
+    async (args) => hub("dispatch_status", args),
+  );
+
+  server.registerTool(
     "github_get_file",
     {
       title: "Get GitHub file",
@@ -465,7 +524,7 @@ function registerOrbitaTools(
     {
       title: "List executors",
       description:
-        "List this client's executor capability table (git seed plus hub updates). Pull executors poll on their cadence and exit when ticket_list is empty. Push executors are started by how_to_push.",
+        "List this client's executor capability table (git seed plus hub updates). Pull executors poll on their cadence and exit when ticket_list is empty. Push executors are started by how_to_push. Optional hub quota estimates (quota_remaining, quota_resets_at, quota_estimated_at) are omitted when unset.",
       inputSchema: z.object({
         status: z.enum(["active", "planned", "disabled"]).optional(),
         capability: z
@@ -481,7 +540,7 @@ function registerOrbitaTools(
     {
       title: "Get executor",
       description:
-        "Read one executor by id, including hub update history (before/after for each changed field, same shape as a charter change).",
+        "Read one executor by id, including hub update history (before/after for each changed field, same shape as a charter change). Optional quota_remaining, quota_resets_at, and quota_estimated_at are hub-written estimates omitted when unset.",
       inputSchema: z.object({
         id: z.string().min(1),
       }),

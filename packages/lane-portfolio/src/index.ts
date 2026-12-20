@@ -22,6 +22,15 @@ export type {
 } from "./types.js";
 
 export {
+  splitNeedsYou,
+  type NeedsYouCandidateKind,
+  type NeedsYouCandidateRow,
+  type SplitNeedsYouNeedsYouRow,
+  type SplitNeedsYouResult,
+  type SplitNeedsYouWaitingRow,
+} from "./needs-you.js";
+
+export {
   extractTaskIds,
   normalizeRepoReport,
   reportToNoteBody,
@@ -88,6 +97,7 @@ export {
   mergeExecutors,
   parseExecutorRecord,
   seedExecutors,
+  QUOTA_ESTIMATE_MAX_AGE_MS,
   DISPATCH_MODES,
   EXECUTOR_CAPABILITIES,
   EXECUTOR_CAPACITIES,
@@ -108,6 +118,13 @@ export type {
   ExecutorStore,
   ExecutorTrust,
 } from "./executors.js";
+
+export { preferExecutors, quotaEstimateState } from "./quota-preference.js";
+export type {
+  PreferExecutorsInput,
+  PreferExecutorsResult,
+  QuotaEstimateState,
+} from "./quota-preference.js";
 
 export {
   buildPortfolioBrief,

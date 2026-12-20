@@ -4,12 +4,26 @@ import {
   commitExecutorPatch,
   getExecutor,
   listExecutors,
+  parseExecutorRecord,
+  QUOTA_ESTIMATE_MAX_AGE_MS,
   seedExecutors,
   type ExecutorRecord,
 } from "./executors.js";
 
+const quotaBase = seedExecutors("personal-jacky").find((row) => row.id === "grok-bot")!;
+
 describe("personal-jacky executor seed", () => {
   const seed = seedExecutors("personal-jacky");
+
+  it("has no quota estimate keys on seeded rows", () => {
+    for (const row of seed) {
+      expect(row).not.toHaveProperty("quota_remaining");
+      expect(row).not.toHaveProperty("quota_resets_at");
+      expect(row).not.toHaveProperty("quota_estimated_at");
+      expect(JSON.stringify(row)).not.toMatch(/quota_remaining|quota_resets_at|quota_estimated_at/);
+    }
+    expect(QUOTA_ESTIMATE_MAX_AGE_MS).toBe(48 * 60 * 60 * 1000);
+  });
 
   it("seeds the eight dispatch rows and nothing for other clients", () => {
     expect([...seed.map((row) => row.id)].sort()).toEqual([
@@ -90,6 +104,90 @@ describe("personal-jacky executor seed", () => {
     });
     expect(byId["wsl-home-runner"]?.pull_cadence).toMatch(/10 minutes/);
     expect(byId["wsl-home-runner"]?.notes).toMatch(/45 minutes/);
+  });
+});
+
+describe("parseExecutorRecord quota fields", () => {
+  const row = { ...quotaBase, capabilities: [...quotaBase.capabilities] };
+
+  it("omits absent and null quota fields", () => {
+    const parsed = parseExecutorRecord(row);
+    expect(parsed).not.toHaveProperty("quota_remaining");
+    expect(parseExecutorRecord({ ...row, quota_remaining: null })).not.toHaveProperty("quota_remaining");
+  });
+
+  it("accepts a full trio or a single field", () => {
+    expect(
+      parseExecutorRecord({
+        ...row,
+        quota_remaining: 3,
+        quota_resets_at: "2026-12-19T00:00:00Z",
+        quota_estimated_at: "2026-12-18T12:00:00+08:00",
+      }),
+    ).toMatchObject({
+      quota_remaining: 3,
+      quota_resets_at: "2026-12-19T00:00:00Z",
+      quota_estimated_at: "2026-12-18T12:00:00+08:00",
+    });
+    expect(parseExecutorRecord({ ...row, quota_remaining: 0 })).toMatchObject({ quota_remaining: 0 });
+    expect(parseExecutorRecord({ ...row, quota_remaining: 0 })).not.toHaveProperty("quota_resets_at");
+  });
+
+  it("rejects invalid quota values", () => {
+    for (const quota_remaining of [-1, 1.5, "1"]) {
+      expect(() => parseExecutorRecord({ ...row, quota_remaining })).toThrow(/grok-bot/);
+    }
+    for (const bad of ["2026-12-18", "2026-12-18T00:00:00"]) {
+      expect(() => parseExecutorRecord({ ...row, quota_resets_at: bad })).toThrow(/grok-bot/);
+      expect(() => parseExecutorRecord({ ...row, quota_estimated_at: bad })).toThrow(/grok-bot/);
+    }
+  });
+});
+
+describe("applyExecutorPatch quota fields", () => {
+  it("records only quota keys when setting the trio", () => {
+    const applied = applyExecutorPatch(quotaBase, {
+      quota_remaining: 5,
+      quota_resets_at: "2026-12-20T00:00:00Z",
+      quota_estimated_at: "2026-12-18T23:00:00Z",
+    });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    expect(applied.before).toEqual({});
+    expect(applied.after).toEqual({
+      quota_remaining: 5,
+      quota_resets_at: "2026-12-20T00:00:00Z",
+      quota_estimated_at: "2026-12-18T23:00:00Z",
+    });
+    expect(applied.executor).toMatchObject(applied.after);
+  });
+
+  it("clears quota_remaining and omits the key", () => {
+    const withQuota: ExecutorRecord = {
+      ...quotaBase,
+      capabilities: [...quotaBase.capabilities],
+      quota_remaining: 2,
+    };
+    const applied = applyExecutorPatch(withQuota, { quota_remaining: null });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    expect(applied.executor).not.toHaveProperty("quota_remaining");
+    expect(applied.before).toEqual({ quota_remaining: 2 });
+    expect(applied.after).toEqual({});
+  });
+
+  it("keeps quota_remaining when patching notes", () => {
+    const withQuota: ExecutorRecord = {
+      ...quotaBase,
+      capabilities: [...quotaBase.capabilities],
+      quota_remaining: 7,
+    };
+    const applied = applyExecutorPatch(withQuota, { notes: "quota note" });
+    expect(applied.ok).toBe(true);
+    if (!applied.ok) return;
+    expect(applied.executor.quota_remaining).toBe(7);
+    expect(applied.after).toEqual({ notes: "quota note" });
+    expect(applied.before.notes).toBe(quotaBase.notes);
   });
 });
 

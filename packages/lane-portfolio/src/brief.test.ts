@@ -379,6 +379,15 @@ describe("compactPortfolioBrief", () => {
       schema_version: "1.0",
       generated_at: generatedAt,
       period,
+      needs_you: [
+        {
+          kind: "needs_you",
+          project: "healthy",
+          item: "need a decision",
+          effective_tier: null,
+        },
+      ],
+      waiting_on_external: [],
       projects: [
         {
           slug: "healthy",
@@ -697,5 +706,157 @@ describe("compactPortfolioBrief", () => {
     expect(life?.effective_tier).toBe(2);
     expect(life?.autonomy_level).toBe("normal");
     expect(life?.charter_status).toBe("active");
+  });
+});
+
+describe("portfolio brief needs_you and waiting_on_external", () => {
+  const period = {
+    since: "2026-08-17T00:00:00.000Z",
+    until: "2026-08-18T12:00:00.000Z",
+  };
+  const referenceTime = "2026-08-18T12:00:00.000Z";
+  const generatedAt = "2026-08-18T12:00:00.000Z";
+
+  function tierCharter(slug: string, priority_tier: number): ProjectCharter {
+    return {
+      id: slug,
+      slug,
+      client_id: "personal-jacky",
+      name: slug,
+      kind: "product",
+      goal: "test",
+      constraints: "",
+      priority_tier,
+      budget_eur_month: null,
+      repos: [`org/${slug}`],
+      domains: [],
+      autonomy_level: "normal",
+      temp_boost: null,
+      status: "active",
+      notes: "",
+      updated_at: generatedAt,
+      updated_by: "test",
+    };
+  }
+
+  const hubRegistry: PortfolioRegistry = {
+    projects: ["a", "b", "c", "d"].map((slug) => ({
+      slug,
+      display_name: slug,
+      github: `org/${slug}`,
+      github_default_branch: "main",
+      zeabur_project_name: null,
+      runtime_report_url: null,
+      expected_cadence_hours: 24,
+      enabled: true,
+    })),
+  };
+
+  const hubCharters = [
+    tierCharter("a", 1),
+    tierCharter("b", 1),
+    tierCharter("c", 1),
+    tierCharter("d", 2),
+  ];
+
+  it("caps needs_you at three by tier and classifies deploy waiting from risks", () => {
+    const notes: PortfolioReportNote[] = ["a", "b", "c", "d"].map((slug) =>
+      repoNote(slug, "2026-08-18T06:00:00.000Z", {
+        schema_version: "1.1",
+        edge: "repo",
+        project: slug,
+        generated_at: "2026-08-18T06:00:00.000Z",
+        status: "ok",
+        source_sha: `${slug}sha12345`,
+        period,
+        sections: [
+          {
+            id: "needs_founder",
+            title: "Needs founder",
+            body: `- ${slug}: decide shipping`,
+          },
+          ...(slug === "a"
+            ? [
+                {
+                  id: "risks",
+                  title: "Risks",
+                  body: "- in-flight: api/prod DEPLOYING",
+                },
+              ]
+            : []),
+        ],
+      }),
+    );
+
+    const full = buildPortfolioBrief({
+      registry: hubRegistry,
+      notes,
+      period,
+      referenceTime,
+      generatedAt,
+      charters: hubCharters,
+    });
+    expect(full.needs_you.map((row) => row.project)).toEqual(["a", "b", "c"]);
+    expect(full.needs_you).toHaveLength(3);
+    expect(
+      full.waiting_on_external.some(
+        (row) =>
+          row.project === "a" &&
+          row.waiting_on === "deploy in progress" &&
+          row.item.includes("in-flight"),
+      ),
+    ).toBe(true);
+    expect(full.needs_you.some((row) => row.item.includes("in-flight"))).toBe(false);
+
+    const compact = compactPortfolioBrief(full);
+    expect(compact.needs_you).toEqual(full.needs_you);
+    expect(compact.waiting_on_external).toEqual(full.waiting_on_external);
+    expect(
+      compact.projects.find((project) => project.slug === "a")?.edges[0]?.sections.needs_founder,
+    ).toBeDefined();
+  });
+
+  it("copies suggested_replies and merges items[] with extra body lines", () => {
+    const replies = ["yes", "no", "defer"];
+    const notes = [
+      repoNote("a", "2026-08-18T06:00:00.000Z", {
+        schema_version: "1.1",
+        edge: "repo",
+        project: "a",
+        generated_at: "2026-08-18T06:00:00.000Z",
+        status: "ok",
+        source_sha: "asha1234567",
+        period,
+        sections: [
+          {
+            id: "needs_founder",
+            title: "Needs founder",
+            body: "- T-0001: title — needs founder judgment\n- T-0002: title — needs founder judgment",
+            items: [
+              {
+                text: "T-0001: title — needs founder judgment",
+                suggested_replies: replies,
+                silent_default: "defer",
+              },
+            ],
+          },
+        ],
+      }),
+    ];
+
+    const full = buildPortfolioBrief({
+      registry: { projects: [hubRegistry.projects[0]!] },
+      notes,
+      period,
+      referenceTime,
+      generatedAt,
+      charters: [hubCharters[0]!],
+    });
+    expect(full.needs_you).toHaveLength(2);
+    const decision = full.needs_you.find((row) => row.item.startsWith("T-0001"));
+    const task = full.needs_you.find((row) => row.item.startsWith("T-0002"));
+    expect(decision?.suggested_replies).toEqual(replies);
+    expect(decision?.silent_default).toBe("defer");
+    expect(task?.suggested_replies).toBeUndefined();
   });
 });

@@ -102,4 +102,33 @@ describe("normalizeDeployReport", () => {
     expect(body).toContain('edge: deploy');
     expect(body).toContain("orbita-hub-report-json");
   });
+
+  it("emits waiting_on_external for DEPLOYING without failed needs_founder", () => {
+    const generatedAt = "2026-08-15T01:00:00Z";
+    const report = normalizeDeployReport({
+      project: "orbita",
+      period: { since: "2026-08-14T00:00:00Z", until: "2026-08-15T00:00:00Z" },
+      generatedAt,
+      hubClientId: "hub-tenant",
+      deployments: [
+        dep({
+          id: "d-deploy",
+          status: "DEPLOYING",
+          startedAt: "2026-08-14T12:01:00Z",
+        }),
+      ],
+      failedBuildLogs: {},
+      previousAsk: null,
+      zeaburProjectName: "orbita",
+    });
+    expect(report.sections.find((s) => s.id === "needs_founder")?.body).toBe(
+      "none",
+    );
+    expect(report.waiting_on_external).toHaveLength(1);
+    expect(report.waiting_on_external![0]?.waiting_on).toBe("deploy in progress");
+    expect(report.waiting_on_external![0]?.since).toBe("2026-08-14T12:01:00Z");
+    expect(report.sections.find((s) => s.id === "risks")?.body).toMatch(
+      /in-flight:/,
+    );
+  });
 });
