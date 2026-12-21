@@ -167,11 +167,16 @@ function formatAutopilot(
   return [nameLine, statusLine, countLine, shaLine].filter(Boolean).join("\n");
 }
 
+function hostStatusValue(part: string): string {
+  const lowered = part.trim().toLowerCase();
+  return lowered.includes("=") ? (lowered.split("=").pop() ?? lowered) : lowered;
+}
+
 function hostStatusIsUnhealthy(status: string | null | undefined): boolean {
   if (!status) return false;
-  const parts = status.split(";").map((part) => part.trim().toLowerCase());
+  const parts = status.split(";").map((part) => part.trim()).filter(Boolean);
   return parts.some((part) => {
-    const value = part.includes("=") ? (part.split("=").pop() ?? part) : part;
+    const value = hostStatusValue(part);
     if (value === "running:healthy" || value === "running:unknown") return false;
     return (
       value.includes("unhealthy") ||
@@ -180,6 +185,19 @@ function hostStatusIsUnhealthy(status: string | null | undefined): boolean {
       value.includes("failed") ||
       value === "degraded"
     );
+  });
+}
+
+/** Every non-empty `;`-separated part is running:healthy or running:unknown. */
+function hostStatusAllPartsRunningOk(
+  status: string | null | undefined,
+): boolean {
+  if (!status?.trim()) return false;
+  const parts = status.split(";").map((part) => part.trim()).filter(Boolean);
+  if (parts.length === 0) return false;
+  return parts.every((part) => {
+    const value = hostStatusValue(part);
+    return value === "running:healthy" || value === "running:unknown";
   });
 }
 
@@ -254,7 +272,9 @@ export function normalizeDeployReport(
     failed.length > 0 || hostUnhealthy
       ? "degraded"
       : input.deployments.length === 0
-        ? "degraded"
+        ? hostStatusAllPartsRunningOk(input.hostApplicationStatus)
+          ? "ok"
+          : "degraded"
         : "ok";
 
   const waiting_on_external = buildDeployWaitingRows(
