@@ -3028,7 +3028,7 @@
         "T-0140"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-18: E-30 decompose (3/4) defer Cursor dispatch when the estimate is short. Parallel with T-0142."
