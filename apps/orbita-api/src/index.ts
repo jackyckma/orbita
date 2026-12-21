@@ -354,7 +354,6 @@ app.use("/v1/*", async (c, next) => {
   const path = new URL(c.req.url).pathname;
   if (path.startsWith("/v1/admin")) return next();
   if (path === "/v1/health" || path.startsWith("/v1/health/")) return next();
-  if (path.startsWith("/v1/chat")) return next();
   return maintenanceWriteBlockMiddleware(c, next);
 });
 app.use("*", async (c, next) => {
