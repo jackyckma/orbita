@@ -103,6 +103,69 @@ describe("normalizeDeployReport", () => {
     expect(body).toContain("orbita-hub-report-json");
   });
 
+  it("reports ok when no deployments but host is running:healthy", () => {
+    const report = normalizeDeployReport({
+      project: "ai-business",
+      period: { since: "2026-12-20T00:00:00Z", until: "2026-12-21T00:00:00Z" },
+      generatedAt: "2026-12-21T08:00:00Z",
+      hubClientId: "hub-tenant",
+      deployments: [],
+      failedBuildLogs: {},
+      previousAsk: null,
+      hostApplicationName: "ai-business",
+      hostApplicationStatus: "ai-business-web=running:healthy",
+    });
+    expect(report.status).toBe("ok");
+    expect(report.sha_confidence).toBe("none");
+    expect(report.source_sha).toBeNull();
+  });
+
+  it("reports degraded when no deployments and host status is missing or unknown", () => {
+    const missing = normalizeDeployReport({
+      project: "ai-business",
+      period: { since: "2026-12-20T00:00:00Z", until: "2026-12-21T00:00:00Z" },
+      generatedAt: "2026-12-21T08:00:00Z",
+      hubClientId: "hub-tenant",
+      deployments: [],
+      failedBuildLogs: {},
+      previousAsk: null,
+      hostApplicationName: "ai-business",
+      hostApplicationStatus: null,
+    });
+    expect(missing.status).toBe("degraded");
+
+    const mixed = normalizeDeployReport({
+      project: "ai-business",
+      period: { since: "2026-12-20T00:00:00Z", until: "2026-12-21T00:00:00Z" },
+      generatedAt: "2026-12-21T08:00:00Z",
+      hubClientId: "hub-tenant",
+      deployments: [],
+      failedBuildLogs: {},
+      previousAsk: null,
+      hostApplicationName: "ai-business",
+      hostApplicationStatus: "a=running:healthy;b=starting",
+    });
+    expect(mixed.status).toBe("degraded");
+  });
+
+  it("reports degraded when no deployments and host shows exited", () => {
+    const report = normalizeDeployReport({
+      project: "ai-business",
+      period: { since: "2026-12-20T00:00:00Z", until: "2026-12-21T00:00:00Z" },
+      generatedAt: "2026-12-21T08:00:00Z",
+      hubClientId: "hub-tenant",
+      deployments: [],
+      failedBuildLogs: {},
+      previousAsk: null,
+      hostApplicationName: "ai-business",
+      hostApplicationStatus: "ai-business-web=exited",
+    });
+    expect(report.status).toBe("degraded");
+    expect(report.sections.find((s) => s.id === "risks")?.body).toMatch(
+      /exited/i,
+    );
+  });
+
   it("emits waiting_on_external for DEPLOYING without failed needs_founder", () => {
     const generatedAt = "2026-08-15T01:00:00Z";
     const report = normalizeDeployReport({
