@@ -6,6 +6,9 @@ import { OrbitaError } from "@orbita/platform";
 import {
   charterForRegistryProject,
   loadPortfolioRegistry,
+  preferExecutors,
+  quotaEstimateState,
+  type ExecutorRecord,
   type PortfolioProject,
   type ProjectCharter,
   type ProjectCharterStore,
@@ -41,7 +44,7 @@ const TASK_MAX_CHARS = 4000;
 const REASON_MAX_CHARS = 500;
 
 export const DISPATCH_CURSOR_AGENT_DESCRIPTION =
-  "Dispatch a Cursor Cloud Agent on an allow-listed jackyckma portfolio repo. Orbita chooses the model (scoped uses composer-2.5; research and debug use grok-4.7). The caller cannot pick a model. Appends a fixed guardrail footer, opens a pull request, and never merges. Requires vault credential cursor_api. repo is a portfolio slug such as mynote.";
+  "Dispatch a Cursor Cloud Agent on an allow-listed jackyckma portfolio repo. Orbita chooses the model (scoped uses composer-2.5; research and debug use grok-4.7). The caller cannot pick a model. Appends a fixed guardrail footer, opens a pull request, and never merges. A fresh hub quota estimate of 0 remaining for cursor-cloud-agents defers the push instead of calling Cursor; a missing or stale estimate does not. Requires vault credential cursor_api. repo is a portfolio slug such as mynote.";
 
 export const DISPATCH_STATUS_DESCRIPTION =
   "Read Cursor dispatch status. Pass agent_id for that agent's run status and pull request link. Omit agent_id to list this client's dispatches from today (UTC) recorded in audit notes. Never returns secrets.";
@@ -201,6 +204,7 @@ export type DispatchCursorAgentDeps = {
   rateLimitSeconds?: number;
   dailyCap?: number;
   nowMs?: number;
+  loadExecutors?: (clientId: string) => Promise<ExecutorRecord[]>;
 };
 
 export type DispatchCursorAgentInput = {
@@ -239,6 +243,13 @@ export type DispatchCursorAgentResult =
       dispatches_today: number;
       note_id: string;
       repo: string;
+    }
+  | {
+      ok: true;
+      outcome: "quota_deferred";
+      repo: string;
+      quota_resets_at: string;
+      suggested_executor?: string;
     }
   | DispatchFailure;
 
@@ -547,10 +558,38 @@ export async function executeDispatchCursorAgent(
   const repo = resolved.repo;
   const kind = kindParsed;
   const model = modelForDispatchKind(kind);
+  const nowMs = deps.nowMs ?? Date.now();
+
+  if (deps.loadExecutors) {
+    try {
+      const executors = await deps.loadExecutors(deps.clientId);
+      const cursorRow = executors.find((row) => row.id === "cursor-cloud-agents");
+      if (cursorRow && quotaEstimateState(cursorRow, nowMs) === "short") {
+        const candidates = executors.filter(
+          (row) =>
+            row.status === "active" &&
+            row.id !== "cursor-cloud-agents" &&
+            (row.capabilities.includes("code") || row.capabilities.includes("docs")),
+        );
+        const { suggested_id } = preferExecutors({ nowMs, candidates });
+        const deferred: Extract<DispatchCursorAgentResult, { outcome: "quota_deferred" }> = {
+          ok: true,
+          outcome: "quota_deferred",
+          repo: repo.slug,
+          quota_resets_at: cursorRow.quota_resets_at!,
+        };
+        if (suggested_id !== null) {
+          deferred.suggested_executor = suggested_id;
+        }
+        return deferred;
+      }
+    } catch {
+      // Missing or broken executor table does not block dispatch.
+    }
+  }
 
   const listAudits = deps.listAudits ?? ((clientId) => listDispatchAuditsFromDb(deps.memoryDb, clientId));
   const audits = await listAudits(deps.clientId);
-  const nowMs = deps.nowMs ?? Date.now();
   const rateLimitStore = deps.rateLimitStore ?? createInMemoryDispatchRateLimitStore();
   const limitSeconds = deps.rateLimitSeconds ?? DISPATCH_MIN_INTERVAL_SECONDS;
   const dailyCap = deps.dailyCap ?? dispatchDailyCapFromEnv();

@@ -142,6 +142,8 @@ function dispatchDeps(deps: HubToolDeps): DispatchCursorAgentDeps {
     charters: deps.charters,
     keyLabel: deps.keyLabel ?? null,
     authorApiKeyId: deps.authorApiKeyId,
+    loadExecutors: async (clientId) =>
+      listExecutors(clientId, await storedExecutors(deps)),
   };
 }
 
@@ -167,6 +169,17 @@ function fromDispatch(result: DispatchCursorAgentResult | DispatchStatusResult):
       note_id: result.note_id,
       repo: result.repo,
     });
+  }
+  if ("outcome" in result && result.outcome === "quota_deferred") {
+    const payload: Record<string, unknown> = {
+      outcome: result.outcome,
+      repo: result.repo,
+      quota_resets_at: result.quota_resets_at,
+    };
+    if (result.suggested_executor !== undefined) {
+      payload.suggested_executor = result.suggested_executor;
+    }
+    return ok(payload);
   }
   if ("outcome" in result && result.outcome === "dispatched") {
     return ok({
