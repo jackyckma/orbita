@@ -2801,12 +2801,13 @@
         "T-0131"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "needs_human",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-07: E-28 pass (4/6) import route.",
         "Maker 2026-12-20: lease on main; implementing T-0132.",
-        "PR https://github.com/jackyckma/orbita/pull/133 — acceptance + typecheck green (Maker 2026-12-20)."
+        "PR https://github.com/jackyckma/orbita/pull/133 — acceptance + typecheck green (Maker 2026-12-20).",
+        "Checker 2026-12-21: FORCE_NEEDS_HUMAN — lock held 7.0h. Dispatcher reason: lock held 7.0h with task still in_review — not a low-risk CI-green PR, and REVIEW did not clear it. Escalating; PR stays open and unmerged for manual inspection. High-risk escalation (lock has no reviewAttempts; 7.0h is inside the 18h unreviewed grace window) — do not read the dispatcher wording as a failed REVIEW. PR #133 left open and unmerged."
       ]
     },
     {
