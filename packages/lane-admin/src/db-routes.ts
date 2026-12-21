@@ -12,6 +12,43 @@ import { defaultPgCliSpawner, type PgCliSpawner } from "./pg-restore.js";
 const logger = createLogger(process.env.NODE_ENV ?? "development");
 
 const MIN_EXPORT_PASSPHRASE_LEN = 8;
+/** Extra room for multipart boundaries and small text fields around the archive. */
+const MULTIPART_OVERHEAD_BYTES = 1024 * 1024;
+
+async function readBodyWithByteLimit(
+  request: Request,
+  archiveMaxBytes: number,
+): Promise<{ ok: true; body: Buffer } | { ok: false }> {
+  const cap = archiveMaxBytes + MULTIPART_OVERHEAD_BYTES;
+  const contentLength = request.headers.get("content-length");
+  if (contentLength) {
+    const declared = Number.parseInt(contentLength, 10);
+    if (Number.isFinite(declared) && declared > cap) {
+      return { ok: false };
+    }
+  }
+  if (!request.body) {
+    return { ok: true, body: Buffer.alloc(0) };
+  }
+  const reader = request.body.getReader();
+  const chunks: Buffer[] = [];
+  let total = 0;
+  try {
+    while (true) {
+      const { done, value } = await reader.read();
+      if (done) break;
+      total += value.byteLength;
+      if (total > cap) {
+        await reader.cancel();
+        return { ok: false };
+      }
+      chunks.push(Buffer.from(value));
+    }
+  } finally {
+    reader.releaseLock();
+  }
+  return { ok: true, body: Buffer.concat(chunks, total) };
+}
 
 export type AdminDbExportDeps = {
   databaseUrl: string;
@@ -202,6 +239,10 @@ export function createAdminDbRoutes(deps: AdminDbExportDeps): OpenAPIHono {
         description: "Invalid request or archive",
         content: { "application/json": { schema: z.object({ error: z.string() }) } },
       },
+      409: {
+        description: "Another import is already running",
+        content: { "application/json": { schema: z.object({ error: z.string() }) } },
+      },
       413: {
         description: "Upload too large",
         content: { "application/json": { schema: z.object({ error: z.string() }) } },
@@ -219,11 +260,27 @@ export function createAdminDbRoutes(deps: AdminDbExportDeps): OpenAPIHono {
       return c.json({ error: "Database import is not configured" }, 500);
     }
 
-    const body = await c.req.parseBody({ all: true });
-    const confirm = body.confirm;
-    const archive = body.archive;
-    const exportPassphrase =
-      typeof body.export_passphrase === "string" ? body.export_passphrase : undefined;
+    const capped = await readBodyWithByteLimit(c.req.raw, importMaxBytes);
+    if (!capped.ok) {
+      return c.json({ error: "upload exceeds ORBITA_ADMIN_IMPORT_MAX_BYTES" }, 413);
+    }
+
+    let form: FormData;
+    try {
+      const reconstructed = new Request(c.req.url, {
+        method: "POST",
+        headers: c.req.raw.headers,
+        body: capped.body,
+      });
+      form = await reconstructed.formData();
+    } catch {
+      return c.json({ error: "archive file is required (multipart field archive)" }, 400);
+    }
+
+    const confirm = form.get("confirm");
+    const archive = form.get("archive");
+    const passphraseField = form.get("export_passphrase");
+    const exportPassphrase = typeof passphraseField === "string" ? passphraseField : undefined;
 
     if (!(archive instanceof File)) {
       return c.json({ error: "archive file is required (multipart field archive)" }, 400);

@@ -22,6 +22,7 @@ export {
   createMaintenanceWriteBlockMiddleware,
   isDbRestoreMaintenance,
   setDbRestoreMaintenance,
+  tryBeginDbRestoreMaintenance,
 } from "./maintenance.js";
 export { parseImportMaxBytes, validateRestoreConfirm } from "./db-import.js";
 export { createDeviceAuthRoutes } from "./device-routes.js";

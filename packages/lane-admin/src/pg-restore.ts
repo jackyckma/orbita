@@ -31,6 +31,8 @@ export function buildPgRestoreArgs(
   options?: { useListFile?: string },
 ): string[] {
   const args = [
+    "--single-transaction",
+    "--exit-on-error",
     "--clean",
     "--if-exists",
     "--no-owner",
@@ -181,6 +183,6 @@ export async function writeStreamToFile(
       cb(null, chunk);
     },
   });
-  await pipeline(source, limiter, createWriteStream(destPath));
+  await pipeline(source, limiter, createWriteStream(destPath, { mode: 0o600 }));
   return total;
 }

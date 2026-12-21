@@ -11,6 +11,13 @@ export function setDbRestoreMaintenance(active: boolean): void {
   dbRestoreMaintenance = active;
 }
 
+/** Acquire the restore lock. Returns false when another import is already running. */
+export function tryBeginDbRestoreMaintenance(): boolean {
+  if (dbRestoreMaintenance) return false;
+  dbRestoreMaintenance = true;
+  return true;
+}
+
 const WRITE_METHODS = new Set(["POST", "PUT", "PATCH", "DELETE"]);
 
 /**

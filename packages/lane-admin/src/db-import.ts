@@ -1,9 +1,12 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { chmod, mkdir, unlink, writeFile } from "node:fs/promises";
 import { basename, join } from "node:path";
 import { createLogger } from "@orbita/platform";
 import { appendAdminAuditRow } from "./admin-audit.js";
 import { decryptExportArchive, EXPORT_ENC_MAGIC } from "./db-export-crypto.js";
-import { setDbRestoreMaintenance } from "./maintenance.js";
+import {
+  setDbRestoreMaintenance,
+  tryBeginDbRestoreMaintenance,
+} from "./maintenance.js";
 import { parsePgConnection } from "./pg-connection.js";
 import { defaultPgDumpSpawner, spawnPgDumpToFile, type PgDumpSpawner } from "./pg-dump.js";
 import {
@@ -23,6 +26,7 @@ import postgres from "postgres";
 const logger = createLogger(process.env.NODE_ENV ?? "development");
 
 const DEFAULT_IMPORT_MAX_BYTES = 512 * 1024 * 1024;
+const SECRET_FILE_MODE = 0o600;
 
 const ROW_COUNT_TABLES = [
   "sessions",
@@ -88,17 +92,29 @@ async function readTableRowCounts(databaseUrl: string): Promise<Record<string, n
   return out;
 }
 
+async function unlinkQuiet(path: string | undefined): Promise<void> {
+  if (!path) return;
+  try {
+    await unlink(path);
+  } catch (err) {
+    const code = err && typeof err === "object" && "code" in err ? (err as { code?: string }).code : undefined;
+    if (code !== "ENOENT") {
+      logger.error("admin db import: temp file cleanup failed");
+    }
+  }
+}
+
 async function maybeDecryptArchive(
   archivePath: string,
   passphrase: string | undefined,
-): Promise<string> {
+): Promise<{ archivePath: string; plainPath?: string }> {
   const { open, readFile } = await import("node:fs/promises");
   const fh = await open(archivePath, "r");
   const magicBuf = Buffer.alloc(EXPORT_ENC_MAGIC.length);
   await fh.read(magicBuf, 0, EXPORT_ENC_MAGIC.length, 0);
   await fh.close();
   if (magicBuf.compare(EXPORT_ENC_MAGIC) !== 0) {
-    return archivePath;
+    return { archivePath };
   }
   if (!passphrase || passphrase.length < 8) {
     throw new Error("encrypted archive requires export_passphrase (min 8 characters)");
@@ -106,8 +122,8 @@ async function maybeDecryptArchive(
   const encrypted = await readFile(archivePath);
   const plain = decryptExportArchive(encrypted, passphrase);
   const plainPath = `${archivePath}.plain`;
-  await writeFile(plainPath, plain);
-  return plainPath;
+  await writeFile(plainPath, plain, { mode: SECRET_FILE_MODE });
+  return { archivePath: plainPath, plainPath };
 }
 
 export type DbImportResult =
@@ -118,7 +134,7 @@ export type DbImportResult =
       rowCounts: Record<string, number>;
       secretsIncluded: boolean;
     }
-  | { ok: false; status: 400 | 413 | 500; error: string };
+  | { ok: false; status: 400 | 409 | 413 | 500; error: string };
 
 export async function runDbImport(params: {
   deps: DbImportDeps;
@@ -144,28 +160,36 @@ export async function runDbImport(params: {
     return { ok: false, status: 400, error: confirmCheck.error };
   }
 
-  const now = deps.now?.() ?? new Date();
-  const stamp = now.toISOString().replace(/[:.]/g, "-");
-  await mkdir(deps.backupDir, { recursive: true });
-  const uploadPath = join(deps.backupDir, `import-upload-${stamp}.dump`);
-  const preSnapshotPath = join(deps.backupDir, `pre-restore-${stamp}.dump`);
-
-  let archiveBytes = 0;
-  try {
-    archiveBytes = await writeStreamToFile(uploadStream, uploadPath, importMaxBytes);
-  } catch (err) {
-    if (err instanceof Error && err.message === "upload too large") {
-      return { ok: false, status: 413, error: "upload exceeds ORBITA_ADMIN_IMPORT_MAX_BYTES" };
-    }
-    return { ok: false, status: 500, error: "Database import failed" };
+  if (!tryBeginDbRestoreMaintenance()) {
+    return { ok: false, status: 409, error: "database import already in progress" };
   }
 
-  setDbRestoreMaintenance(true);
+  const now = deps.now?.() ?? new Date();
+  const stamp = now.toISOString().replace(/[:.]/g, "-");
+  const uploadPath = join(deps.backupDir, `import-upload-${stamp}.dump`);
+  const preSnapshotPath = join(deps.backupDir, `pre-restore-${stamp}.dump`);
+  let plainPath: string | undefined;
+  let filteredListPath: string | undefined;
+
+  let archiveBytes = 0;
   let outcome: "success" | "failed" = "failed";
   try {
+    await mkdir(deps.backupDir, { recursive: true });
+    try {
+      archiveBytes = await writeStreamToFile(uploadStream, uploadPath, importMaxBytes);
+    } catch (err) {
+      if (err instanceof Error && err.message === "upload too large") {
+        return { ok: false, status: 413, error: "upload exceeds ORBITA_ADMIN_IMPORT_MAX_BYTES" };
+      }
+      return { ok: false, status: 500, error: "Database import failed" };
+    }
+    await chmod(uploadPath, SECRET_FILE_MODE);
+
     let archivePath: string;
     try {
-      archivePath = await maybeDecryptArchive(uploadPath, exportPassphrase);
+      const decrypted = await maybeDecryptArchive(uploadPath, exportPassphrase);
+      archivePath = decrypted.archivePath;
+      plainPath = decrypted.plainPath;
     } catch (err) {
       return {
         ok: false,
@@ -202,15 +226,15 @@ export async function runDbImport(params: {
     });
     try {
       await waitForChildExit(snapshotChild, "pre-restore snapshot failed");
+      await chmod(preSnapshotPath, SECRET_FILE_MODE);
     } catch {
       return { ok: false, status: 500, error: "pre-restore snapshot failed" };
     }
 
-    let filteredListPath: string | undefined;
     if (!secretsIncluded) {
       const filtered = filterTocPreservingSecretTables(toc);
       filteredListPath = join(deps.backupDir, `import-toc-${stamp}.list`);
-      await writeFile(filteredListPath, filtered, "utf8");
+      await writeFile(filteredListPath, filtered, { encoding: "utf8", mode: SECRET_FILE_MODE });
     }
 
     const restoreChild = spawnPgRestore(pgCliSpawner, conn, archivePath, {
@@ -240,6 +264,9 @@ export async function runDbImport(params: {
       secretsIncluded,
     };
   } finally {
+    await unlinkQuiet(uploadPath);
+    await unlinkQuiet(plainPath);
+    await unlinkQuiet(filteredListPath);
     setDbRestoreMaintenance(false);
     try {
       await appendAdminAuditRow(deps.databaseUrl, {
