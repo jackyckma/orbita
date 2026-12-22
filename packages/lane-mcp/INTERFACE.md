@@ -35,7 +35,7 @@ Per-report optional `sections[].items[]` fields `suggested_replies` and `silent_
 
 ## `dispatch_cursor_agent` / `dispatch_status`
 
-`dispatch_cursor_agent` starts a Cursor Cloud Agent (`POST https://api.cursor.com/v1/agents`, `Authorization: Bearer` the vault secret `cursor_api`). Orbita picks the model, rejects unknown or paused repos, and writes a `type: dispatch` note. Over the UTC daily cap the tool returns `outcome: "daily_cap_reached"` and does not call Cursor. `dispatch_status` is read-only: one agent id returns run status and a PR link; no arguments lists today's audit notes. Secrets are never returned. See `docs/personal-steward/dispatch-cursor-agent.md`.
+`dispatch_cursor_agent` starts a Cursor Cloud Agent (`POST https://api.cursor.com/v1/agents`, `Authorization: Bearer` the vault secret `cursor_api`). Orbita picks the model, rejects unknown or paused repos, and writes a `type: dispatch` note. Over the UTC daily cap the tool returns `outcome: "daily_cap_reached"` and does not call Cursor. When the hub's fresh quota estimate for `cursor-cloud-agents` is 0 remaining, the tool returns `outcome: "quota_deferred"` instead of calling Cursor: optional `suggested_executor` names another active code/docs executor (on today's seed that is often `cursor-automations`); the daily cap and guardrail footer are unchanged. Hub writes estimates via `executor_update`, not this tool. `dispatch_status` is read-only: one agent id returns run status and a PR link; no arguments lists today's audit notes. Secrets are never returned. See `docs/personal-steward/dispatch-cursor-agent.md`.
 
 ## `executor_list` / `executor_get` / `executor_update`
 

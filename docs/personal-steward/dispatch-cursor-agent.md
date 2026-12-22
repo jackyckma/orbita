@@ -49,6 +49,7 @@ related: docs/personal-steward/multi-ai-access.md, docs/personal-steward/project
 - **模型由 Orbita 選。** `scoped` 用 `composer-2.5`（`fast` 關閉）。`research` 和 `debug` 用 `grok-4.7`（`reasoning_effort` 為 high，`fast` 關閉）。這條路徑不會呼叫 Claude Opus。
 - **固定的結尾。** 每段任務後面都會加上：不要改 auth、憑證、付款或金錢、正式環境設定、破壞性 SQL；若任務其實需要這些，就停下來，把原因寫在 PR 說明。一次只做一件事，開 PR，不要合併。
 - **一天的上限。** 每個 client 每個 UTC 日預設最多 8 次成功派工。環境變數 `ORBITA_DISPATCH_DAILY_CAP` 可以改這個數字。超過時不是錯誤，回傳 `outcome: "daily_cap_reached"`，而且不會去叫 Cursor。
+- **Cursor 額度估計為 0。** 若 hub 對 `cursor-cloud-agents` 寫入**新鮮**的 `quota_remaining: 0`，工具回 `outcome: "quota_deferred"`，**不會**呼叫 Cursor API，也不會寫 dispatch 筆記。可選的 `suggested_executor` 只是建議（種子表上常是 `cursor-automations`）；真要改程式可改等 Maker/Checker 拉取，或你在 hub 更新別的執行者。缺欄位或超過 48 小時的估計**不**會因此擋派工。額度數字由 hub 的 `executor_update` 寫入，不是這個工具。
 - **兩次之間至少隔 2 分鐘。** 太密會被拒絕，並告訴你還要等多久。
 - **有給 `pr_url` 時，** agent 在那個 PR 的分支上改，同時仍要求開 PR（`autoCreatePR`）。
 - **每次派工寫一筆筆記。** `type` 是 `dispatch`，`project` 是 repo slug。frontmatter 有 agent id、模型、kind、呼叫這次的 key label、reason。不會寫入 API key。

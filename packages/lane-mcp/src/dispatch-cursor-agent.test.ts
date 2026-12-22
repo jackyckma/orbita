@@ -5,7 +5,10 @@ import {
   createInMemoryCharterStore,
   loadPortfolioRegistry,
   personalJackyCharterSeeds,
+  seedExecutors,
   seedProjectCharters,
+  type ExecutorRecord,
+  type ExecutorStore,
   type PortfolioProject,
   type ProjectCharterStore,
 } from "@orbita/portfolio";
@@ -110,6 +113,30 @@ function dispatchedAudit(at: string, outcome = "dispatched"): DispatchAudit {
       reason: "fix viewer",
     },
   };
+}
+
+function freshQuotaFields(nowMs: number, remaining: number): Pick<
+  ExecutorRecord,
+  "quota_remaining" | "quota_estimated_at" | "quota_resets_at"
+> {
+  return {
+    quota_remaining: remaining,
+    quota_estimated_at: new Date(nowMs).toISOString(),
+    quota_resets_at: new Date(nowMs + 86_400_000).toISOString(),
+  };
+}
+
+function seedWithCursorQuota(
+  nowMs: number,
+  cursorRemaining: number,
+  patchOther?: (row: ExecutorRecord) => ExecutorRecord,
+): ExecutorRecord[] {
+  return seedExecutors(PERSONAL_JACKY_CLIENT_ID).map((row) => {
+    if (row.id === "cursor-cloud-agents") {
+      return { ...row, ...freshQuotaFields(nowMs, cursorRemaining) };
+    }
+    return patchOther ? patchOther(row) : row;
+  });
 }
 
 function requestBody(deps: DispatchCursorAgentDeps): Record<string, unknown> {
@@ -449,6 +476,106 @@ describe("executeDispatchCursorAgent", () => {
     expect(otherWrite).toHaveBeenCalledTimes(1);
   });
 
+  it("without loadExecutors still calls Cursor", async () => {
+    const cursorFetch = vi.fn(async () => createdAgentResponse());
+    const deps = baseDeps({ cursorFetch });
+    expect(deps.loadExecutors).toBeUndefined();
+    await executeDispatchCursorAgent(deps, { repo: "mynote", task: "plain path" });
+    expect(cursorFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("defers when cursor-cloud-agents has a fresh remaining 0", async () => {
+    const cursorFetch = vi.fn();
+    const resolveCredential = vi.fn();
+    const store = createInMemoryDispatchRateLimitStore();
+    const reserveSpy = vi.spyOn(store, "tryReserveDispatch");
+    const executors = seedWithCursorQuota(NOW, 0);
+    const result = await executeDispatchCursorAgent(
+      baseDeps({
+        cursorFetch,
+        resolveCredential,
+        rateLimitStore: store,
+        loadExecutors: async () => executors,
+      }),
+      { repo: "mynote", task: "should defer" },
+    );
+    expect(result).toMatchObject({
+      ok: true,
+      outcome: "quota_deferred",
+      repo: "mynote",
+      suggested_executor: "cursor-automations",
+    });
+    if (result.ok && result.outcome === "quota_deferred") {
+      expect(result.quota_resets_at).toBe(freshQuotaFields(NOW, 0).quota_resets_at);
+    }
+    expect(cursorFetch).not.toHaveBeenCalled();
+    expect(resolveCredential).not.toHaveBeenCalled();
+    expect(reserveSpy).not.toHaveBeenCalled();
+  });
+
+  it("omits suggested_executor when every code/docs alternative is also short", async () => {
+    const cursorFetch = vi.fn();
+    const executors = seedWithCursorQuota(NOW, 0, (row) =>
+      row.id === "cursor-automations" && row.status === "active"
+        ? { ...row, ...freshQuotaFields(NOW, 0) }
+        : row,
+    );
+    const result = await executeDispatchCursorAgent(
+      baseDeps({
+        cursorFetch,
+        loadExecutors: async () => executors,
+      }),
+      { repo: "mynote", task: "defer with no suggestion" },
+    );
+    expect(result).toMatchObject({ ok: true, outcome: "quota_deferred", repo: "mynote" });
+    if (result.ok && result.outcome === "quota_deferred") {
+      expect(result).not.toHaveProperty("suggested_executor");
+    }
+    expect(cursorFetch).not.toHaveBeenCalled();
+  });
+
+  it("still calls Cursor when quota fields are missing or the estimate is stale", async () => {
+    const cursorFetch = vi.fn(async () => createdAgentResponse());
+    const missing = seedExecutors(PERSONAL_JACKY_CLIENT_ID);
+    await executeDispatchCursorAgent(
+      baseDeps({ cursorFetch, loadExecutors: async () => missing }),
+      { repo: "mynote", task: "no quota fields" },
+    );
+    expect(cursorFetch).toHaveBeenCalledTimes(1);
+
+    const stale = seedWithCursorQuota(NOW - 49 * 3_600_000, 0);
+    const staleFetch = vi.fn(async () => createdAgentResponse());
+    await executeDispatchCursorAgent(
+      baseDeps({ cursorFetch: staleFetch, nowMs: NOW, loadExecutors: async () => stale }),
+      { repo: "mynote", task: "stale quota" },
+    );
+    expect(staleFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("still calls Cursor when loadExecutors throws", async () => {
+    const cursorFetch = vi.fn(async () => createdAgentResponse());
+    await executeDispatchCursorAgent(
+      baseDeps({
+        cursorFetch,
+        loadExecutors: async () => {
+          throw new Error("executor store down");
+        },
+      }),
+      { repo: "mynote", task: "loader failed" },
+    );
+    expect(cursorFetch).toHaveBeenCalledTimes(1);
+  });
+
+  it("calls Cursor when cursor-cloud-agents has quota_left", async () => {
+    const cursorFetch = vi.fn(async () => createdAgentResponse());
+    const executors = seedWithCursorQuota(NOW, 3);
+    await executeDispatchCursorAgent(
+      baseDeps({ cursorFetch, loadExecutors: async () => executors }),
+      { repo: "mynote", task: "quota left" },
+    );
+    expect(cursorFetch).toHaveBeenCalledTimes(1);
+  });
+
   it("waits two minutes between dispatches for the same client", async () => {
     const store = createInMemoryDispatchRateLimitStore();
     const first = await executeDispatchCursorAgent(
@@ -611,6 +738,81 @@ describe("dispatch audit query", () => {
 });
 
 describe("hub tool surface", () => {
+  it("defers via dispatchDeps loadExecutors without touching credentials", async () => {
+    const now = Date.now();
+    const cursorRow = seedExecutors(PERSONAL_JACKY_CLIENT_ID).find(
+      (row) => row.id === "cursor-cloud-agents",
+    )!;
+    const store: ExecutorStore = {
+      async listRecords() {
+        return [
+          {
+            ...cursorRow,
+            quota_remaining: 0,
+            quota_estimated_at: new Date(now).toISOString(),
+            quota_resets_at: new Date(now + 86_400_000).toISOString(),
+          },
+        ];
+      },
+      async history() {
+        return [];
+      },
+      async update() {
+        throw new Error("not used");
+      },
+    };
+    const query = {
+      select() {
+        return query;
+      },
+      from() {
+        return query;
+      },
+      where() {
+        return query;
+      },
+      orderBy() {
+        return query;
+      },
+      limit: async () => [],
+    };
+    let credentialsTouched = false;
+    const credentialsDb = new Proxy(
+      { db: query } as unknown as HubToolDeps["credentialsDb"],
+      {
+        get(target, prop) {
+          credentialsTouched = true;
+          return Reflect.get(target, prop);
+        },
+      },
+    );
+    const deps: HubToolDeps = {
+      clientId: PERSONAL_JACKY_CLIENT_ID,
+      memoryDb: { db: query } as unknown as HubToolDeps["memoryDb"],
+      memoryEnv: {} as HubToolDeps["memoryEnv"],
+      credentialsDb,
+      secretsKey: "test-secrets-key",
+      charters,
+      keyLabel: "gemini",
+      executorStore: store,
+    };
+    const result = await executeHubTool(
+      "dispatch_cursor_agent",
+      { repo: "mynote", task: "hub defer path" },
+      deps,
+    );
+    expect(result.isError).toBe(false);
+    expect(credentialsTouched).toBe(false);
+    const body = JSON.parse(result.text) as {
+      outcome: string;
+      suggested_executor?: string;
+    };
+    expect(body).toMatchObject({
+      outcome: "quota_deferred",
+      suggested_executor: "cursor-automations",
+    });
+  });
+
   it("names cursor_api when the credential is missing", async () => {
     const query = {
       select() {
