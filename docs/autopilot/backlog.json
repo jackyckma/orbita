@@ -3028,11 +3028,12 @@
         "T-0140"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-18: E-30 decompose (3/4) defer Cursor dispatch when the estimate is short. Parallel with T-0142.",
-        "IMPLEMENT 2026-12-21: PR #135 — quota_deferred when cursor-cloud-agents estimate is fresh 0; hub loadExecutors path tested."
+        "IMPLEMENT 2026-12-21: PR #135 — quota_deferred when cursor-cloud-agents estimate is fresh 0; hub loadExecutors path tested.",
+        "CHECKER 2026-12-22: PR #135 already merged by founder (head b3ebf64, merge 1413ec8) before this tick. Low risk; verify + e2e-tier-a SUCCESS; 0 unresolved threads. Marked done and cleared lock."
       ]
     },
     {
