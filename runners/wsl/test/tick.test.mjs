@@ -6,14 +6,19 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import test from "node:test";
 import { fileURLToPath } from "node:url";
-import { engineInvocation, prepareWorktree, selectEngine } from "../orbita-runner.mjs";
+import {
+  engineInvocation,
+  prepareWorktree,
+  quotaBlocksClaim,
+  selectEngine,
+} from "../orbita-runner.mjs";
 
 const runnerDir = path.join(path.dirname(fileURLToPath(import.meta.url)), "..");
 const runner = path.join(runnerDir, "orbita-runner.mjs");
 const runnerShell = path.join(runnerDir, "orbita-runner.sh");
 const KEY = "orb_test_DO_NOT_PRINT_8f3c1a9e";
 
-function listen(onList) {
+function listen(onList, options = {}) {
   const calls = [];
   const server = createServer((req, res) => {
     const chunks = [];
@@ -28,9 +33,19 @@ function listen(onList) {
         msg,
       });
       const name = msg?.params?.name;
+      if (name === "executor_get" && options.executorGetStatus === 500) {
+        res.writeHead(500, { "content-type": "application/json" });
+        res.end(JSON.stringify({ error: "server error" }));
+        return;
+      }
       let text = "{}";
       if (name === "memory_put") {
         text = JSON.stringify({ key: msg.params.arguments.key, updated: true });
+      } else if (name === "executor_get") {
+        const payload = options.onExecutorGet
+          ? options.onExecutorGet(msg.params.arguments)
+          : { executor: { id: "wsl-home-runner" }, history: [] };
+        text = JSON.stringify(payload);
       } else if (name === "ticket_list") {
         const listed = onList
           ? onList(msg.params.arguments)
@@ -410,6 +425,101 @@ function git(cwd, args) {
     });
   });
 }
+
+test("quotaBlocksClaim matches fresh short and rejects stale or invalid estimates", () => {
+  const now = Date.parse("2026-06-01T12:00:00.000Z");
+  const fresh = {
+    quota_remaining: 0,
+    quota_estimated_at: "2026-06-01T11:00:00.000Z",
+    quota_resets_at: "2026-06-02T00:00:00.000Z",
+  };
+  assert.equal(quotaBlocksClaim(fresh, now), true);
+
+  assert.equal(quotaBlocksClaim({ ...fresh, quota_remaining: undefined }, now), false);
+  const old = {
+    ...fresh,
+    quota_estimated_at: "2026-05-30T11:00:00.000Z",
+  };
+  assert.equal(quotaBlocksClaim(old, now), false);
+  const pastReset = {
+    ...fresh,
+    quota_resets_at: "2026-06-01T11:00:00.000Z",
+  };
+  assert.equal(quotaBlocksClaim(pastReset, now), false);
+  assert.equal(quotaBlocksClaim({ ...fresh, quota_remaining: 1 }, now), false);
+  assert.equal(
+    quotaBlocksClaim({ ...fresh, quota_estimated_at: "not-a-date" }, now),
+    false,
+  );
+});
+
+test("fresh quota 0 defers claim after heartbeat without listing tickets", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "orbita-runner-"));
+  const nowMs = Date.now();
+  const fake = await listen(null, {
+    onExecutorGet: () => ({
+      executor: {
+        id: "wsl-home-runner",
+        quota_remaining: 0,
+        quota_estimated_at: new Date(nowMs - 60 * 60 * 1000).toISOString(),
+        quota_resets_at: new Date(nowMs + 24 * 60 * 60 * 1000).toISOString(),
+      },
+      history: [],
+    }),
+  });
+  try {
+    const result = await runTick({
+      ...baseEnv(home),
+      ORBITA_API_KEY: KEY,
+      ORBITA_CLIENT_ID: "personal-jacky",
+      ORBITA_MCP_URL: fake.url,
+      ORBITA_RUNNER_HOME: home,
+      ORBITA_RUNNER_ENV: path.join(home, "missing-env"),
+    });
+    const combined = result.stdout + result.stderr;
+    assert.equal(result.code, 0, combined);
+    assert.equal(combined.includes(KEY), false);
+    assert.match(result.stdout, /heartbeat ok/);
+    assert.match(result.stdout, /quota deferred/);
+    assert.equal(
+      fake.calls.some((call) => call.msg?.params?.name === "ticket_list"),
+      false,
+    );
+    assert.equal(
+      fake.calls.some((call) => call.msg?.params?.name === "ticket_claim"),
+      false,
+    );
+    const state = JSON.parse(await readFile(path.join(home, "state.json"), "utf8"));
+    assert.equal(state.last_result, "quota_deferred");
+    assert.ok(fake.calls.some((call) => call.msg?.params?.name === "executor_get"));
+  } finally {
+    await new Promise((resolve) => fake.server.close(resolve));
+    await rm(home, { recursive: true, force: true });
+  }
+});
+
+test("executor_get HTTP 500 still lists tickets", async () => {
+  const home = await mkdtemp(path.join(tmpdir(), "orbita-runner-"));
+  const fake = await listen(null, { executorGetStatus: 500 });
+  try {
+    const result = await runTick({
+      ...baseEnv(home),
+      ORBITA_API_KEY: KEY,
+      ORBITA_CLIENT_ID: "personal-jacky",
+      ORBITA_MCP_URL: fake.url,
+      ORBITA_RUNNER_HOME: home,
+      ORBITA_RUNNER_ENV: path.join(home, "missing-env"),
+    });
+    const combined = result.stdout + result.stderr;
+    assert.equal(result.code, 0, combined);
+    assert.equal(combined.includes(KEY), false);
+    assert.match(result.stdout, /no tickets/);
+    assert.ok(fake.calls.some((call) => call.msg?.params?.name === "ticket_list"));
+  } finally {
+    await new Promise((resolve) => fake.server.close(resolve));
+    await rm(home, { recursive: true, force: true });
+  }
+});
 
 test("resume keeps unpushed commits and uncommitted files", async () => {
   const home = await mkdtemp(path.join(tmpdir(), "orbita-runner-work-"));
