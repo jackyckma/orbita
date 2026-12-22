@@ -4,8 +4,8 @@
     "T-0142": {
       "by": "maker",
       "since": "2026-12-22T23:01:00.000Z",
-      "branch": null,
-      "pr": null
+      "branch": "cursor/t-0142-wsl-quota-defer",
+      "pr": 136
     }
   }
 }
