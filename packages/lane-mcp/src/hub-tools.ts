@@ -840,7 +840,13 @@ export async function executeHubTool(
           return fail("detail must be compact or full");
         }
         const brief = await portfolioBrief(
-          { clientId, memoryDb, charters: deps.charters },
+          {
+            clientId,
+            memoryDb,
+            charters: deps.charters,
+            executorStore: deps.executorStore,
+            now: deps.now,
+          },
           {
             since,
             until: optString(input, "until"),

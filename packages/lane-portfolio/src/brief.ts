@@ -9,6 +9,7 @@ import {
   type SplitNeedsYouWaitingRow,
 } from "./needs-you.js";
 import { projectExpectsDeployLine } from "./registry.js";
+import type { PlatformDailyRow } from "./platform-daily-report.js";
 import type {
   HubReportWaitingOn,
   PortfolioProject,
@@ -100,6 +101,7 @@ export type PortfolioBrief = {
   projects: ProjectBrief[];
   needs_you: SplitNeedsYouNeedsYouRow[];
   waiting_on_external: SplitNeedsYouWaitingRow[];
+  platforms: PlatformDailyRow[];
 };
 
 export type BuildPortfolioBriefInput = {
@@ -544,6 +546,7 @@ export function buildPortfolioBrief(
     projects: projectBriefs,
     needs_you: split.needs_you,
     waiting_on_external: split.waiting_on_external,
+    platforms: [],
   };
 }
 
@@ -607,6 +610,7 @@ export type CompactPortfolioBrief = {
   projects: CompactProjectBrief[];
   needs_you: SplitNeedsYouNeedsYouRow[];
   waiting_on_external: SplitNeedsYouWaitingRow[];
+  platforms: PlatformDailyRow[];
 };
 
 const NEEDS_YOU_ITEM_CHAR_LIMIT = 200;
@@ -876,6 +880,7 @@ export function compactPortfolioBrief(brief: PortfolioBrief): CompactPortfolioBr
     period: brief.period.value,
     needs_you: brief.needs_you,
     waiting_on_external: brief.waiting_on_external,
+    platforms: brief.platforms,
     projects: brief.projects.map((project) => ({
       slug: project.slug.value,
       priority_tier: project.priority_tier.value,
