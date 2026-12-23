@@ -4,8 +4,8 @@
     "T-0143": {
       "by": "maker",
       "since": "2026-12-23T23:05:00.000Z",
-      "branch": null,
-      "pr": null
+      "branch": "cursor/t-0143-platform-daily-report",
+      "pr": 137
     }
   }
 }
