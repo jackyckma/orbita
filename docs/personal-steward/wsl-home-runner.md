@@ -12,6 +12,8 @@ created: 2026-12-10
 
 執行者 id 是 `wsl-home-runner`（pull、能力 code/docs、狀態 planned）。種子在 `packages/lane-portfolio/data/executor-registry.personal-jacky.json`。
 
+每次 pull tick 在寫完心跳之後會用 MCP `executor_get` 讀自己的額度估計。若三個欄位齊全、估計還新（48 小時內）、`quota_remaining` 是剛好 0，這一輪就不會 `ticket_list` 或 claim（畫面上會出現 `quota deferred`，`state.json` 的 `last_result` 也是 `quota_deferred`）。`executor_get` 失敗、逾時、或沒有 executor 物件時不跳過，行為跟以前一樣繼續拉票。
+
 ## 你會用到的兩個密碼，不要混在一起
 
 | 東西 | 放哪 | 可以貼到聊天嗎 |

@@ -32,6 +32,36 @@ const RESUME_STATUSES = new Set(["claimed", "in_progress", "in_review"]);
 const STATUS_RANK = { in_review: 0, in_progress: 1, claimed: 2, approved: 3 };
 const ACTIONABLE_STATUSES = ["in_review", "in_progress", "claimed", "approved"];
 const MAX_LIST_PAGES = 20;
+// Keep in sync with packages/lane-portfolio/src/quota-preference.ts (QUOTA_ESTIMATE_MAX_AGE_MS).
+const QUOTA_ESTIMATE_MAX_AGE_MS = 48 * 60 * 60 * 1000;
+
+/**
+ * True when the record matches quotaEstimateState === "short" in lane-portfolio.
+ * Never throws.
+ */
+function quotaBlocksClaim(record, nowMs) {
+  if (!record || typeof record !== "object") return false;
+  const { quota_remaining, quota_estimated_at, quota_resets_at } = record;
+  if (
+    quota_remaining === undefined ||
+    quota_estimated_at === undefined ||
+    quota_resets_at === undefined
+  ) {
+    return false;
+  }
+  if (typeof quota_remaining !== "number" || !Number.isInteger(quota_remaining) || quota_remaining < 0) {
+    return false;
+  }
+  const estimatedMs = Date.parse(quota_estimated_at);
+  const resetsMs = Date.parse(quota_resets_at);
+  if (Number.isNaN(estimatedMs) || Number.isNaN(resetsMs)) {
+    return false;
+  }
+  if (estimatedMs > nowMs) return false;
+  if (nowMs - estimatedMs > QUOTA_ESTIMATE_MAX_AGE_MS) return false;
+  if (resetsMs <= nowMs) return false;
+  return quota_remaining === 0;
+}
 
 function redact(text) {
   const key = process.env.ORBITA_API_KEY || "";
@@ -359,6 +389,20 @@ async function toolsCall(name, args) {
     throw new Error(`MCP HTTP ${response.status} calling ${name}`);
   }
   return toolPayload(parseMcpMessage(await response.text()));
+}
+
+async function loadSelfExecutor() {
+  try {
+    const payload = await toolsCall("executor_get", { id: EXECUTOR_ID });
+    if (!payload || typeof payload !== "object" || !payload.executor || typeof payload.executor !== "object") {
+      log("executor_get returned no executor");
+      return null;
+    }
+    return payload.executor;
+  } catch (err) {
+    logError(redact(err.message || String(err)).slice(0, 500));
+    return null;
+  }
 }
 
 async function writeHeartbeat(lastResult) {
@@ -714,6 +758,13 @@ async function main() {
   await writeHeartbeat(lastResult);
   if (heartbeatOnly) return;
 
+  const executor = await loadSelfExecutor();
+  if (executor && quotaBlocksClaim(executor, Date.now())) {
+    writeState("quota_deferred");
+    log("quota deferred");
+    return;
+  }
+
   let ticketId = null;
   try {
     const ticket = await findTicket();
@@ -757,4 +808,4 @@ if (isDirectRun) {
   });
 }
 
-export { engineInvocation, prepareWorktree, selectEngine };
+export { engineInvocation, prepareWorktree, quotaBlocksClaim, selectEngine };
