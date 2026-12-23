@@ -3050,11 +3050,12 @@
         "T-0140"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "REPLAN 2026-12-18: E-30 decompose (4/4) WSL claim skip. Parallel with T-0141. Runner stays stdlib-only.",
-        "IMPLEMENT 2026-12-22: PR #136 — executor_get + quotaBlocksClaim defers claim; tick tests green."
+        "IMPLEMENT 2026-12-22: PR #136 — executor_get + quotaBlocksClaim defers claim; tick tests green.",
+        "CHECKER 2026-12-23: PR #136 already merged by founder (head 7bf4282, merge d432706) before this tick. Low risk; verify + e2e-tier-a SUCCESS; 0 unresolved threads. Acceptance tick tests 11/11 and rg matched. Marked done and cleared lock."
       ]
     },
     {
