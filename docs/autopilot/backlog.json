@@ -3073,10 +3073,11 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
-        "PLAN 2026-12-20: E-32 first slice — report from existing data, shown on portfolio_brief. Unavailable stays the string unavailable."
+        "PLAN 2026-12-20: E-32 first slice — report from existing data, shown on portfolio_brief. Unavailable stays the string unavailable.",
+        "Maker 2026-12-23: PR #137 opened — platforms array on portfolio_brief from dispatch/instruction notes, executors, heartbeat."
       ]
     },
     {
