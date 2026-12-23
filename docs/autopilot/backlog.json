@@ -3073,7 +3073,7 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-32 first slice — report from existing data, shown on portfolio_brief. Unavailable stays the string unavailable."
