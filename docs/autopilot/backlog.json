@@ -3073,11 +3073,12 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-32 first slice — report from existing data, shown on portfolio_brief. Unavailable stays the string unavailable.",
-        "Maker 2026-12-23: PR #137 opened — platforms array on portfolio_brief from dispatch/instruction notes, executors, heartbeat."
+        "Maker 2026-12-23: PR #137 opened — platforms array on portfolio_brief from dispatch/instruction notes, executors, heartbeat.",
+        "CHECKER 2026-12-24: PR #137 already merged by founder (head fa4c7bb, merge 35a18bc) before this tick. Low risk; verify + e2e-tier-a SUCCESS; 0 unresolved threads. Acceptance portfolio 93/93, mcp tests green, typecheck green, rg matched. Marked done and cleared lock."
       ]
     },
     {
