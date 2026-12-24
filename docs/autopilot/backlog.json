@@ -3096,7 +3096,7 @@
         "T-0143"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-32 attribution. Unattributed work stays off the platform rows."
