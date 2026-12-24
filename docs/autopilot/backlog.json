@@ -3096,10 +3096,11 @@
         "T-0143"
       ],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
-        "PLAN 2026-12-20: E-32 attribution. Unattributed work stays off the platform rows."
+        "PLAN 2026-12-20: E-32 attribution. Unattributed work stays off the platform rows.",
+        "Maker 2026-12-24: PR #138 — platform attribution passes + platforms_unattributed on portfolio_brief."
       ]
     },
     {

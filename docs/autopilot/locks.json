@@ -4,8 +4,8 @@
     "T-0144": {
       "by": "maker",
       "since": "2026-12-24T23:05:00.000Z",
-      "branch": null,
-      "pr": null
+      "branch": "cursor/autopilot-maker-t-0144-platform-attribution",
+      "pr": 138
     }
   }
 }
