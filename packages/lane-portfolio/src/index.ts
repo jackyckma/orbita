@@ -119,6 +119,19 @@ export type {
   ExecutorTrust,
 } from "./executors.js";
 
+export {
+  PLATFORM_IDS,
+  PLATFORM_UNAVAILABLE,
+  buildPlatformDailyReport,
+  utcDayId as platformUtcDayId,
+  type PlatformDailyNoteSnapshot,
+  type PlatformDailyReportInput,
+  type PlatformDailyRow,
+  type PlatformId,
+  type PlatformMetric,
+  type PlatformMetricKind,
+} from "./platform-daily-report.js";
+
 export { preferExecutors, quotaEstimateState } from "./quota-preference.js";
 export type {
   PreferExecutorsInput,

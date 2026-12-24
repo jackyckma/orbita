@@ -33,6 +33,10 @@ Brief fields (emitted when downstream tasks wire producers; contract in schema 1
 
 Per-report optional `sections[].items[]` fields `suggested_replies` and `silent_default` follow the same shape as above and feed into `needs_you` when producers attach them.
 
+| Field | Semantics |
+|-------|-----------|
+| `platforms` | UTC-day rollup for preset platforms `claude`, `chatgpt`, `cursor`, `grok`, `antigravity` (same array in `detail=compact` and `detail=full`). Each row has `id`, `day` (UTC `YYYY-MM-DD` from `until`), `tasks`, `wakes`, `tokens`, `errors`, `quota`, and optional `what` (short titles/outcomes, capped). Each metric is `{ value, kind, source }` where `kind` is `measured`, `estimated`, or `unavailable`. When `kind` is `unavailable`, `value` is the string **`unavailable`** (never `0`, never `null`). Token figures are not copied from `usage_ledger` chat or `assist:*` rows. Cursor Cloud Agent usage API zeros are not token counts. Quota uses fresh hub `executor_*` estimates only (E-30 freshness); missing or stale quota is `unavailable`. |
+
 ## `dispatch_cursor_agent` / `dispatch_status`
 
 `dispatch_cursor_agent` starts a Cursor Cloud Agent (`POST https://api.cursor.com/v1/agents`, `Authorization: Bearer` the vault secret `cursor_api`). Orbita picks the model, rejects unknown or paused repos, and writes a `type: dispatch` note. Over the UTC daily cap the tool returns `outcome: "daily_cap_reached"` and does not call Cursor. When the hub's fresh quota estimate for `cursor-cloud-agents` is 0 remaining, the tool returns `outcome: "quota_deferred"` instead of calling Cursor: optional `suggested_executor` names another active code/docs executor (on today's seed that is often `cursor-automations`); the daily cap and guardrail footer are unchanged. Hub writes estimates via `executor_update`, not this tool. `dispatch_status` is read-only: one agent id returns run status and a PR link; no arguments lists today's audit notes. Secrets are never returned. See `docs/personal-steward/dispatch-cursor-agent.md`.

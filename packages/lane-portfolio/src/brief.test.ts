@@ -388,6 +388,7 @@ describe("compactPortfolioBrief", () => {
         },
       ],
       waiting_on_external: [],
+      platforms: [],
       projects: [
         {
           slug: "healthy",
