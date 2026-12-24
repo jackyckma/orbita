@@ -389,6 +389,11 @@ describe("compactPortfolioBrief", () => {
       ],
       waiting_on_external: [],
       platforms: [],
+      platforms_unattributed: {
+        value: 0,
+        kind: "measured",
+        source: "unattributed",
+      },
       projects: [
         {
           slug: "healthy",

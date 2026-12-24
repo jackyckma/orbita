@@ -11,6 +11,8 @@ import {
   type CompactPortfolioBrief,
   type ExecutorStore,
   type PlatformDailyNoteSnapshot,
+  type PlatformDailyTicketSnapshot,
+  type PlatformTicketsQuery,
   type PortfolioBrief,
   type PortfolioReportNote,
   type ProjectCharterStore,
@@ -56,6 +58,11 @@ export type PortfolioBriefDeps = {
   memoryDb: MemoryDb;
   charters?: ProjectCharterStore;
   executorStore?: ExecutorStore;
+  /** When set and enabled, ticket_list results feed platform task attribution. */
+  tickets?: {
+    query: PlatformTicketsQuery;
+    items: PlatformDailyTicketSnapshot[];
+  };
   now?: Date;
 };
 
@@ -195,12 +202,14 @@ export async function portfolioBrief(
     loadRunnerHeartbeat(deps.memoryDb, deps.clientId),
     resolveExecutors(deps),
   ]);
-  const platforms = buildPlatformDailyReport({
+  const platformReport = buildPlatformDailyReport({
     utc_day: utcDay,
     now_ms: untilMs,
     notes: platformNotes,
     executors,
     heartbeat,
+    tickets: deps.tickets?.items,
+    tickets_query: deps.tickets?.query ?? { enabled: false, queried: false },
   });
 
   const full = buildPortfolioBrief({
@@ -211,7 +220,8 @@ export async function portfolioBrief(
     referenceTime: period.until,
     charters,
   });
-  full.platforms = platforms;
+  full.platforms = platformReport.platforms;
+  full.platforms_unattributed = platformReport.unattributed;
   if (detail === "full") return full;
   return compactPortfolioBrief(full);
 }

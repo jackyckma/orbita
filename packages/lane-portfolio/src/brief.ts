@@ -9,7 +9,7 @@ import {
   type SplitNeedsYouWaitingRow,
 } from "./needs-you.js";
 import { projectExpectsDeployLine } from "./registry.js";
-import type { PlatformDailyRow } from "./platform-daily-report.js";
+import type { PlatformDailyRow, PlatformMetric } from "./platform-daily-report.js";
 import type {
   HubReportWaitingOn,
   PortfolioProject,
@@ -102,6 +102,7 @@ export type PortfolioBrief = {
   needs_you: SplitNeedsYouNeedsYouRow[];
   waiting_on_external: SplitNeedsYouWaitingRow[];
   platforms: PlatformDailyRow[];
+  platforms_unattributed: PlatformMetric;
 };
 
 export type BuildPortfolioBriefInput = {
@@ -547,6 +548,11 @@ export function buildPortfolioBrief(
     needs_you: split.needs_you,
     waiting_on_external: split.waiting_on_external,
     platforms: [],
+    platforms_unattributed: {
+      value: 0,
+      kind: "measured",
+      source: "unattributed",
+    },
   };
 }
 
@@ -611,6 +617,7 @@ export type CompactPortfolioBrief = {
   needs_you: SplitNeedsYouNeedsYouRow[];
   waiting_on_external: SplitNeedsYouWaitingRow[];
   platforms: PlatformDailyRow[];
+  platforms_unattributed: PlatformMetric;
 };
 
 const NEEDS_YOU_ITEM_CHAR_LIMIT = 200;
@@ -881,6 +888,7 @@ export function compactPortfolioBrief(brief: PortfolioBrief): CompactPortfolioBr
     needs_you: brief.needs_you,
     waiting_on_external: brief.waiting_on_external,
     platforms: brief.platforms,
+    platforms_unattributed: brief.platforms_unattributed,
     projects: brief.projects.map((project) => ({
       slug: project.slug.value,
       priority_tier: project.priority_tier.value,
