@@ -3119,10 +3119,11 @@
         "T-0143"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
-        "PLAN 2026-12-20: E-32 quota and tokens. Fresh hub estimate may be estimated; everything else unavailable."
+        "PLAN 2026-12-20: E-32 quota and tokens. Fresh hub estimate may be estimated; everything else unavailable.",
+        "MAKER 2026-12-25: lease on main; branch for E-32 quota/token test coverage."
       ]
     },
     {
