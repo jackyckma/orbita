@@ -121,15 +121,21 @@ export type {
 
 export {
   PLATFORM_IDS,
+  PLATFORM_TICKET_OWNER,
   PLATFORM_UNAVAILABLE,
   buildPlatformDailyReport,
   utcDayId as platformUtcDayId,
+  type PlatformDailyAgentAuditSnapshot,
+  type PlatformDailyHarnessRunSnapshot,
   type PlatformDailyNoteSnapshot,
   type PlatformDailyReportInput,
+  type PlatformDailyReportResult,
   type PlatformDailyRow,
+  type PlatformDailyTicketSnapshot,
   type PlatformId,
   type PlatformMetric,
   type PlatformMetricKind,
+  type PlatformTicketsQuery,
 } from "./platform-daily-report.js";
 
 export { preferExecutors, quotaEstimateState } from "./quota-preference.js";
