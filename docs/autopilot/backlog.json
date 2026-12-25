@@ -3096,11 +3096,12 @@
         "T-0143"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-32 attribution. Unattributed work stays off the platform rows.",
-        "Maker 2026-12-24: PR #138 — platform attribution passes + platforms_unattributed on portfolio_brief."
+        "Maker 2026-12-24: PR #138 — platform attribution passes + platforms_unattributed on portfolio_brief.",
+        "Checker 2026-12-25: PR #138 already merged by founder (3503634). Low risk; verify + e2e-tier-a SUCCESS on 0ff69f8; unresolved threads 0. Marked done."
       ]
     },
     {
