@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-24T23:05:00.000Z",
       "branch": "cursor/autopilot-maker-t-0144-platform-attribution",
-      "pr": 138
+      "pr": 138,
+      "reviewAttempts": 1
     }
   }
 }
