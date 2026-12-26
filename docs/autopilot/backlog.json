@@ -3144,10 +3144,11 @@
         "T-0145"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
-        "PLAN 2026-12-20: E-32 docs after the report and the unavailable rule exist in code."
+        "PLAN 2026-12-20: E-32 docs after the report and the unavailable rule exist in code.",
+        "MAKER 2026-12-26: lease on main; branch for platform report docs."
       ]
     },
     {
