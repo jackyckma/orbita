@@ -3144,11 +3144,12 @@
         "T-0145"
       ],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-32 docs after the report and the unavailable rule exist in code.",
-        "MAKER 2026-12-26: lease on main; branch for platform report docs."
+        "MAKER 2026-12-26: lease on main; branch for platform report docs.",
+        "MAKER 2026-12-26: PR #140 — platforms / platforms_unattributed contract in steward doc + INTERFACE.md; acceptance rg green."
       ]
     },
     {
