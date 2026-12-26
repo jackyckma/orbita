@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-25T23:03:23.000Z",
       "branch": "cursor/t-0145-platform-quota-tokens",
-      "pr": 139
+      "pr": 139,
+      "reviewAttempts": 1
     }
   }
 }
