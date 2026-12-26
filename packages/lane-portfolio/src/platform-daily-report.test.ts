@@ -219,6 +219,47 @@ describe("buildPlatformDailyReport", () => {
     expect(cursor?.quota).toMatchObject({ kind: "estimated", value: 3 });
   });
 
+  it("keeps quota unavailable when executor rows omit quota fields", () => {
+    const report = buildPlatformDailyReport({
+      utc_day: UTC_DAY,
+      now_ms: NOW_MS,
+      notes: [],
+      executors: [baseExecutor({ id: PLATFORM_TICKET_OWNER.grok, provider: "xai" })],
+      heartbeat: null,
+    });
+    const grok = report.platforms.find((row) => row.id === "grok");
+    expect(grok?.quota).toMatchObject({
+      kind: "unavailable",
+      value: PLATFORM_UNAVAILABLE,
+      source: `executor:${PLATFORM_TICKET_OWNER.grok}`,
+    });
+  });
+
+  it("reports fresh hub quota_remaining 0 as estimated zero, not unavailable", () => {
+    const estimatedAt = "2026-12-23T12:00:00+00:00";
+    const report = buildPlatformDailyReport({
+      utc_day: UTC_DAY,
+      now_ms: NOW_MS,
+      notes: [],
+      executors: [
+        baseExecutor({
+          id: PLATFORM_TICKET_OWNER.grok,
+          provider: "xai",
+          quota_remaining: 0,
+          quota_estimated_at: estimatedAt,
+          quota_resets_at: "2026-12-24T00:00:00+00:00",
+        }),
+      ],
+      heartbeat: null,
+    });
+    const grok = report.platforms.find((row) => row.id === "grok");
+    expect(grok?.quota).toEqual({
+      kind: "estimated",
+      value: 0,
+      source: `executor:${PLATFORM_TICKET_OWNER.grok}@${estimatedAt}`,
+    });
+  });
+
   it("keeps stale quota as unavailable, not zero", () => {
     const report = buildPlatformDailyReport({
       utc_day: UTC_DAY,
