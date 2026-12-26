@@ -3119,12 +3119,13 @@
         "T-0143"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-32 quota and tokens. Fresh hub estimate may be estimated; everything else unavailable.",
         "MAKER 2026-12-25: lease on main; branch for E-32 quota/token test coverage.",
-        "MAKER 2026-12-25: PR https://github.com/jackyckma/orbita/pull/139 — quota/token acceptance tests; portfolio 101/101, typecheck green."
+        "MAKER 2026-12-25: PR https://github.com/jackyckma/orbita/pull/139 — quota/token acceptance tests; portfolio 101/101, typecheck green.",
+        "Checker 2026-12-26: PR #139 already merged by founder (8950628). Low risk; verify + e2e-tier-a SUCCESS on 2b0f9bd; unresolved threads 0. Marked done."
       ]
     },
     {
