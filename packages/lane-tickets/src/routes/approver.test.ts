@@ -1,5 +1,9 @@
 import { describe, expect, it } from "vitest";
-import { isApproverKeyAllowed, requiresApproverGate } from "./approver.js";
+import {
+  isApproverKeyAllowed,
+  isPrivilegedKeyAllowed,
+  requiresApproverGate,
+} from "./approver.js";
 
 describe("approver allowlist", () => {
   it("denies everyone when allowlist is empty", () => {
@@ -13,9 +17,19 @@ describe("approver allowlist", () => {
     expect(isApproverKeyAllowed("oauth", allow)).toBe(false);
   });
 
-  it("allows oauth only when explicitly listed", () => {
+  it("never treats the generic oauth placeholder as privileged", () => {
     const allow = new Set(["oauth"]);
-    expect(isApproverKeyAllowed("oauth", allow)).toBe(true);
+    expect(isApproverKeyAllowed("oauth", allow)).toBe(false);
+    expect(
+      isPrivilegedKeyAllowed("oauth", new Set(["oauth"]), new Set()),
+    ).toBe(false);
+  });
+
+  it("allows an explicit per-grant oauth id when listed", () => {
+    const grant = "oauth-grant:11111111-1111-4111-8111-111111111111";
+    expect(isPrivilegedKeyAllowed(grant, new Set([grant]), new Set())).toBe(
+      true,
+    );
   });
 
   it("requires gate for approve and proposed cancel only", () => {
