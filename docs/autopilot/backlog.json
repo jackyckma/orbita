@@ -3144,12 +3144,13 @@
         "T-0145"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-32 docs after the report and the unavailable rule exist in code.",
         "MAKER 2026-12-26: lease on main; branch for platform report docs.",
-        "MAKER 2026-12-26: PR #140 — platforms / platforms_unattributed contract in steward doc + INTERFACE.md; acceptance rg green."
+        "MAKER 2026-12-26: PR #140 — platforms / platforms_unattributed contract in steward doc + INTERFACE.md; acceptance rg green.",
+        "Checker 2026-12-27: PR #140 already merged by founder (1b6ecb7). Low risk; verify + e2e-tier-a SUCCESS on a826196; unresolved threads 0. Marked done."
       ]
     },
     {
