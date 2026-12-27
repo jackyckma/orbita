@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-26T23:05:22.000Z",
       "branch": "cursor/t-0146-platform-report-docs",
-      "pr": 140
+      "pr": 140,
+      "reviewAttempts": 1
     }
   }
 }
