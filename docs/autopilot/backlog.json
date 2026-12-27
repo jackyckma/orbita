@@ -3167,11 +3167,12 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-34 — MCP note_list gains the until bound REST already has.",
-        "MAKER 2026-12-27: lease on main; branch for MCP note_list until."
+        "MAKER 2026-12-27: lease on main; branch for MCP note_list until.",
+        "MAKER 2026-12-27: PR #141 — note_list until wired; acceptance + agent-verify green."
       ]
     },
     {

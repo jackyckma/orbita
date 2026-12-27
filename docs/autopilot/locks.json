@@ -4,8 +4,8 @@
     "T-0147": {
       "by": "maker",
       "since": "2026-12-27T23:03:00.000Z",
-      "branch": null,
-      "pr": null
+      "branch": "cursor/autopilot-maker-lane-execution-bffa",
+      "pr": 141
     }
   }
 }
