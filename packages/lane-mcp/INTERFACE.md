@@ -35,7 +35,18 @@ Per-report optional `sections[].items[]` fields `suggested_replies` and `silent_
 
 | Field | Semantics |
 |-------|-----------|
-| `platforms` | UTC-day rollup for preset platforms `claude`, `chatgpt`, `cursor`, `grok`, `antigravity` (same array in `detail=compact` and `detail=full`). Each row has `id`, `day` (UTC `YYYY-MM-DD` from `until`), `tasks`, `wakes`, `tokens`, `errors`, `quota`, and optional `what` (short titles/outcomes, capped). Each metric is `{ value, kind, source }` where `kind` is `measured`, `estimated`, or `unavailable`. When `kind` is `unavailable`, `value` is the string **`unavailable`** (never `0`, never `null`). Token figures are not copied from `usage_ledger` chat or `assist:*` rows. Cursor Cloud Agent usage API zeros are not token counts. Quota uses fresh hub `executor_*` estimates only (E-30 freshness); missing or stale quota is `unavailable`. |
+| `platforms` | UTC-day rollup for preset platforms `claude`, `chatgpt`, `cursor`, `grok`, `antigravity` (same array in `detail=compact` and `detail=full`). Each row has `id`, `day` (UTC `YYYY-MM-DD` from `until`), `tasks`, `wakes`, `tokens`, `errors`, `quota`, and optional `what` (short titles/outcomes, capped). |
+| `platforms_unattributed` | Single metric for work in the UTC day that did not belong on any platform row (same `{ value, kind, source }` shape as below). `kind` is `measured` when the count is known; omitted rows are not guessed onto a platform. |
+
+**Platform metric object** (on each of `tasks`, `wakes`, `tokens`, `errors`, `quota`, and `platforms_unattributed`):
+
+| Key | Semantics |
+|-----|-----------|
+| `kind` | One of **`measured`** (Orbita-stored, countable), **`estimated`** (fresh hub executor quota estimate per E-30), or **`unavailable`**. |
+| `value` | A non-negative integer when `kind` is `measured` or `estimated`. When `kind` is **`unavailable`**, `value` is the string **`unavailable`** (never numeric `0`, never `null`). |
+| `source` | Provenance label (e.g. `tickets`, `dispatch`, `executor:cursor-cloud-agents`, `usage_ledger`). |
+
+Rules wired in `packages/lane-portfolio/src/platform-daily-report.ts`: **`tokens`** on every platform row is always `kind: unavailable` with `value: "unavailable"` — not copied from `usage_ledger` chat or `assist:*` rows. **Cursor Cloud Agents API** `GET /v1/agents/{id}/usage` returning all zeros for plan-included work is **unavailable**, not zero tokens. **Quota** uses the platform's executor row only when `quotaEstimateState` is fresh (`quota_left` or `short`); then `kind` is `estimated` and `value` is `quota_remaining` (including hub-written **0**). Missing or stale quota is `unavailable`. **Tasks** on ChatGPT/Grok are `unavailable` (not `0`) when tickets were not queried or the owner row is not in the seed; a successful query with zero matches is `measured` **0**.
 
 ## `dispatch_cursor_agent` / `dispatch_status`
 

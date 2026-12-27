@@ -44,7 +44,28 @@ related: docs/autopilot/roadmap.json (E-32, E-33, E-34), docs/personal-steward/p
 | Grok | **measured**：僅限 owner 為 `grok-bot` 的工單，以及 grok 的喚醒筆記（分開列）。grok-bot 目前是 planned。Grok 對話與 Grok Build：**unavailable**。 | **unavailable**。Management API 的 usage 是 xAI API 團隊帳單，不是 SuperGrok 每週用量池。 | **measured**：上述 Orbita 列。產品內：**unavailable**。 | **unavailable**。剩餘百分比在 Grok Settings → Usage。新鮮 executor 估計才標 **estimated**。 |
 | Antigravity | **measured**：heartbeat 的 `engines.antigravity` 只證明 CLI 在不在，以及 `last_result`。每日任務數：**unavailable**，除非工單或 runner 結果能歸到這次執行。種子列 `antigravity` 仍是 planned。 | **unavailable**。官方文件沒有 token 用量 API。 | **measured**：僅當 `last_result` 或工單寫了失敗。否則 **unavailable**。 | **unavailable** 於 Orbita。官方 CLI `agy usage --json`（v1.5.22 起）可在已登入的那台機器印出剩餘量與重置時間；家用 runner 今天沒有把這份輸出寫進 heartbeat。在寫入之前，日報不得填數字。 |
 
-`portfolio_brief` 的第一版只組上表裡 **measured** 與仍新鮮的 **estimated**。其餘欄位的值是字串 `unavailable`，並帶 `source`。沒有任何平台列可以出現捏造的 token 或配額。
+### `portfolio_brief` 的 `platforms` 合約（E-32 已實作）
+
+Hub 工具 `portfolio_brief`（`detail=compact` 與 `detail=full` 相同）在 brief 根上輸出：
+
+- **`platforms`**：長度 5 的陣列，順序為 `claude`、`chatgpt`、`cursor`、`grok`、`antigravity`。每一列有 `id`、`day`（UTC `YYYY-MM-DD`，來自 brief 的 `until`）、`tasks`、`wakes`、`tokens`、`errors`、`quota`，以及可選的 `what`（短文標題／結果，有上限）。
+- **`platforms_unattributed`**：單一計量物件，代表當日無法歸到任一平台列的工作；**不**為了湊數字而把這些列硬塞進某個平台。
+
+六個指標（含 `platforms_unattributed`）共用同一形狀 **`{ value, kind, source }`**：
+
+| `kind` | `value` | 意義 |
+|--------|---------|------|
+| `measured` | 非負整數 | Orbita 已存、可歸因、可數（例如當日 dispatched 的 dispatch 筆記、工單查詢後的件數）。 |
+| `estimated` | 非負整數 | 仍新鮮的 hub executor 配額估計（E-30 四十八小時規則）；**包含 hub 寫入的 `quota_remaining === 0`**。 |
+| `unavailable` | 字串 **`unavailable`** | 量不到或不得猜；**不得**用 `0` 或 `null` 代替缺值。 |
+
+實作規則（與上表對照，程式在 `packages/lane-portfolio/src/platform-daily-report.ts`）：
+
+- **Token**：五個平台列的 `tokens` 永遠是 `kind: unavailable`、`value: "unavailable"`。不讀廠商 API，不把 `usage_ledger` 的 chat／assist token 抄到平台列。Cursor Cloud Agents **`GET /v1/agents/{id}/usage` 在方案內工作回傳全 0** 時，在日報語意裡仍是 **unavailable**，不是「用了 0 token」；創辦人已知：**方案內工作這支 API 回 0 token**。
+- **配額**：只有該平台 executor 列通過 E-30 新鮮度時才是 `estimated`；否則 `unavailable`。
+- **任務**：ChatGPT／Grok 在工單未查詢或種子沒有對應 owner 時是 `unavailable`，不是 0；查詢成功且零筆才是 `measured` 0。
+
+沒有任何平台列可以出現捏造的 token 或配額。合約細節亦見 `packages/lane-mcp/INTERFACE.md` 的 `portfolio_brief` 一節。
 
 Cursor 與 Grok 若同屬 The X Subscription，方案用量池是共用的。日報仍分兩列，但配額在沒有分開的讀數時兩列都是 unavailable，不把同一池拆成兩個假數字。
 
