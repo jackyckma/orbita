@@ -125,6 +125,16 @@ describe("hub chat tool wiring", () => {
     expect(result.text).toContain("2026-12-04T00:00:00.000Z");
   });
 
+  it("rejects note_search limit above 50 before querying notes", async () => {
+    const result = await executeHubTool(
+      "note_search",
+      { query: "orbita", limit: 51 },
+      deps(null),
+    );
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("limit must be an integer from 1 to 50");
+  });
+
   it("rejects an unknown portfolio_brief detail before reading notes", async () => {
     const result = await executeHubTool(
       "portfolio_brief",

@@ -18,6 +18,7 @@ import {
   listNotesPage,
   noteListHasFrontmatterFilters,
   parseNoteListFilters,
+  parseNoteSearchFilters,
   searchNotesDetailed,
   upsertMemory,
   upsertNote,
@@ -350,12 +351,18 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
   {
     name: "note_search",
     description:
-      "Search notes. Uses embeddings when they are available, otherwise keyword match on title and body. The result includes retrieval (vector or keyword) and embedding status.",
+      "Search notes. Uses embeddings when they are available, otherwise keyword match on title and body. The result includes retrieval (vector or keyword), embedding status, and optional next_cursor when more hits exist. Optional filters: frontmatter project and type; since (ISO inclusive on updated_at); until (ISO exclusive on updated_at). Pagination: limit (default 20, max 50) and opaque cursor; top_k is a legacy alias (max 20). Query is required.",
     parameters: {
       type: "object",
       properties: {
         query: { type: "string" },
         top_k: { type: "integer", minimum: 1, maximum: 20 },
+        limit: { type: "integer", minimum: 1, maximum: 50 },
+        project: { type: "string" },
+        type: { type: "string" },
+        since: { type: "string", description: "ISO-8601 inclusive lower bound on updated_at" },
+        until: { type: "string", description: "ISO-8601 exclusive upper bound on updated_at" },
+        cursor: { type: "string" },
       },
       required: ["query"],
     },
@@ -760,24 +767,49 @@ export async function executeHubTool(
       case "note_search": {
         const query = reqString(input, "query");
         if (isFail(query)) return query;
-        let topK = memoryEnv.MEMORY_TOP_K ?? 8;
         if (input.top_k !== undefined) {
           const n = input.top_k;
           if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 20) {
             return fail("top_k must be an integer from 1 to 20");
           }
-          topK = n;
         }
-        return ok(
-          await searchNotesDetailed(
-            memoryDb,
-            clientId,
-            query,
-            memoryEnv,
-            topK,
-            deps.externalAgentKeyIds,
-          ),
-        );
+        if (input.limit !== undefined) {
+          const n = input.limit;
+          if (typeof n !== "number" || !Number.isInteger(n) || n < 1 || n > 50) {
+            return fail("limit must be an integer from 1 to 50");
+          }
+        }
+        if (input.cursor !== undefined && typeof input.cursor !== "string") {
+          return fail("cursor must be a string");
+        }
+        try {
+          return ok(
+            await searchNotesDetailed(
+              memoryDb,
+              clientId,
+              query,
+              memoryEnv,
+              {
+                top_k: input.top_k as number | undefined,
+                limit: input.limit as number | undefined,
+                cursor: input.cursor as string | undefined,
+                filters: parseNoteSearchFilters({
+                  project:
+                    typeof input.project === "string" ? input.project : undefined,
+                  type: typeof input.type === "string" ? input.type : undefined,
+                  since: typeof input.since === "string" ? input.since : undefined,
+                  until: typeof input.until === "string" ? input.until : undefined,
+                }),
+              },
+              deps.externalAgentKeyIds,
+            ),
+          );
+        } catch (err) {
+          if (err instanceof Error && err.message === "Invalid cursor") {
+            return fail("Invalid cursor");
+          }
+          throw err;
+        }
       }
       case "note_neighbors": {
         const id = reqUuid(input, "id");

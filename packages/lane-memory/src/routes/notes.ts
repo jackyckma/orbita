@@ -12,6 +12,7 @@ import {
   listNoteLinksFrom,
   listNotesPage,
   parseNoteListFilters,
+  parseNoteSearchFilters,
   searchNotesDetailed,
   upsertNote,
 } from "../notes-service.js";
@@ -172,6 +173,12 @@ export function createNoteRoutes(
       query: z.object({
         q: z.string().min(1),
         top_k: z.coerce.number().int().min(1).max(20).optional(),
+        limit: z.coerce.number().int().min(1).max(50).optional(),
+        project: z.string().optional(),
+        type: z.string().optional(),
+        since: z.string().optional(),
+        until: z.string().optional(),
+        cursor: z.string().optional(),
       }),
     },
     responses: {
@@ -195,6 +202,7 @@ export function createNoteRoutes(
                 reason: z.string().optional(),
                 detail: z.string().optional(),
               }),
+              next_cursor: z.string().optional(),
             }),
           },
         },
@@ -204,16 +212,28 @@ export function createNoteRoutes(
 
   app.openapi(searchRoute, async (c) => {
     const auth = getAuth(c);
-    const { q, top_k: topK } = c.req.valid("query");
-    const result = await searchNotesDetailed(
-      db,
-      auth.clientId,
-      q,
-      env,
-      topK ?? 8,
-      await externalKeys(auth.clientId),
-    );
-    return c.json(result, 200);
+    const query = c.req.valid("query");
+    try {
+      const result = await searchNotesDetailed(
+        db,
+        auth.clientId,
+        query.q,
+        env,
+        {
+          top_k: query.top_k,
+          limit: query.limit,
+          cursor: query.cursor,
+          filters: parseNoteSearchFilters(query),
+        },
+        await externalKeys(auth.clientId),
+      );
+      return c.json(result, 200);
+    } catch (err) {
+      if (err instanceof Error && err.message === "Invalid cursor") {
+        throw badRequest("Invalid cursor");
+      }
+      throw err;
+    }
   });
 
   const exportRoute = createRoute({
