@@ -70,6 +70,9 @@
       "display_name": "jackyma.info",
       "github": "jackyckma/AutoOrbit",
       "github_default_branch": "main",
+      "coolify_applications": [
+        { "uuid": "j6hlq608opn5dmqrnxnol0dd", "name": "consultant" }
+      ],
       "zeabur_project_name": null,
       "runtime_report_url": null,
       "expected_cadence_hours": 24,
@@ -114,6 +117,9 @@
       "display_name": "MyNote",
       "github": "jackyckma/mynote",
       "github_default_branch": "main",
+      "coolify_applications": [
+        { "uuid": "ynbbymdzu0lm85i6zcwf1d0w", "name": "mynote" }
+      ],
       "zeabur_project_name": null,
       "runtime_report_url": null,
       "expected_cadence_hours": 24,
