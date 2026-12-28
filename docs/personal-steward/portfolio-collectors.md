@@ -87,6 +87,8 @@ The vault row wins when it exists. A non-hub harness with no `coolify_api` row f
 | slug | Coolify application | uuid |
 |------|---------------------|------|
 | `orbita` | `orbita-api` | `wtbjxr5k24nsiw624qqa7vl2` |
+| `mynote` | `mynote` | `ynbbymdzu0lm85i6zcwf1d0w` |
+| `jackyma-info` | `consultant` | `j6hlq608opn5dmqrnxnol0dd` |
 
 A project with no uuid is **skipped** (`not_configured`). It does not get `status: failed` and it does not ask anyone to restore Zeabur.
 
@@ -107,4 +109,4 @@ Harness template `portfolio-zeabur-collect@v1` with `application.collector=portf
 |------|--------|----------------|
 | `mynote` | `jackyckma/mynote` | same slug, tier 1 |
 
-`enabled` is true, so the 06:00 UTC repo collector writes a report. No Coolify application uuid is recorded, so the deploy line stays skipped (`not_configured`). This row is appended after the older projects so it does not sit in the same array slot as the open registry edit for `jackyma-info` and `agent-mind-en`.
+`enabled` is true, so the 06:00 UTC repo collector writes a report. Coolify application `mynote` (`ynbbymdzu0lm85i6zcwf1d0w`) is on the registry row for the deploy line. This row is appended after the older projects so it does not sit in the same array slot as the open registry edit for `jackyma-info` and `agent-mind-en`.

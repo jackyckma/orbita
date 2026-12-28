@@ -46,7 +46,9 @@ function expectCovered(registry: PortfolioRegistry) {
     runtime_report_url: null,
     zeabur_project_name: null,
   });
-  expect(bySlug["jackyma-info"]?.coolify_applications ?? []).toEqual([]);
+  expect(bySlug["jackyma-info"]?.coolify_applications ?? []).toEqual([
+    { uuid: "j6hlq608opn5dmqrnxnol0dd", name: "consultant" },
+  ]);
   expect(bySlug["agent-mind-en"]?.coolify_applications ?? []).toEqual([]);
   expect(isLikelyPrivateRepo(bySlug["jackyma-info"]!)).toBe(false);
   expect(isLikelyPrivateRepo(bySlug["agent-mind-en"]!)).toBe(false);
@@ -130,10 +132,22 @@ describe("portfolio registry charter coverage", () => {
         status: "degraded",
         source_sha: "abc1234",
       }),
+      expect.objectContaining({
+        edge: "deploy",
+        status: null,
+        source_sha: null,
+        updated_at: null,
+      }),
     ]);
     expect(jacky?.edges[0]?.sections.shipped).toContain("#4");
     expect(jacky?.edges[0]?.sections.risks).toContain("Pull requests:read");
-    expect(jacky?.staleness).toEqual([]);
+    expect(jacky?.staleness).toEqual([
+      expect.objectContaining({
+        edge: "deploy",
+        status: "stale",
+        message: "deploy line: no report ever collected for jackyma-info",
+      }),
+    ]);
 
     const book = brief.projects.find((item) => item.slug === "agent-mind-en");
     expect(book).toMatchObject({

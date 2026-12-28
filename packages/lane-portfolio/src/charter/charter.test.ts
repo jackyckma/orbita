@@ -385,7 +385,9 @@ describe("personal-jacky charter seed", () => {
       runtime_report_url: null,
       zeabur_project_name: null,
     });
-    expect(project?.coolify_applications ?? []).toEqual([]);
+    expect(project?.coolify_applications ?? []).toEqual([
+      { uuid: "ynbbymdzu0lm85i6zcwf1d0w", name: "mynote" },
+    ]);
     const charters = personalJackyCharterSeeds.map((seed) => asCharter(seed.slug));
     expect(charterForRegistryProject(project!, charters)?.slug).toBe("mynote");
 
@@ -438,8 +440,20 @@ describe("personal-jacky charter seed", () => {
         status: "ok",
         source_sha: "abc1234",
       }),
+      expect.objectContaining({
+        edge: "deploy",
+        status: null,
+        source_sha: null,
+        updated_at: null,
+      }),
     ]);
     expect(mynote?.edges[0]?.sections.shipped).toContain("viewer");
-    expect(mynote?.staleness).toEqual([]);
+    expect(mynote?.staleness).toEqual([
+      expect.objectContaining({
+        edge: "deploy",
+        status: "stale",
+        message: "deploy line: no report ever collected for mynote",
+      }),
+    ]);
   });
 });
