@@ -3193,10 +3193,11 @@
         "T-0147"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
-        "PLAN 2026-12-20: E-34 search filters and paging. Indexes are T-0151."
+        "PLAN 2026-12-20: E-34 search filters and paging. Indexes are T-0151.",
+        "MAKER 2026-12-28: lease on main; implementing filters + cursor paging."
       ]
     },
     {
