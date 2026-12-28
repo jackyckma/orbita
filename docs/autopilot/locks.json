@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-27T23:03:00.000Z",
       "branch": "cursor/autopilot-maker-lane-execution-bffa",
-      "pr": 141
+      "pr": 141,
+      "reviewAttempts": 1
     }
   }
 }
