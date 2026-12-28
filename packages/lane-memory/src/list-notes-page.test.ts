@@ -30,6 +30,19 @@ describe("buildNoteListSql", () => {
     expect(values).toContain("report");
     expect(values).toContain("mynote");
   });
+
+  it("adds an exclusive until bound on updated_at", () => {
+    const until = "2026-06-15T12:00:00.000Z";
+    const { text, values } = buildNoteListSql({
+      clientId: "c1",
+      filters: { until: new Date(until) },
+      cursor: null,
+      limit: 50,
+      includeFrontmatter: false,
+    });
+    expect(text).toContain("updated_at <");
+    expect(values).toContain(until);
+  });
 });
 
 describe.skipIf(!databaseUrl)("listNotesPage integration", () => {
@@ -116,6 +129,28 @@ describe.skipIf(!databaseUrl)("listNotesPage integration", () => {
       cursor: total.next_cursor,
     });
     expect(rest.notes.length).toBeGreaterThan(50);
+
+    const olderId = randomUUID();
+    const newerId = randomUUID();
+    await db.client.unsafe(
+      `INSERT INTO notes (id, client_id, title, body, frontmatter, updated_at, created_at)
+       VALUES ($1, $2, 'older', 'body', '{}'::jsonb, $3::timestamptz, $3::timestamptz),
+              ($4, $2, 'newer', 'body', '{}'::jsonb, $5::timestamptz, $5::timestamptz)`,
+      [
+        olderId,
+        clientId,
+        "2026-06-10T00:00:00.000Z",
+        newerId,
+        "2026-06-20T00:00:00.000Z",
+      ],
+    );
+    const untilBound = await listNotesPage(db, clientId, {
+      limit: 50,
+      filters: { until: new Date("2026-06-15T12:00:00.000Z") },
+    });
+    const returnedIds = untilBound.notes.map((note) => note.id);
+    expect(returnedIds).toContain(olderId);
+    expect(returnedIds).not.toContain(newerId);
 
     await db.client.unsafe(`DELETE FROM notes WHERE client_id = $1`, [clientId]);
   });

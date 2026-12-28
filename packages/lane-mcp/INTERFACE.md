@@ -10,6 +10,7 @@ List notes for the authenticated `client_id`.
 |----------|-----------|
 | `type`, `kind`, `project`, `read_status`, `status` | Frontmatter equality (case-insensitive string fields). Allow-list only. |
 | `updated_since` | ISO-8601 inclusive lower bound on `updated_at` (same as REST `since`). |
+| `until` | ISO-8601 exclusive upper bound on `updated_at` (same as REST `until`). Invalid values are ignored. |
 | `limit` | Page size, default 50, max 200. |
 | `cursor` | Opaque pagination token from a previous `next_cursor`. |
 | `include_frontmatter` | When `true`, each note includes `frontmatter` (not `body`). |
