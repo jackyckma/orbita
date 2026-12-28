@@ -3167,12 +3167,13 @@
       ],
       "deps": [],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-34 — MCP note_list gains the until bound REST already has.",
         "MAKER 2026-12-27: lease on main; branch for MCP note_list until.",
-        "MAKER 2026-12-27: PR #141 — note_list until wired; acceptance + agent-verify green."
+        "MAKER 2026-12-27: PR #141 — note_list until wired; acceptance + agent-verify green.",
+        "CHECKER 2026-12-28: PR #141 already merged by founder (04fdb58); low risk; verify + e2e-tier-a SUCCESS; T-0147 done."
       ]
     },
     {
