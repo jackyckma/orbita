@@ -477,8 +477,22 @@ export function createNoteRoutes(
       const neighbors = await getNoteNeighbors(db, auth.clientId, id, {
         depth: query.depth,
         includeIncoming: query.include_incoming,
+        includeBody: true,
       });
-      return c.json({ root_id: id, neighbors }, 200);
+      return c.json(
+        {
+          root_id: id,
+          neighbors: neighbors.map((neighbor) => ({
+            id: neighbor.id,
+            title: neighbor.title,
+            body: neighbor.body ?? "",
+            depth: neighbor.depth,
+            rel: neighbor.rel,
+            direction: neighbor.direction,
+          })),
+        },
+        200,
+      );
     } catch (err) {
       const message = err instanceof Error ? err.message : String(err);
       if (message === "Note not found") throw notFound(message);

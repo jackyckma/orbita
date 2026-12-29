@@ -312,6 +312,22 @@
           "id": {
             "type": "string",
             "format": "uuid"
+          },
+          "direction": {
+            "type": "string",
+            "enum": [
+              "out",
+              "in",
+              "both"
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 200
+          },
+          "cursor": {
+            "type": "string"
           }
         },
         "required": [
@@ -374,6 +390,14 @@
             "maximum": 5
           },
           "include_incoming": {
+            "type": "boolean"
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100
+          },
+          "include_body": {
             "type": "boolean"
           }
         },

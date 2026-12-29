@@ -11,9 +11,10 @@ import {
   createNoteLink,
   getMemoryByKey,
   getNoteById,
+  decodeNoteLinkCursor,
   getNoteNeighbors,
   listMemories,
-  listNoteLinksFrom,
+  listNoteLinksPage,
   decodeNoteListCursor,
   listNotesPage,
   noteListHasFrontmatterFilters,
@@ -383,22 +384,31 @@ export const HUB_CHAT_TOOL_SPECS: HubChatToolSpec[] = [
   },
   {
     name: "note_links",
-    description: "List outgoing edges from a note.",
+    description:
+      "List edges for a note. direction out (default), in, or both. Pagination: limit (default 50, max 200) and opaque cursor; response includes next_cursor when more rows exist. Each link has from_id, to_id, rel, direction, created_at (no body).",
     parameters: {
       type: "object",
-      properties: { id: { type: "string" } },
+      properties: {
+        id: { type: "string" },
+        direction: { type: "string", enum: ["out", "in", "both"] },
+        limit: { type: "integer", minimum: 1, maximum: 200 },
+        cursor: { type: "string" },
+      },
       required: ["id"],
     },
   },
   {
     name: "note_neighbors",
-    description: "Graph traverse from a note id (BFS, depth-limited).",
+    description:
+      "Graph traverse from a note id (BFS, depth-limited; service depth cap unchanged). limit default 50 max 100. Neighbors omit body unless include_body=true.",
     parameters: {
       type: "object",
       properties: {
         id: { type: "string" },
         depth: { type: "integer", minimum: 1, maximum: 5 },
         include_incoming: { type: "boolean" },
+        limit: { type: "integer", minimum: 1, maximum: 100 },
+        include_body: { type: "boolean" },
       },
       required: ["id"],
     },
@@ -822,19 +832,85 @@ export async function executeHubTool(
           }
           depth = n;
         }
+        if (input.limit !== undefined) {
+          if (
+            typeof input.limit !== "number" ||
+            !Number.isInteger(input.limit) ||
+            input.limit < 1 ||
+            input.limit > 100
+          ) {
+            return fail("limit must be an integer from 1 to 100");
+          }
+        }
+        if (
+          input.include_body !== undefined &&
+          typeof input.include_body !== "boolean"
+        ) {
+          return fail("include_body must be a boolean");
+        }
         const includeIncoming =
           typeof input.include_incoming === "boolean" ? input.include_incoming : undefined;
-        return ok({
-          neighbors: await getNoteNeighbors(memoryDb, clientId, id, {
+        try {
+          const neighbors = await getNoteNeighbors(memoryDb, clientId, id, {
             depth,
             includeIncoming,
-          }),
-        });
+            limit: typeof input.limit === "number" ? input.limit : undefined,
+            includeBody: input.include_body === true,
+          });
+          return ok({ neighbors });
+        } catch (err) {
+          if (err instanceof Error && err.message === "Note not found") {
+            return fail("Note not found");
+          }
+          throw err;
+        }
       }
       case "note_links": {
         const id = reqUuid(input, "id");
         if (isFail(id)) return id;
-        return ok({ links: await listNoteLinksFrom(memoryDb, clientId, id) });
+        let direction: "out" | "in" | "both" | undefined;
+        if (input.direction !== undefined) {
+          if (input.direction !== "out" && input.direction !== "in" && input.direction !== "both") {
+            return fail("direction must be out, in, or both");
+          }
+          direction = input.direction;
+        }
+        if (input.limit !== undefined) {
+          if (
+            typeof input.limit !== "number" ||
+            !Number.isInteger(input.limit) ||
+            input.limit < 1 ||
+            input.limit > 200
+          ) {
+            return fail("limit must be an integer from 1 to 200");
+          }
+        }
+        const cursor = optString(input, "cursor");
+        if (input.cursor !== undefined && input.cursor !== null && cursor === null) {
+          return fail("cursor must be a string");
+        }
+        if (cursor && !decodeNoteLinkCursor(cursor)) {
+          return fail("cursor is invalid");
+        }
+        try {
+          const page = await listNoteLinksPage(memoryDb, clientId, id, {
+            direction,
+            limit: typeof input.limit === "number" ? input.limit : undefined,
+            cursor: cursor ?? undefined,
+          });
+          if (page.next_cursor) {
+            return ok({ links: page.links, next_cursor: page.next_cursor });
+          }
+          return ok({ links: page.links });
+        } catch (err) {
+          if (err instanceof Error && err.message === "Invalid cursor") {
+            return fail("Invalid cursor");
+          }
+          if (err instanceof Error && err.message === "Note not found") {
+            return fail("Note not found");
+          }
+          throw err;
+        }
       }
       case "project_list": {
         if (!deps.charters) return fail("project charters are not configured");

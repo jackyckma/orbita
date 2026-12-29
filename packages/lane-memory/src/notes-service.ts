@@ -12,6 +12,15 @@ import {
 import type { EmbedFailureReason } from "./embed.js";
 import { getEmbedLogger } from "./embed-log.js";
 import {
+  clampNoteLinkLimit,
+  clampNoteNeighborLimit,
+  decodeNoteLinkCursor,
+  encodeNoteLinkCursor,
+  type NoteLinkCursorPayload,
+  type NoteLinksListDirection,
+  parseNoteLinksDirection,
+} from "./note-link-cursor.js";
+import {
   clampNoteListLimit,
   decodeNoteListCursor,
   encodeNoteListCursor,
@@ -83,6 +92,21 @@ export type NoteLinkRecord = {
   to_id: string;
   rel: string;
   created_at: string;
+};
+
+export type NoteLinkEdge = NoteLinkRecord & {
+  direction: "out" | "in";
+};
+
+export type ListNoteLinksPageOptions = {
+  direction?: NoteLinksListDirection;
+  limit?: number;
+  cursor?: string;
+};
+
+export type ListNoteLinksPageResult = {
+  links: NoteLinkEdge[];
+  next_cursor?: string;
 };
 
 export type EmbeddingMeta = {
@@ -541,10 +565,146 @@ export async function listNoteLinksTo(
   }));
 }
 
+type NoteLinkRow = {
+  from_id: string;
+  to_id: string;
+  rel: string;
+  created_at: Date | string;
+  direction: "out" | "in";
+};
+
+function buildNoteLinkKeysetSql(
+  values: Array<string | number>,
+  cursor: NoteLinkCursorPayload,
+  startParam: number,
+): string {
+  const at = startParam;
+  const from = startParam + 1;
+  const to = startParam + 2;
+  const rel = startParam + 3;
+  values.push(cursor.created_at, cursor.from_id, cursor.to_id, cursor.rel);
+  return `AND (
+    created_at < $${at}::timestamptz
+    OR (created_at = $${at}::timestamptz AND from_id < $${from}::uuid)
+    OR (created_at = $${at}::timestamptz AND from_id = $${from}::uuid AND to_id < $${to}::uuid)
+    OR (created_at = $${at}::timestamptz AND from_id = $${from}::uuid AND to_id = $${to}::uuid AND rel < $${rel})
+  )`;
+}
+
+export function buildNoteLinksSql(opts: {
+  clientId: string;
+  noteId: string;
+  direction: NoteLinksListDirection;
+  cursor: NoteLinkCursorPayload | null;
+  limit: number;
+}): { text: string; values: Array<string | number> } {
+  const values: Array<string | number> = [opts.clientId, opts.noteId];
+  const fetchLimit = opts.limit + 1;
+  const keyset = opts.cursor ? buildNoteLinkKeysetSql(values, opts.cursor, 3) : "";
+
+  const outSelect = `SELECT from_id, to_id, rel, created_at, 'out'::text AS direction
+    FROM note_links
+    WHERE client_id = $1 AND from_id = $2::uuid ${keyset}`;
+
+  const inSelect = `SELECT from_id, to_id, rel, created_at, 'in'::text AS direction
+    FROM note_links
+    WHERE client_id = $1 AND to_id = $2::uuid ${keyset}`;
+
+  if (opts.direction === "out") {
+    return {
+      text: `${outSelect}
+        ORDER BY created_at DESC, from_id DESC, to_id DESC, rel DESC
+        LIMIT ${fetchLimit}`,
+      values,
+    };
+  }
+  if (opts.direction === "in") {
+    return {
+      text: `${inSelect}
+        ORDER BY created_at DESC, from_id DESC, to_id DESC, rel DESC
+        LIMIT ${fetchLimit}`,
+      values,
+    };
+  }
+
+  return {
+    text: `SELECT * FROM (
+      ${outSelect}
+      UNION ALL
+      ${inSelect}
+    ) links
+    ORDER BY created_at DESC, from_id DESC, to_id DESC, rel DESC
+    LIMIT ${fetchLimit}`,
+    values,
+  };
+}
+
+function toNoteLinkEdge(row: NoteLinkRow): NoteLinkEdge {
+  const createdAt =
+    row.created_at instanceof Date
+      ? row.created_at.toISOString()
+      : new Date(row.created_at).toISOString();
+  return {
+    from_id: row.from_id,
+    to_id: row.to_id,
+    rel: row.rel,
+    created_at: createdAt,
+    direction: row.direction,
+  };
+}
+
+export async function listNoteLinksPage(
+  db: MemoryDb,
+  clientId: string,
+  noteId: string,
+  options?: ListNoteLinksPageOptions,
+): Promise<ListNoteLinksPageResult> {
+  const direction = parseNoteLinksDirection(options?.direction);
+  const limit = clampNoteLinkLimit(options?.limit);
+  const decoded = options?.cursor ? decodeNoteLinkCursor(options.cursor) : null;
+  if (options?.cursor && !decoded) {
+    throw new Error("Invalid cursor");
+  }
+
+  const note = await getNoteById(db, clientId, noteId);
+  if (!note) {
+    throw new Error("Note not found");
+  }
+
+  const { text, values } = buildNoteLinksSql({
+    clientId,
+    noteId,
+    direction,
+    cursor: decoded,
+    limit,
+  });
+
+  const rows = await db.client.unsafe<NoteLinkRow[]>(text, values);
+  const hasMore = rows.length > limit;
+  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  const links = pageRows.map(toNoteLinkEdge);
+
+  if (!hasMore || pageRows.length === 0) {
+    return { links };
+  }
+
+  const last = pageRows[pageRows.length - 1]!;
+  return {
+    links,
+    next_cursor: encodeNoteLinkCursor({
+      created_at: toNoteLinkEdge(last).created_at,
+      from_id: last.from_id,
+      to_id: last.to_id,
+      rel: last.rel,
+      direction: last.direction,
+    }),
+  };
+}
+
 export type NoteNeighbor = {
   id: string;
   title: string | null;
-  body: string;
+  body?: string;
   depth: number;
   rel: string;
   direction: "out" | "in";
@@ -553,6 +713,8 @@ export type NoteNeighbor = {
 export type GetNoteNeighborsOptions = {
   depth?: number;
   includeIncoming?: boolean;
+  limit?: number;
+  includeBody?: boolean;
 };
 
 export async function getNoteNeighbors(
@@ -563,6 +725,8 @@ export async function getNoteNeighbors(
 ): Promise<NoteNeighbor[]> {
   const maxDepth = Math.min(Math.max(options?.depth ?? 1, 1), 4);
   const includeIncoming = options?.includeIncoming ?? true;
+  const neighborLimit = clampNoteNeighborLimit(options?.limit);
+  const includeBody = options?.includeBody ?? false;
 
   const root = await getNoteById(db, clientId, startId);
   if (!root) {
@@ -584,14 +748,16 @@ export async function getNoteNeighbors(
         seen.add(link.to_id);
         const note = await getNoteById(db, clientId, link.to_id);
         if (!note) continue;
-        out.push({
+        const neighbor: NoteNeighbor = {
           id: note.id,
           title: note.title,
-          body: note.body,
           depth: node.depth + 1,
           rel: link.rel,
           direction: "out",
-        });
+        };
+        if (includeBody) neighbor.body = note.body;
+        out.push(neighbor);
+        if (out.length >= neighborLimit) return out;
         nextFrontier.push({ id: link.to_id, depth: node.depth + 1 });
       }
 
@@ -602,14 +768,16 @@ export async function getNoteNeighbors(
           seen.add(link.from_id);
           const note = await getNoteById(db, clientId, link.from_id);
           if (!note) continue;
-          out.push({
+          const neighbor: NoteNeighbor = {
             id: note.id,
             title: note.title,
-            body: note.body,
             depth: node.depth + 1,
             rel: link.rel,
             direction: "in",
-          });
+          };
+          if (includeBody) neighbor.body = note.body;
+          out.push(neighbor);
+          if (out.length >= neighborLimit) return out;
           nextFrontier.push({ id: link.from_id, depth: node.depth + 1 });
         }
       }
@@ -1047,8 +1215,10 @@ export async function getNoteContext(
       const neighbors = await getNoteNeighbors(db, clientId, options.graphFrom, {
         depth: options.depth,
         includeIncoming: options.includeIncoming,
+        includeBody: true,
       });
       for (const neighbor of neighbors) {
+        if (!neighbor.body) continue;
         byId.set(neighbor.id, {
           id: neighbor.id,
           title: neighbor.title,

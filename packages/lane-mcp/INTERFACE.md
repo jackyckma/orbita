@@ -39,6 +39,33 @@ Response: `{ "notes": [...], "retrieval": "vector" \| "keyword", "embedding": { 
 
 REST mirror: `GET /v1/notes/search?q=…` with the same optional query params (`limit`, `top_k`, `project`, `type`, `since`, `until`, `cursor`).
 
+## `note_links`
+
+List directed edges for a note (`id` required) for the authenticated `client_id`.
+
+| Argument | Semantics |
+|----------|-----------|
+| `direction` | `out` (default), `in`, or `both`. Incoming edges appear only when `direction` is `in` or `both`. |
+| `limit` | Page size, default **50**, max **200**. |
+| `cursor` | Opaque pagination token from a previous `next_cursor`. |
+
+Response: `{ "links": [{ "from_id", "to_id", "rel", "direction", "created_at" }] }` — no `body` on links. When more rows exist, `next_cursor` is included.
+
+Ordering: `created_at` descending, `from_id` / `to_id` / `rel` tiebreak.
+
+## `note_neighbors`
+
+BFS graph neighbors from a root note (`id` required).
+
+| Argument | Semantics |
+|----------|-----------|
+| `depth` | Hop depth **1–5** accepted at the tool; the memory service depth cap is unchanged (max **4**). |
+| `include_incoming` | When `false`, traverse outgoing edges only (default follows service: include incoming). |
+| `limit` | Max neighbors returned, default **50**, max **100**. |
+| `include_body` | When `true`, each neighbor includes `body`; **omitted by default** (no `body` field). |
+
+Response: `{ "neighbors": [{ "id", "title", "depth", "rel", "direction", "body"? }] }`.
+
 ## `portfolio_brief`
 
 Rolls up the latest in-period hub reports into a compact founder brief. Report shape is defined in `docs/autopilot/report.schema.json`; section ids are unchanged — exactly six, in order: `intent_vs_actual`, `shipped`, `needs_founder`, `autopilot`, `risks`, `ask`.
