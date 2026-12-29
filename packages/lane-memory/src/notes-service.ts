@@ -18,6 +18,16 @@ import {
   NOTE_LIST_DEFAULT_LIMIT,
 } from "./note-list-cursor.js";
 import {
+  decodeNoteSearchCursor,
+  encodeNoteSearchCursor,
+  resolveNoteSearchLimit,
+} from "./note-search-cursor.js";
+import {
+  appendNoteSearchFilterClauses,
+  type NoteSearchFilters,
+  parseNoteSearchFilters,
+} from "./note-search-filters.js";
+import {
   noteListFrontmatterEqualities,
   type NoteListFilters,
   type NoteListFrontmatterFilterKey,
@@ -620,11 +630,22 @@ export type NoteSearchHit = {
 
 export type NoteSearchRetrieval = "vector" | "keyword";
 
+export type SearchNotesParams = {
+  limit?: number;
+  top_k?: number;
+  cursor?: string;
+  filters?: NoteSearchFilters;
+};
+
 export type NoteSearchResult = {
   notes: NoteSearchHit[];
   retrieval: NoteSearchRetrieval;
   embedding: { status: "ok" | "unavailable"; reason?: string; detail?: string };
+  next_cursor?: string;
 };
+
+export type { NoteSearchFilters };
+export { parseNoteSearchFilters };
 
 /** ILIKE patterns for title+body keyword search. Tokens shorter than 2 characters are dropped. */
 export function keywordSearchPatterns(query: string): string[] {
@@ -686,10 +707,17 @@ function toSearchHit(
   );
 }
 
-async function countEmbeddedNotes(db: MemoryDb, clientId: string): Promise<number> {
+async function countEmbeddedNotes(
+  db: MemoryDb,
+  clientId: string,
+  filters: NoteSearchFilters = {},
+): Promise<number> {
+  const clauses = ["client_id = $1", "embedding IS NOT NULL"];
+  const values: Array<string | number> = [clientId];
+  appendNoteSearchFilterClauses(clauses, values, 2, filters);
   const rows = await db.client.unsafe<Array<{ count: number }>>(
-    `SELECT count(*)::int AS count FROM notes WHERE client_id = $1 AND embedding IS NOT NULL`,
-    [clientId],
+    `SELECT count(*)::int AS count FROM notes WHERE ${clauses.join(" AND ")}`,
+    values,
   );
   return rows[0]?.count ?? 0;
 }
@@ -698,13 +726,16 @@ async function keywordSearchNotes(
   db: MemoryDb,
   clientId: string,
   queryText: string,
-  topK: number,
+  limit: number,
+  offset: number,
+  filters: NoteSearchFilters,
   externalAgentKeyIds?: ReadonlySet<string>,
-): Promise<NoteSearchHit[]> {
+): Promise<{ hits: NoteSearchHit[]; hasMore: boolean }> {
   const patterns = keywordSearchPatterns(queryText);
-  if (patterns.length === 0) return [];
+  if (patterns.length === 0) return { hits: [], hasMore: false };
   const params: Array<string | number> = [clientId];
-  const clauses: string[] = [];
+  const clauses: string[] = ["client_id = $1"];
+  appendNoteSearchFilterClauses(clauses, params, 2, filters);
   for (const pattern of patterns) {
     params.push(pattern);
     const index = params.length;
@@ -712,16 +743,69 @@ async function keywordSearchNotes(
       `(COALESCE(title, '') ILIKE $${index} OR body ILIKE $${index})`,
     );
   }
-  params.push(topK);
+  params.push(offset);
+  const offsetIndex = params.length;
+  params.push(limit + 1);
+  const limitIndex = params.length;
   const rows = await db.client.unsafe<NoteSearchRow[]>(
     `SELECT id, title, body, updated_at, author_api_key_id
      FROM notes
-     WHERE client_id = $1 AND ${clauses.join(" AND ")}
-     ORDER BY updated_at DESC
-     LIMIT $${params.length}`,
+     WHERE ${clauses.join(" AND ")}
+     ORDER BY updated_at DESC, id DESC
+     OFFSET $${offsetIndex}
+     LIMIT $${limitIndex}`,
     params,
   );
-  return rows.map((row) => toSearchHit(row, externalAgentKeyIds));
+  const hasMore = rows.length > limit;
+  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  return {
+    hits: pageRows.map((row) => toSearchHit(row, externalAgentKeyIds)),
+    hasMore,
+  };
+}
+
+async function vectorSearchNotes(
+  db: MemoryDb,
+  clientId: string,
+  vector: string,
+  limit: number,
+  offset: number,
+  filters: NoteSearchFilters,
+  externalAgentKeyIds?: ReadonlySet<string>,
+): Promise<{ hits: NoteSearchHit[]; hasMore: boolean }> {
+  const params: Array<string | number> = [clientId];
+  const clauses = ["client_id = $1", "embedding IS NOT NULL"];
+  const nextIndex = appendNoteSearchFilterClauses(clauses, params, 2, filters);
+  params.push(vector);
+  const vectorIndex = nextIndex;
+  params.push(offset);
+  const offsetIndex = params.length;
+  params.push(limit + 1);
+  const limitIndex = params.length;
+  const rows = await db.client.unsafe<NoteSearchRow[]>(
+    `SELECT id, title, body, updated_at, author_api_key_id
+     FROM notes
+     WHERE ${clauses.join(" AND ")}
+     ORDER BY embedding <=> $${vectorIndex}::vector
+     OFFSET $${offsetIndex}
+     LIMIT $${limitIndex}`,
+    params,
+  );
+  const hasMore = rows.length > limit;
+  const pageRows = hasMore ? rows.slice(0, limit) : rows;
+  return {
+    hits: pageRows.map((row) => toSearchHit(row, externalAgentKeyIds)),
+    hasMore,
+  };
+}
+
+function searchNextCursor(
+  offset: number,
+  pageSize: number,
+  hasMore: boolean,
+): string | undefined {
+  if (!hasMore) return undefined;
+  return encodeNoteSearchCursor({ offset: offset + pageSize });
 }
 
 function logKeywordFallback(env: MemoryEnv, reason: string): void {
@@ -740,51 +824,91 @@ function logKeywordFallback(env: MemoryEnv, reason: string): void {
  * A configured provider that returns no neighbours, while some notes are embedded,
  * stays an empty vector result (a real miss, not a silent outage).
  */
+function normalizeSearchRequest(
+  legacyOrParams?: number | SearchNotesParams,
+): { limit: number; offset: number; filters: NoteSearchFilters } {
+  const params: SearchNotesParams =
+    typeof legacyOrParams === "number" ? { top_k: legacyOrParams } : (legacyOrParams ?? {});
+  const limit = resolveNoteSearchLimit({ limit: params.limit, top_k: params.top_k });
+  const filters = params.filters ?? {};
+  if (!params.cursor) {
+    return { limit, offset: 0, filters };
+  }
+  const decoded = decodeNoteSearchCursor(params.cursor);
+  if (!decoded) {
+    throw new Error("Invalid cursor");
+  }
+  return { limit, offset: decoded.offset, filters };
+}
+
 export async function searchNotesDetailed(
   db: MemoryDb,
   clientId: string,
   queryText: string,
   env: MemoryEnv,
-  topK = 8,
+  legacyOrParams?: number | SearchNotesParams,
   externalAgentKeyIds?: ReadonlySet<string>,
 ): Promise<NoteSearchResult> {
+  const { limit, offset, filters } = normalizeSearchRequest(legacyOrParams);
   const embedding = await embedText(env, queryText.trim(), { purpose: "query" });
   if (embedding) {
     const vector = formatVectorLiteral(embedding);
-    const rows = await db.client.unsafe<NoteSearchRow[]>(
-      `SELECT id, title, body, updated_at, author_api_key_id
-       FROM notes
-       WHERE client_id = $1 AND embedding IS NOT NULL
-       ORDER BY embedding <=> $2::vector
-       LIMIT $3`,
-      [clientId, vector, topK],
+    const page = await vectorSearchNotes(
+      db,
+      clientId,
+      vector,
+      limit,
+      offset,
+      filters,
+      externalAgentKeyIds,
     );
-    if (rows.length > 0 || (await countEmbeddedNotes(db, clientId)) > 0) {
+    if (page.hits.length > 0 || (await countEmbeddedNotes(db, clientId, filters)) > 0) {
       return {
-        notes: rows.map((row) => toSearchHit(row, externalAgentKeyIds)),
+        notes: page.hits,
         retrieval: "vector",
         embedding: { status: "ok" },
+        next_cursor: searchNextCursor(offset, page.hits.length, page.hasMore),
       };
     }
     logKeywordFallback(env, "no_stored_embeddings");
+    const keywordPage = await keywordSearchNotes(
+      db,
+      clientId,
+      queryText,
+      limit,
+      offset,
+      filters,
+      externalAgentKeyIds,
+    );
     return {
-      notes: await keywordSearchNotes(db, clientId, queryText, topK, externalAgentKeyIds),
+      notes: keywordPage.hits,
       retrieval: "keyword",
       embedding: { status: "unavailable", reason: "no_stored_embeddings" },
+      next_cursor: searchNextCursor(offset, keywordPage.hits.length, keywordPage.hasMore),
     };
   }
 
   const reason = embedFailureReason?.reason ?? "embed_unavailable";
   const detail = embedFailureReason ? describeEmbedFailure(embedFailureReason) : undefined;
   logKeywordFallback(env, reason);
+  const keywordPage = await keywordSearchNotes(
+    db,
+    clientId,
+    queryText,
+    limit,
+    offset,
+    filters,
+    externalAgentKeyIds,
+  );
   return {
-    notes: await keywordSearchNotes(db, clientId, queryText, topK, externalAgentKeyIds),
+    notes: keywordPage.hits,
     retrieval: "keyword",
     embedding: {
       status: "unavailable",
       reason,
       ...(detail && detail !== reason ? { detail } : {}),
     },
+    next_cursor: searchNextCursor(offset, keywordPage.hits.length, keywordPage.hasMore),
   };
 }
 
@@ -793,9 +917,9 @@ export async function searchNotes(
   clientId: string,
   queryText: string,
   env: MemoryEnv,
-  topK = 8,
+  legacyOrParams?: number | SearchNotesParams,
 ): Promise<NoteSearchHit[]> {
-  const result = await searchNotesDetailed(db, clientId, queryText, env, topK);
+  const result = await searchNotesDetailed(db, clientId, queryText, env, legacyOrParams);
   return result.notes;
 }
 

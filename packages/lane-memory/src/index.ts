@@ -59,6 +59,7 @@ export {
   noteExportPath,
   noteMatchesListFilters,
   parseNoteListFilters,
+  parseNoteSearchFilters,
   keywordSearchPatterns,
   noteMatchesKeywordQuery,
   searchNotes,
@@ -81,6 +82,15 @@ export {
   noteListFrontmatterEqualities,
   noteListHasFrontmatterFilters,
 } from "./note-list-filters.js";
+export {
+  decodeNoteSearchCursor,
+  encodeNoteSearchCursor,
+  NOTE_SEARCH_DEFAULT_LIMIT,
+  NOTE_SEARCH_MAX_LIMIT,
+  NOTE_SEARCH_TOP_K_MAX,
+  resolveNoteSearchLimit,
+} from "./note-search-cursor.js";
+export type { NoteSearchCursorPayload } from "./note-search-cursor.js";
 export type {
   EmbeddingMeta,
   GetNoteNeighborsOptions,
@@ -94,8 +104,10 @@ export type {
   NoteNeighbor,
   NoteRecord,
   NoteSearchHit,
+  NoteSearchFilters,
   NoteSearchResult,
   NoteSearchRetrieval,
+  SearchNotesParams,
   NotesExport,
   UpsertNoteInput,
   UpsertNoteResult,

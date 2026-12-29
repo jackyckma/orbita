@@ -21,6 +21,24 @@ Ordering: `updated_at` descending, `id` descending tiebreak.
 
 REST mirror: `GET /v1/notes` with the same filters plus optional `since` / `until` / `updated_since`.
 
+## `note_search`
+
+Semantic / keyword search over note title and body for the authenticated `client_id`.
+
+| Argument | Semantics |
+|----------|-----------|
+| `query` | **Required.** Natural-language or keyword query (same as REST `q`). |
+| `project`, `type` | Frontmatter equality (case-insensitive), same fields as `note_list`. |
+| `since` | ISO-8601 inclusive lower bound on `updated_at`. Invalid values are ignored. |
+| `until` | ISO-8601 exclusive upper bound on `updated_at`. Invalid values are ignored. |
+| `limit` | Page size, default **20**, max **50**. |
+| `top_k` | Legacy alias for `limit`, max **20** when used without `limit`. |
+| `cursor` | Opaque pagination token from a previous `next_cursor`. |
+
+Response: `{ "notes": [...], "retrieval": "vector" \| "keyword", "embedding": { "status", ... }, "next_cursor"? }`. When more hits exist beyond this page, `next_cursor` is included. Embedding unavailable uses keyword search on title and body; `retrieval` and `embedding.status` reflect which path ran.
+
+REST mirror: `GET /v1/notes/search?q=…` with the same optional query params (`limit`, `top_k`, `project`, `type`, `since`, `until`, `cursor`).
+
 ## `portfolio_brief`
 
 Rolls up the latest in-period hub reports into a compact founder brief. Report shape is defined in `docs/autopilot/report.schema.json`; section ids are unchanged — exactly six, in order: `intent_vs_actual`, `shipped`, `needs_founder`, `autopilot`, `risks`, `ask`.
