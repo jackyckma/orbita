@@ -262,11 +262,14 @@ function registerOrbitaTools(
     "note_neighbors",
     {
       title: "Note neighbors",
-      description: "Graph traverse from a note id (BFS, depth-limited).",
+      description:
+        "Graph traverse from a note id (BFS, depth-limited; service depth cap unchanged). limit default 50 max 100. Neighbors omit body unless include_body=true.",
       inputSchema: z.object({
         id: z.string().uuid(),
         depth: z.number().int().min(1).max(5).optional(),
         include_incoming: z.boolean().optional(),
+        limit: z.number().int().min(1).max(100).optional(),
+        include_body: z.boolean().optional(),
       }),
     },
     async (args) => hub("note_neighbors", args),
@@ -275,9 +278,15 @@ function registerOrbitaTools(
   server.registerTool(
     "note_links",
     {
-      title: "Note outgoing links",
-      description: "List outgoing edges from a note.",
-      inputSchema: z.object({ id: z.string().uuid() }),
+      title: "Note links",
+      description:
+        "List edges for a note. direction out (default), in, or both. Pagination: limit (default 50, max 200) and cursor; next_cursor when more rows exist. Links have no body.",
+      inputSchema: z.object({
+        id: z.string().uuid(),
+        direction: z.enum(["out", "in", "both"]).optional(),
+        limit: z.number().int().min(1).max(200).optional(),
+        cursor: z.string().optional(),
+      }),
     },
     async (args) => hub("note_links", args),
   );

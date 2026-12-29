@@ -52,7 +52,9 @@ export {
   getNoteContext,
   getNoteNeighbors,
   listNoteLinksFrom,
+  listNoteLinksPage,
   listNoteLinksTo,
+  buildNoteLinksSql,
   buildNoteListSql,
   listNotes,
   listNotesPage,
@@ -66,6 +68,21 @@ export {
   searchNotesDetailed,
   upsertNote,
 } from "./notes-service.js";
+export {
+  clampNoteLinkLimit,
+  clampNoteNeighborLimit,
+  decodeNoteLinkCursor,
+  encodeNoteLinkCursor,
+  NOTE_LINK_DEFAULT_LIMIT,
+  NOTE_LINK_MAX_LIMIT,
+  NOTE_NEIGHBOR_DEFAULT_LIMIT,
+  NOTE_NEIGHBOR_MAX_LIMIT,
+  parseNoteLinksDirection,
+} from "./note-link-cursor.js";
+export type {
+  NoteLinkCursorPayload,
+  NoteLinksListDirection,
+} from "./note-link-cursor.js";
 export {
   clampNoteListLimit,
   decodeNoteListCursor,

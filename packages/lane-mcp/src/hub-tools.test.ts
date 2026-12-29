@@ -125,6 +125,26 @@ describe("hub chat tool wiring", () => {
     expect(result.text).toContain("2026-12-04T00:00:00.000Z");
   });
 
+  it("rejects note_links limit above 200 before querying notes", async () => {
+    const result = await executeHubTool(
+      "note_links",
+      { id: "11111111-1111-4111-8111-111111111111", limit: 201 },
+      deps(null),
+    );
+    expect(result.isError).toBe(true);
+    expect(result.text).toContain("limit must be an integer from 1 to 200");
+  });
+
+  it("rejects note_neighbors include_body when not a boolean", async () => {
+    const result = await executeHubTool(
+      "note_neighbors",
+      { id: "11111111-1111-4111-8111-111111111111", include_body: "yes" },
+      deps(null),
+    );
+    expect(result.isError).toBe(true);
+    expect(result.text).toBe("include_body must be a boolean");
+  });
+
   it("rejects note_search limit above 50 before querying notes", async () => {
     const result = await executeHubTool(
       "note_search",
