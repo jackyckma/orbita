@@ -3219,10 +3219,11 @@
         "T-0147"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
-        "PLAN 2026-12-20: E-34 relations. Point lookups stay; pages and bodies get caps."
+        "PLAN 2026-12-20: E-34 relations. Point lookups stay; pages and bodies get caps.",
+        "MAKER 2026-12-29: lease on main; implementing note_links paging and neighbor body caps."
       ]
     },
     {
