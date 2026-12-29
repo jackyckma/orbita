@@ -3219,12 +3219,13 @@
         "T-0147"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-34 relations. Point lookups stay; pages and bodies get caps.",
         "MAKER 2026-12-29: lease on main; implementing note_links paging and neighbor body caps.",
-        "MAKER 2026-12-29: PR https://github.com/jackyckma/orbita/pull/144; acceptance + typecheck green."
+        "MAKER 2026-12-29: PR https://github.com/jackyckma/orbita/pull/144; acceptance + typecheck green.",
+        "CHECKER 2026-12-29: merged PR #144 (2d6a49c); low risk; verify + e2e-tier-a SUCCESS; T-0149 done."
       ]
     },
     {
