@@ -3244,10 +3244,11 @@
         "T-0149"
       ],
       "flag": null,
-      "status": "ready",
+      "status": "in_progress",
       "retries": 0,
       "feedback": [
-        "PLAN 2026-12-20: E-34 read map. No new store."
+        "PLAN 2026-12-20: E-34 read map. No new store.",
+        "MAKER 2026-12-30: lease on main; documenting MyNote read map."
       ]
     },
     {
