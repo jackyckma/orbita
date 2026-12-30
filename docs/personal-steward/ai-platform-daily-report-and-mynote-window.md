@@ -131,6 +131,19 @@ n8n 的代理能不能補上其他平台沒有的東西：能補的是「沒有�
 | 搜尋 | `note_search` 只有 `query` 與 `top_k`（1 到 20）。有 embedding 走向量，否則 title＋body 的 `ILIKE`，每個詞都要中。 | 加上可選 `project`、`type`、`since`、`until`。`limit` 預設 20、最大 50。用 `cursor` 翻頁，回應可含 `next_cursor`。保留 `retrieval`（`vector` 或 `keyword`）。某一頁的向量路徑失敗時，該次回應標 keyword，不改寫成空的成功。 |
 | 文件關係 | `note_links` 只列從這篇出去的邊，沒有分頁。`note_neighbors` 深度 1 到 5（服務端最多 4），並回傳鄰居 **body**。 | `note_links` 加 `direction`（`out`、`in`、`both`，預設 `out`）、`limit`（預設 50、最大 200）、`cursor`。只回 id、rel、方向、時間，不回 body。`note_neighbors` 加 `limit`（預設 50、最大 100），預設不回 body；要正文再用 `note_get`。 |
 
+### MyNote 讀取對照表（E-34，T-0148／T-0149 已落地）
+
+MyNote 不另開文件庫；下列是唯一讀取路徑。寫入與 REST 鏡像見 `memory-conventions.md` 的 **MyNote read map** 與 `packages/lane-mcp/INTERFACE.md`。
+
+| 讀什麼 | 怎麼讀 | 備註 |
+|--------|--------|------|
+| **知識** | `note_list` 用 `type` 和／或 `kind`（例如 `chapter`、`spec`、`field-note`、`meeting`、`registry`），再加 `project`、`updated_since`、`until`、`limit`／`cursor`；正文用 `note_get`。 | 與 hub workflow 的 `report`／`instruction` 等同表篩選。一次只翻頁，不拉全庫。 |
+| **計畫** | 沒有 plan 表。計畫若存成筆記，用 `note_list` 的 `type` 或 `kind` 篩，再用 `note_get`。專案章程用 `project_list`／`project_get`。 | 不新增 plan 物件或表。 |
+| **報告** | `note_list` 且 `type=report`（可加 `project`、`since`／`updated_since`、`until`）加 `note_get`；聚合日報用 MCP `portfolio_brief`（預設 `detail=compact`，與 `full` 的 `platforms` 合約相同）。 | 日報平台列語意見上文 A；量不到指標顯示 **unavailable**，不用 0 代替缺值。 |
+| **工單** | 僅當環境變數 **`ORBITA_TICKETS_ENABLED=1`** 時呼叫 `ticket_list`（`limit` 最大 200、`cursor`）與 `ticket_get`；呼叫身分需 `tickets:read`。 | 旗標未開時，MyNote 應顯示工單 **unavailable**，不得把空 REST 回應當成「沒有工單」。 |
+| **搜尋** | `note_search`（REST：`GET /v1/notes/search`）：必填 `query`；可選 `project`、`type`、`since`、`until`、`limit`（預設 20、最大 50）、`cursor`；`top_k` 為舊別名（最大 20）。回應含 `retrieval`（`vector` 或 `keyword`）與可選 `next_cursor`。 | 合約與 T-0148 一致；索引與 10 萬篇效能是 T-0151，不影響此讀取對照。 |
+| **連結與鄰居** | `note_links`：`direction` 預設 `out`，可加 `in`／`both`、`limit`／`cursor`，連結列不含 `body`。`note_neighbors`：`depth` 1–5、`limit`（預設 50、最大 100）；預設鄰居不含 `body`，需要時 `include_body=true` 或 `note_get`。 | 合約與 T-0149 一致。 |
+
 ### 1 萬到 10 萬篇時，搜尋與 note_links 撐不撐得住
 
 `notes` 有 `(client_id, updated_at DESC)` 與 frontmatter GIN。`init.sql` 沒有 `notes.embedding` 的 HNSW 或 IVFFlat，也沒有 title／body 的 trigram 或全文索引。
