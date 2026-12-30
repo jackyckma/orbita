@@ -4,8 +4,8 @@
     "T-0150": {
       "by": "maker",
       "since": "2026-12-30T23:02:00.000Z",
-      "branch": null,
-      "pr": null
+      "branch": "cursor/t-0150-mynote-read-map",
+      "pr": 145
     }
   }
 }
