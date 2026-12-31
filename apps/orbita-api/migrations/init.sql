@@ -197,6 +197,18 @@ CREATE INDEX IF NOT EXISTS "notes_client_idx" ON "notes" ("client_id", "updated_
 
 CREATE INDEX IF NOT EXISTS "notes_frontmatter_gin_idx" ON "notes" USING GIN ("frontmatter");
 
+-- E-34 / T-0151: note_search at ~100k rows (vector cosine + keyword ILIKE)
+CREATE INDEX IF NOT EXISTS "notes_embedding_hnsw_idx"
+  ON "notes" USING hnsw ("embedding" vector_cosine_ops);
+
+CREATE EXTENSION IF NOT EXISTS pg_trgm;
+
+CREATE INDEX IF NOT EXISTS "notes_title_trgm_gin_idx"
+  ON "notes" USING gin ("title" gin_trgm_ops);
+
+CREATE INDEX IF NOT EXISTS "notes_body_trgm_gin_idx"
+  ON "notes" USING gin ("body" gin_trgm_ops);
+
 ALTER TABLE "notes" ADD COLUMN IF NOT EXISTS "author_api_key_id" text;
 
 CREATE TABLE IF NOT EXISTS "note_links" (
