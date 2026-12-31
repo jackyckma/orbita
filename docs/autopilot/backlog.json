@@ -3244,12 +3244,13 @@
         "T-0149"
       ],
       "flag": null,
-      "status": "in_review",
+      "status": "done",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-34 read map. No new store.",
         "MAKER 2026-12-30: lease on main; documenting MyNote read map.",
-        "MAKER 2026-12-30: PR https://github.com/jackyckma/orbita/pull/145; acceptance rg + agent-verify green."
+        "MAKER 2026-12-30: PR https://github.com/jackyckma/orbita/pull/145; acceptance rg + agent-verify green.",
+        "CHECKER 2026-12-31: PR #145 already merged by founder (fca3674); low risk; verify + e2e-tier-a SUCCESS; T-0150 done."
       ]
     },
     {
