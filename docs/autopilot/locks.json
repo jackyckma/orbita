@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-30T23:02:00.000Z",
       "branch": "cursor/t-0150-mynote-read-map",
-      "pr": 145
+      "pr": 145,
+      "reviewAttempts": 1
     }
   }
 }
