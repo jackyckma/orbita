@@ -3270,11 +3270,12 @@
         "T-0148"
       ],
       "flag": null,
-      "status": "in_progress",
+      "status": "in_review",
       "retries": 0,
       "feedback": [
         "PLAN 2026-12-20: E-34 indexes. Contracts land first; this task raises the scan ceiling.",
-        "MAKER 2026-12-31: lease on main; IMPLEMENT T-0151."
+        "MAKER 2026-12-31: lease on main; IMPLEMENT T-0151.",
+        "MAKER 2026-12-31: PR https://github.com/jackyckma/orbita/pull/146; acceptance + check:sql-sync green."
       ]
     }
   ]
