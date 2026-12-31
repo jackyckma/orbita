@@ -121,6 +121,24 @@ Response shape: `{ "notes": [{ "id", "title", "updated_at" }, ...] }` (legacy, n
 args). With pagination: optional `next_cursor`, optional `frontmatter` per note
 when `include_frontmatter=true`.
 
+## MyNote read map (E-34)
+
+MyNote reads **only** through Orbita tools and REST on the `personal-jacky` tenant.
+There is no second document store and **no plan table** — plans live as notes or in
+`project_list` / `project_get` charters.
+
+| Need | Read path | Notes |
+|------|-----------|-------|
+| **Knowledge** | `note_list` with `type` and/or `kind` (e.g. `chapter`, `spec`, `field-note`, `meeting`, `registry`), plus optional `project`, `updated_since`, `until`, `limit` (max 200), `cursor`; full text via **`note_get`**. | Same filter fields as hub workflow types; paginate, do not list the whole vault. |
+| **Plans** | No plan API. Filter **`note_list`** by `type` or `kind`, then **`note_get`**. Project charters: **`project_list`** / **`project_get`**. | Do not invent a plan table or object type. |
+| **Reports** | **`note_list`** with **`type=report`** (and optional `project`, date bounds); **`note_get`** for body. Rolling brief: MCP **`portfolio_brief`** (`detail=compact` or `full`; platform rollup contract in `ai-platform-daily-report-and-mynote-window.md`). | Hub reports require `project` + `type=report` in frontmatter to be findable (see above). |
+| **Tickets** | **`ticket_list`** (limit max 200, `cursor`) and **`ticket_get`** **only when** `ORBITA_TICKETS_ENABLED=1` on the API instance and the caller has **`tickets:read`**. | When the flag is off, MyNote must show tickets as **`unavailable`** — not an empty list implying no work. |
+| **Search** | **`note_search`** / `GET /v1/notes/search?q=…`: required `query`; optional `project`, `type`, `since`, `until`, `limit` (default 20, max 50), `cursor` (`top_k` alias, max 20). Response includes `retrieval` (`vector` \| `keyword`) and optional `next_cursor`. | T-0148 contract; detail in `packages/lane-mcp/INTERFACE.md` → `note_search`. |
+| **Links** | **`note_links`**: `direction` `out` (default) \| `in` \| `both`, `limit` (default 50, max 200), `cursor`; link rows have no `body`. **`note_neighbors`**: `depth` 1–5, `limit` (default 50, max 100); neighbors omit `body` unless `include_body=true`, then use **`note_get`** for text. | T-0149 contract; detail in `packages/lane-mcp/INTERFACE.md` → `note_links` / `note_neighbors`. |
+
+Authoritative tool argument tables: `packages/lane-mcp/INTERFACE.md`. Design context:
+`docs/personal-steward/ai-platform-daily-report-and-mynote-window.md` § C.
+
 ## Export notes (Obsidian-friendly Markdown)
 
 `GET /v1/notes/export` returns JSON `{ "files": [{ "path", "body" }] }` for the authenticated `client_id`. Each file is Obsidian-ready Markdown (H1 title, body, outgoing `[[wikilinks]]` from note links). Auth is the same API-key pattern as other personal-steward REST calls — not OAuth.
