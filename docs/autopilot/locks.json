@@ -5,7 +5,8 @@
       "by": "maker",
       "since": "2026-12-31T23:02:31.000Z",
       "branch": "cursor/t-0151-note-search-indexes",
-      "pr": 146
+      "pr": 146,
+      "reviewAttempts": 1
     }
   }
 }
