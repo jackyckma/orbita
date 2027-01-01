@@ -92,6 +92,25 @@ Smoke: `./scripts/note-search-embed-diagnose.sh` (needs an Orbita API key in `.e
 | `retrieval: vector` and the note is missing | The phrase is not close to any embedded note, or the row was not backfilled |
 | Wrong `client_id` | Auth client scope; search never crosses clients |
 
+## Scale (~100k notes)
+
+Before **T-0151**, keyword fallback used unindexed `ILIKE '%token%'` on `title` and
+`body` (every token must match). Vector search used an exact scan
+`ORDER BY embedding <=> query` over all embedded rows for the client. That worked
+for small libraries but was the performance ceiling at roughly **10k–100k** notes.
+
+`apps/orbita-api/migrations/init.sql` now adds:
+
+- `notes_embedding_hnsw_idx` — HNSW on `notes.embedding` with `vector_cosine_ops`
+  (matches the `<=>` cosine distance used in search).
+- `notes_title_trgm_gin_idx` / `notes_body_trgm_gin_idx` — `pg_trgm` GIN indexes so
+  the same `ILIKE` patterns can use trigram indexes instead of full table scans.
+
+Search **semantics are unchanged**; only the planner can use these indexes. After
+deploy, run `pnpm db:migrate` (or fresh init) so existing Postgres picks up the DDL.
+Re-run keyword and vector smoke searches; `EXPLAIN` on a representative query should
+show index scans when statistics are warm.
+
 ## Code map
 
 - Embed client: `packages/lane-memory/src/embed.ts`

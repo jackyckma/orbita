@@ -121,4 +121,25 @@ describe("searchNotesDetailed keyword fallback", () => {
     );
     expect(unsafe.mock.calls.some((call) => String(call[0]).includes("<=>"))).toBe(false);
   });
+
+  it("builds keyword SQL that matches both title and body", async () => {
+    const sqlCalls: string[] = [];
+    const unsafe = vi.fn(async (sql: string) => {
+      sqlCalls.push(sql);
+      return [];
+    });
+    const db = { client: { unsafe } } as unknown as MemoryDb;
+    const env = loadMemoryEnv({
+      EMBEDDING_PROVIDER: "openai_compatible",
+      EMBEDDING_API_KEY: undefined,
+      EMBEDDING_MODEL: undefined,
+    });
+
+    await searchNotesDetailed(db, "personal-jacky", "orbita deploy", env);
+
+    const keywordSql = sqlCalls.find((sql) => sql.includes("ILIKE"));
+    expect(keywordSql).toBeDefined();
+    expect(keywordSql).toContain("COALESCE(title, '') ILIKE");
+    expect(keywordSql).toContain("body ILIKE");
+  });
 });
