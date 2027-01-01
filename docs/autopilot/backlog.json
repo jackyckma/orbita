@@ -3278,6 +3278,140 @@
         "MAKER 2026-12-31: PR https://github.com/jackyckma/orbita/pull/146; acceptance + check:sql-sync green.",
         "CHECKER 2027-01-01: merged PR #146 (24e0841); low risk additive indexes; verify + e2e-tier-a SUCCESS; T-0151 done."
       ]
+    },
+    {
+      "id": "T-0152",
+      "lane": "platform",
+      "phase": "consultos-keys",
+      "title": "E-19: access ledger + admin_audit contracts",
+      "description": "Epic E-19 task 1/6 (strand 2+4 contract). T-0106 label/purpose and T-0109 suspended_at already shipped — do not re-add them. Extend packages/lane-auth/INTERFACE.md: key_usage_daily dimensions (UTC day, auth_kind api_key|oauth, principal_id, principal_label, client_id, surface rest|mcp, operation route template or MCP tool name, status_class 2xx|4xx|5xx, optional reported_by, labels_json projection), flush semantics (ORBITA_ACCESS_LEDGER default on, kill ORBITA_ACCESS_LEDGER=0, ORBITA_ACCESS_LEDGER_FLUSH_SECONDS default 60), memory cap + dropped-bucket counter, ledger_started_at env storage rules, and explicit no-bodies rule. Document admin_audit row shape (append-only, actor admin, action enum, target id, summary without secrets). Add contracts/key-usage-daily.schema.json and contracts/admin-audit-event.schema.json with validate-contracts.test.mjs (mirror lane-tickets pattern). Do NOT add SQL, middleware, or routes in this task.",
+      "acceptance": [
+        "test -f packages/lane-auth/contracts/key-usage-daily.schema.json",
+        "test -f packages/lane-auth/contracts/admin-audit-event.schema.json",
+        "node --test packages/lane-auth/contracts/validate-contracts.test.mjs",
+        "rg -n \"ORBITA_ACCESS_LEDGER|key_usage_daily|admin_audit\" packages/lane-auth/INTERFACE.md",
+        "pnpm -r typecheck"
+      ],
+      "deps": [],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2027-01-01: E-19 pass 1/6 — contract before DDL; pulled forward while E-17 T-0110 blocked and queue below READY_MIN."
+      ]
+    },
+    {
+      "id": "T-0153",
+      "lane": "platform",
+      "phase": "consultos-keys",
+      "title": "E-19: DDL key_usage_daily + api_keys.created_by/last_used_at",
+      "description": "Epic E-19 task 2/6. Additive idempotent DDL only: CREATE TABLE IF NOT EXISTS key_usage_daily (per T-0152 contract including auth_kind, principal_id, principal_label, unique index on dimension columns); ADD COLUMN IF NOT EXISTS created_by and last_used_at on api_keys in apps/orbita-api/migrations/init.sql and packages/lane-auth schema. Register in docs/autopilot/sql-sync-allowlist.json. SQL lint test: no DROP/TRUNCATE/ALTER of existing objects. Repository interface + fake for unit tests; pg SQL builders not executed in vitest. Wire optional runMigrations hook like other lanes (tables created at boot, no feature-flag gate — ledger is default on once code lands). Do NOT implement flush, middleware counting, or admin routes yet.",
+      "acceptance": [
+        "rg -n \"key_usage_daily\" apps/orbita-api/migrations/init.sql packages/lane-auth",
+        "rg -n \"created_by|last_used_at\" packages/lane-auth/src/db/schema.ts apps/orbita-api/migrations/init.sql",
+        "rg -n \"key_usage_daily\" docs/autopilot/sql-sync-allowlist.json",
+        "pnpm check:sql-sync",
+        "pnpm --filter @orbita/auth test",
+        "pnpm -r typecheck"
+      ],
+      "deps": [
+        "T-0152"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2027-01-01: E-19 pass 2/6 — additive DDL after contract."
+      ]
+    },
+    {
+      "id": "T-0154",
+      "lane": "platform",
+      "phase": "consultos-keys",
+      "title": "E-19: access ledger in-memory accumulate + flush",
+      "description": "Epic E-19 task 3/6 (strand 2 runtime). Implement ledger accumulator module under packages/lane-auth: increment buckets on authenticated REST (after auth middleware resolves api_key or oauth principal) and MCP tool dispatch (tool name as operation); respect ORBITA_ACCESS_LEDGER=0; periodic flush to key_usage_daily with additive upsert and api_keys.last_used_at update; SIGTERM flush; failed flush must not fail requests; cap in-memory buckets with dropped counter. Tests with fake clock + fake repository: accumulate, flush merges counts, auth_kind oauth vs api_key, flush failure retains buckets. Hook into existing hot path WITHOUT a second DB write per request beyond the flush tick (reuse auth context key id). Never log secrets or bodies. Do NOT add admin read routes (T-0157) or reported_by ingestion (T-0156) beyond passing through already-sanitised fields when present.",
+      "acceptance": [
+        "pnpm --filter @orbita/auth test",
+        "pnpm --filter @orbita/mcp test",
+        "pnpm -r typecheck",
+        "rg -n \"ORBITA_ACCESS_LEDGER\" packages/lane-auth packages/lane-mcp apps/orbita-api",
+        "rg -n \"key_usage_daily\" packages/lane-auth/src"
+      ],
+      "deps": [
+        "T-0153"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2027-01-01: E-19 pass 3/6 — ledger hot path; default ON with kill switch."
+      ]
+    },
+    {
+      "id": "T-0155",
+      "lane": "platform",
+      "phase": "consultos-keys",
+      "title": "E-19: admin_audit table + writes on API key mutations",
+      "description": "Epic E-19 task 4/6 (strand 4, narrow slice). Additive admin_audit table per T-0152 contract (init.sql + lane-auth schema, sql-sync allowlist). Append one row from existing POST/PATCH/revoke flows in packages/lane-auth/src/routes/admin.ts for api_key.create|update|revoke|suspend (include target key id prefix only, never hash/secret). GET /v1/admin/audit?limit= read-only with cursor/limit bounds. Tests: mutation routes emit audit row; GET returns newest-first; no secret in summary field (regex scan test). Do NOT audit credential/waitlist/scheduler routes in this task (follow-up epic slice). Do NOT suspend/revoke keys automatically.",
+      "acceptance": [
+        "pnpm --filter @orbita/auth test",
+        "pnpm --filter @orbita/admin test",
+        "pnpm -r typecheck",
+        "rg -n \"admin_audit\" packages/lane-auth apps/orbita-api/migrations",
+        "rg -n \"/v1/admin/audit\" packages/lane-auth"
+      ],
+      "deps": [
+        "T-0152"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2027-01-01: E-19 pass 4/6 — audit trail for key lifecycle mutations."
+      ]
+    },
+    {
+      "id": "T-0156",
+      "lane": "platform",
+      "phase": "consultos-keys",
+      "title": "E-19: sanitise reported_by and call labels (pure module)",
+      "description": "Epic E-19 task 5/6 (strand 3 prep). Add packages/lane-auth/src/call-metadata.ts exporting sanitiseReportedBy and sanitiseCallLabels per E-19 rules (allowed label keys agent/project/task/run, value regex, max counts/lengths, lower-case values, drop invalid with labels_dropped counter export for tests). Document in INTERFACE.md. Unit table tests for valid/invalid/unknown/too-long inputs. No REST/MCP schema changes yet — integration lands after T-0154. Do NOT use sanitized values for auth or rate limits.",
+      "acceptance": [
+        "pnpm --filter @orbita/auth test",
+        "pnpm -r typecheck",
+        "test -f packages/lane-auth/src/call-metadata.ts",
+        "rg -n \"sanitiseCallLabels|labels_dropped\" packages/lane-auth"
+      ],
+      "deps": [],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2027-01-01: E-19 pass 5/6 — parallel sanitiser (deps-free) to refill READY_MIN."
+      ]
+    },
+    {
+      "id": "T-0157",
+      "lane": "platform",
+      "phase": "consultos-keys",
+      "title": "E-19: admin usage read endpoints",
+      "description": "Epic E-19 task 6/6 read APIs (strand 5). Admin-only GET /v1/admin/usage/keys/{key_id}?days=30 aggregates from key_usage_daily (per-operation + status_class; unknown ledger window returns {status:'unavailable', reason} not zero counts). GET /v1/admin/usage/idle-keys?days=30 lists keys with no rows or last_used_at older than window; include OAuth principals via auth_kind. Extend existing GET /v1/admin/api-keys list output with last_used_at and ledger data_since when present (additive JSON only). Tests with fake repository fixtures. Do NOT auto-suspend idle keys. Founder-only dead-key decision stays strand 6 (not before 14d ledger).",
+      "acceptance": [
+        "pnpm --filter @orbita/auth test",
+        "pnpm --filter @orbita/admin test",
+        "pnpm -r typecheck",
+        "rg -n \"/v1/admin/usage\" packages/lane-auth",
+        "rg -n \"last_used_at\" packages/lane-auth/src/routes/admin.ts"
+      ],
+      "deps": [
+        "T-0154"
+      ],
+      "flag": null,
+      "status": "ready",
+      "retries": 0,
+      "feedback": [
+        "REPLAN 2027-01-01: E-19 pass 6/6 — read APIs for E-18 overview."
+      ]
     }
   ]
 }
