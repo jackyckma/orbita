@@ -63,6 +63,31 @@ describe("agent principal admin routes", () => {
     expect(next.status).toBe("suspended");
   });
 
+  it("applies least-privilege defaults for external-agent without scopes", async () => {
+    const repo = new FakeAgentPrincipalRepository();
+    const app = appFor(repo);
+    const created = await app.request("http://localhost/agent-principals", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        client_id: "personal-jacky",
+        kind: "external-agent",
+        name: "grok-bot",
+        bound_api_key_id: "key-grok-default",
+        mandate_ids: [],
+      }),
+    });
+    expect(created.status).toBe(201);
+    const row = (await created.json()) as { scopes: string[] };
+    expect(row.scopes).toEqual([
+      "tickets:read",
+      "tickets:claim",
+      "notes:read",
+      "sessions:use",
+    ]);
+    expect(row.scopes).not.toContain("github:read");
+  });
+
   it("rejects a second principal bound to the same key", async () => {
     const app = appFor(new FakeAgentPrincipalRepository());
     await app.request("http://localhost/agent-principals", {

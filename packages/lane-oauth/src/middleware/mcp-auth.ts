@@ -3,6 +3,9 @@ import {
   extractBearerToken,
   getAuth,
   isClientIdAllowed,
+  isLegacyOAuthPlaceholderApiKeyId,
+  isOAuthGrantApiKeyId,
+  OAUTH_PLACEHOLDER_API_KEY_ID,
   resolveApiKeyBearerToken,
   resolveApiKeyById,
   type AuthContext,
@@ -49,13 +52,21 @@ export function createMcpAuthMiddleware(
         if (!scopes.includes("sessions:use")) {
           throw forbidden("Missing required scope: sessions:use");
         }
-        if (!oauthClaims.api_key_id) {
+        const claimKeyId =
+          oauthClaims.api_key_id ??
+          OAUTH_PLACEHOLDER_API_KEY_ID;
+        if (
+          isLegacyOAuthPlaceholderApiKeyId(claimKeyId) ||
+          isOAuthGrantApiKeyId(claimKeyId)
+        ) {
           c.set("auth", {
             authMethod: "oauth",
             clientId: oauthClaims.sub,
             apiKey: {
-              id: "oauth",
-              keyPrefix: "oauth",
+              id: claimKeyId,
+              keyPrefix: isLegacyOAuthPlaceholderApiKeyId(claimKeyId)
+                ? "oauth"
+                : "oauth-grant",
               keyHash: "",
               allowedClientIds: [oauthClaims.sub],
               scopes,
@@ -71,7 +82,7 @@ export function createMcpAuthMiddleware(
           await next();
           return;
         }
-        const boundKey = await resolveApiKeyById(authDb, oauthClaims.api_key_id);
+        const boundKey = await resolveApiKeyById(authDb, claimKeyId);
         if (!boundKey) {
           throw unauthorized("OAuth bound API key is not active");
         }

@@ -2,9 +2,11 @@ import postgres from "postgres";
 import {
   agentPrincipalsFeatureEnabled,
   createAgentPrincipalAdminRoutes,
+  ensureLegacyFullPrincipals,
   externalAgentAuthorKeyIds,
   loadAgentPrincipalsEnv,
   PgAgentPrincipalRepository,
+  type ApiKeyTenantBinding,
 } from "@orbita/agent-principals";
 import { decideToolScopeForCall, type ScopeMode } from "@orbita/mcp";
 import type { Logger } from "@orbita/platform";
@@ -19,6 +21,17 @@ export type PrincipalsRuntime = {
   repo: PgAgentPrincipalRepository | null;
   adminRoutes: ReturnType<typeof createAgentPrincipalAdminRoutes> | null;
 };
+
+export async function bootstrapLegacyFullPrincipals(
+  runtime: PrincipalsRuntime,
+  bindings: Iterable<ApiKeyTenantBinding>,
+  logger: Logger,
+): Promise<void> {
+  if (!runtime.repo) {
+    return;
+  }
+  await ensureLegacyFullPrincipals(runtime.repo, bindings, logger);
+}
 
 export function loadPrincipalsRuntime(databaseUrl: string): PrincipalsRuntime {
   const env = loadAgentPrincipalsEnv();

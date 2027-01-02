@@ -56,12 +56,12 @@ describe("deriveTicketActor", () => {
     expect(actor.mandate_ids).toEqual([]);
   });
 
-  it("oauth placeholder is founder only when explicitly listed", () => {
+  it("oauth placeholder is never founder even when listed", () => {
     const founder = deriveTicketActor(
       { apiKey: { id: "oauth" } },
       { founderKeyIds: new Set(["oauth"]), integratorKeyIds: new Set(), keyMandates: new Map() },
     );
-    expect(founder.role).toBe("founder");
+    expect(founder.role).toBe("executor");
 
     const executor = deriveTicketActor(
       { apiKey: { id: "oauth" } },

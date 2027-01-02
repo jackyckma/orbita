@@ -36,3 +36,10 @@ export {
   createAdminRoutes,
 } from "./routes/admin.js";
 export type { AdminAuthGuard } from "./routes/admin.js";
+export {
+  OAUTH_PLACEHOLDER_API_KEY_ID,
+  formatOAuthGrantApiKeyId,
+  isLegacyOAuthPlaceholderApiKeyId,
+  isOAuthGrantApiKeyId,
+  isPrivilegedTicketKeyId,
+} from "./oauth-grant-id.js";
